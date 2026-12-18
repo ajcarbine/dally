@@ -1,0 +1,83 @@
+/* Sage Theme - Light and Dark modes */
+
+/* Sage Light Mode */
+[data-theme="sage"] {
+  /* Paper-like backgrounds with sage tones */
+  --color-paper: #fefffe;           /* Pure white with hint of sage */
+  --color-paper-warm: #fbfcfb;      /* Slightly warmer sage tone */
+  --color-parchment: #f6f7f4;       /* Light sage background */
+  --color-cream: #e8ebe5;           /* Soft sage cream background */
+
+  /* Text colors - deep sage tones */
+  --color-text-primary: #2d3d2a;    /* Deep sage green */
+  --color-text-secondary: #3a4a36;  /* Medium sage green */
+  --color-text-muted: #5a6b55;      /* Muted sage */
+  --color-text-subtle: #7a8b75;     /* Light sage grey */
+
+  /* Sage accent colors */
+  --color-accent-primary: #6b7c66;   /* Rich sage */
+  --color-accent-secondary: #7d8e78; /* Medium sage */
+  --color-accent-tertiary: #9aab95;  /* Light sage */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #10b981;        /* Vibrant emerald green */
+
+  /* Selected states */
+  --color-selection: #e8ebe5;      /* Light sage selection */
+
+  /* Borders and dividers */
+  --color-border: #f0f2ed;         /* Light sage border */
+  --color-border-light: #f6f7f4;   /* Barely visible sage border */
+  --color-border-muted: #e8ebe5;   /* Muted sage border */
+
+  /* Success, warning, error - sage coordinated */
+  --color-success: #7d8e78;        /* Sage success */
+  --color-warning: #b8a667;        /* Muted gold warning */
+  --color-error: #b8776b;          /* Muted terracotta error */
+
+  /* Sage shadows */
+  --shadow-soft: 0 2px 8px rgba(45, 61, 42, 0.08);
+  --shadow-medium: 0 4px 16px rgba(45, 61, 42, 0.12);
+  --shadow-strong: 0 8px 32px rgba(45, 61, 42, 0.16);
+}
+
+/* Sage Dark Mode */
+[data-theme="sage"][data-mode="dark"] {
+  /* Dark sage backgrounds */
+  --color-paper: #1a221a;           /* Dark sage paper */
+  --color-paper-warm: #1d261d;      /* Warmer dark sage */
+  --color-parchment: #141a14;       /* Very dark sage */
+  --color-cream: #232b23;           /* Dark sage cream */
+
+  /* Dark sage text colors */
+  --color-text-primary: #e8ebe5;    /* Light sage white */
+  --color-text-secondary: #d4d9d0;  /* Sage light grey */
+  --color-text-muted: #b8c1b3;      /* Medium sage grey */
+  --color-text-subtle: #9aab95;     /* Darker sage grey */
+
+  /* Dark sage accents */
+  --color-accent-primary: #9aab95;   /* Light sage */
+  --color-accent-secondary: #7d8e78; /* Medium sage */
+  --color-accent-tertiary: #6b7c66;  /* Darker sage */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #34d399;        /* Bright emerald green for dark mode */
+
+  /* Selected states */
+  --color-selection: #232b23;      /* Dark sage selection */
+
+  /* Dark sage borders */
+  --color-border: #1d261d;         /* Dark sage border */
+  --color-border-light: #1a221a;   /* Barely visible dark border */
+  --color-border-muted: #232b23;   /* Muted dark sage border */
+
+  /* Dark sage success/warning/error */
+  --color-success: #9aab95;        /* Light sage success */
+  --color-warning: #d4c477;        /* Light gold warning */
+  --color-error: #d4877b;          /* Light terracotta error */
+
+  /* Dark sage shadows */
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-strong: 0 8px 32px rgba(0, 0, 0, 0.5);
+}

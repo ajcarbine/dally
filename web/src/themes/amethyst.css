@@ -1,0 +1,83 @@
+/* Amethyst Theme - Light and Dark modes */
+
+/* Amethyst Light Mode */
+[data-theme="amethyst"] {
+  /* Paper-like backgrounds with amethyst tones */
+  --color-paper: #fefeff;           /* Pure white with hint of amethyst */
+  --color-paper-warm: #fcfbfd;      /* Slightly warmer amethyst tone */
+  --color-parchment: #f7f5f9;       /* Light amethyst background */
+  --color-cream: #ede8f0;           /* Soft amethyst cream background */
+
+  /* Text colors - deep amethyst tones */
+  --color-text-primary: #3d2a42;    /* Deep amethyst purple */
+  --color-text-secondary: #4a364f;  /* Medium amethyst purple */
+  --color-text-muted: #6b556e;      /* Muted amethyst */
+  --color-text-subtle: #8b758e;     /* Light amethyst grey */
+
+  /* Amethyst accent colors */
+  --color-accent-primary: #7c6680;   /* Rich amethyst */
+  --color-accent-secondary: #8e7892; /* Medium amethyst */
+  --color-accent-tertiary: #ab95ae;  /* Light amethyst */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #9932cc;        /* Vibrant purple */
+
+  /* Selected states */
+  --color-selection: #ede8f0;      /* Light amethyst selection */
+
+  /* Borders and dividers */
+  --color-border: #f2edf5;         /* Light amethyst border */
+  --color-border-light: #f7f5f9;   /* Barely visible amethyst border */
+  --color-border-muted: #ede8f0;   /* Muted amethyst border */
+
+  /* Success, warning, error - amethyst coordinated */
+  --color-success: #7a8471;        /* Muted sage success */
+  --color-warning: #a69066;        /* Muted golden brown warning */
+  --color-error: #a67c7c;          /* Muted dusty rose error */
+
+  /* Amethyst shadows */
+  --shadow-soft: 0 2px 8px rgba(61, 42, 66, 0.08);
+  --shadow-medium: 0 4px 16px rgba(61, 42, 66, 0.12);
+  --shadow-strong: 0 8px 32px rgba(61, 42, 66, 0.16);
+}
+
+/* Amethyst Dark Mode */
+[data-theme="amethyst"][data-mode="dark"] {
+  /* Dark amethyst backgrounds */
+  --color-paper: #221a24;           /* Dark amethyst paper */
+  --color-paper-warm: #261d28;      /* Warmer dark amethyst */
+  --color-parchment: #1a1418;       /* Very dark amethyst */
+  --color-cream: #2b232d;           /* Dark amethyst cream */
+
+  /* Dark amethyst text colors */
+  --color-text-primary: #ede8f0;    /* Light amethyst white */
+  --color-text-secondary: #d9d4dc;  /* Amethyst light grey */
+  --color-text-muted: #c1b8c4;      /* Medium amethyst grey */
+  --color-text-subtle: #ab95ae;     /* Darker amethyst grey */
+
+  /* Dark amethyst accents */
+  --color-accent-primary: #ab95ae;   /* Light amethyst */
+  --color-accent-secondary: #8e7892; /* Medium amethyst */
+  --color-accent-tertiary: #7c6680;  /* Darker amethyst */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #ba55d3;        /* Bright medium orchid for dark mode */
+
+  /* Selected states */
+  --color-selection: #2b232d;      /* Dark amethyst selection */
+
+  /* Dark amethyst borders */
+  --color-border: #261d28;         /* Dark amethyst border */
+  --color-border-light: #221a24;   /* Barely visible dark border */
+  --color-border-muted: #2b232d;   /* Muted dark amethyst border */
+
+  /* Dark amethyst success/warning/error */
+  --color-success: #8a9481;        /* Light sage success */
+  --color-warning: #b5a076;        /* Light golden brown warning */
+  --color-error: #b58c8c;          /* Light dusty rose error */
+
+  /* Dark amethyst shadows */
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-strong: 0 8px 32px rgba(0, 0, 0, 0.5);
+}

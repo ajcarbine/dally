@@ -1,41 +1,43 @@
 /* ---------- Design tokens ---------- */
+@import "./themes/index.css";
+
+/* Dally's tokens, drawn from the active theme's palette (themes/*.css). */
 :root {
-  color-scheme: light dark;
   --font: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  --bg: #f3efe6;
-  --bg-2: #ebe5d8;
-  --ink: #2b2a27;
-  --ink-2: #6f6a60;
-  --ink-3: #a39d90;
-  --card: #fbf9f4;
-  --line: rgba(43, 42, 39, 0.1);
-  --accent: #2f5d50;
-  --accent-ink: #f3efe6;
-  --accent-soft: #dbe7e1;
-  --danger: #e0533d;
-  --pole: #2b2a27;
-  --gold: #d79a2b;
+  --bg: var(--color-parchment);
+  --bg-2: var(--color-cream);
+  --ink: var(--color-text-primary);
+  --ink-2: var(--color-text-muted);
+  --ink-3: var(--color-text-subtle);
+  --card: var(--color-paper);
+  --line: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  --accent: var(--color-accent-primary);
+  --accent-ink: var(--color-paper);
+  --accent-soft: var(--color-selection);
+  --danger: color-mix(in srgb, var(--color-error), #e0533d); /* the theme's muted red, sharpened for mines and flags */
+  --pole: var(--color-text-primary);
+  --gold: var(--color-highlight);
 
-  /* Minesweeper */
-  --well: #e2dccd;
-  --tile-top: #8fbcab;
-  --tile-bot: #78a998;
-  --tile-edge: #5a8c7b;
+  /* Minesweeper: glazed tiles in the theme's accent, sunk in a cream well */
+  --well: var(--color-cream);
+  --tile-top: color-mix(in srgb, var(--accent) 52%, var(--card));
+  --tile-bot: color-mix(in srgb, var(--accent) 66%, var(--card));
+  --tile-edge: color-mix(in srgb, var(--accent) 85%, var(--ink));
   --tile-hi: rgba(255, 255, 255, 0.45);
-  --open: #f8f5ee;
-  --open-edge: rgba(43, 42, 39, 0.06);
+  --open: var(--color-paper);
+  --open-edge: color-mix(in srgb, var(--ink) 6%, transparent);
   --n1: #3565d0;
   --n2: #23875b;
   --n3: #d8432d;
   --n4: #5a43c0;
   --n5: #a8344f;
   --n6: #148a96;
-  --n7: #2b2a27;
-  --n8: #8a847a;
+  --n7: var(--ink);
+  --n8: var(--ink-3);
 
   --radius: 18px;
-  --shadow: 0 1px 2px rgba(43, 42, 39, 0.06), 0 8px 28px rgba(43, 42, 39, 0.08);
+  --shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 8px 28px color-mix(in srgb, var(--ink) 8%, transparent);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
@@ -45,36 +47,23 @@
   --safe-r: env(safe-area-inset-right, 0px);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15161a;
-    --bg-2: #1c1d22;
-    --ink: #ecebe6;
-    --ink-2: #a3a199;
-    --ink-3: #6b6a64;
-    --card: #1f2026;
-    --line: rgba(236, 235, 230, 0.09);
-    --accent: #8fc7b3;
-    --accent-ink: #15161a;
-    --accent-soft: #24342f;
-    --pole: #ecebe6;
-    --well: #0f1013;
-    --tile-top: #3f5c53;
-    --tile-bot: #344d45;
-    --tile-edge: #233630;
-    --tile-hi: rgba(255, 255, 255, 0.12);
-    --open: #24262c;
-    --open-edge: rgba(0, 0, 0, 0.2);
-    --n1: #7ea3ff;
-    --n2: #5fd19b;
-    --n3: #ff7f6a;
-    --n4: #b3a2ff;
-    --n5: #ff8fae;
-    --n6: #5fd6e0;
-    --n7: #ecebe6;
-    --n8: #a3a199;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
-  }
+/* theme.ts sets data-mode from the user's choice or the system setting. */
+[data-mode="dark"] {
+  --accent-ink: var(--color-parchment);
+  --tile-top: color-mix(in srgb, var(--accent) 42%, var(--bg));
+  --tile-bot: color-mix(in srgb, var(--accent) 34%, var(--bg));
+  --tile-edge: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  --tile-hi: rgba(255, 255, 255, 0.12);
+  --well: color-mix(in srgb, var(--color-parchment) 65%, black);
+  --open: var(--color-paper-warm);
+  --open-edge: rgba(0, 0, 0, 0.2);
+  --n1: #7ea3ff;
+  --n2: #5fd19b;
+  --n3: #ff7f6a;
+  --n4: #b3a2ff;
+  --n5: #ff8fae;
+  --n6: #5fd6e0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
 /* ---------- Base ---------- */
@@ -157,6 +146,18 @@ button { font: inherit; color: inherit; }
 .art-sudoku i { background: var(--open); border-radius: 4px; display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--ink-2); font-size: 13px; }
 .art-cards { position: relative; width: 60%; height: 70%; }
 .art-cards i { position: absolute; width: 38%; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--open); box-shadow: 0 2px 6px rgba(0,0,0,0.12); top: 10%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 18px; }
+.appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.swatches { display: flex; align-items: center; gap: 10px; }
+.swatch {
+  width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+  background: linear-gradient(45deg, var(--a), var(--b));
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: transform 0.2s var(--spring), box-shadow 0.2s;
+}
+.swatch:hover { transform: scale(1.08); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
+.theme-name { margin-left: 4px; font-weight: 650; font-size: 15px; color: var(--ink-2); }
 .home footer { margin-top: auto; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
 
 /* ---------- Game screen ---------- */

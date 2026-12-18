@@ -2,6 +2,9 @@ import "./style.css";
 import { renderHome } from "./home";
 import { mountMinesweeper } from "./games/minesweeper";
 import { initWasm } from "./wasm";
+import { initTheme } from "./theme";
+
+initTheme();
 
 type Unmount = () => void;
 

@@ -1,3 +1,5 @@
+import { appearance, MODES, setAppearance, THEMES, type Mode, type ThemeName } from "./theme";
+
 const minesArt = () => {
   // A tiny frozen game: opened area with numbers, glazed tiles around it.
   const layout = [
@@ -48,8 +50,42 @@ export function renderHome(root: HTMLElement) {
           <div><h2>Solitaire</h2><p>Klondike, FreeCell and friends.</p></div>
         </button>
       </section>
+      <section class="appearance" aria-label="Appearance">
+        <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
+          .map(
+            (t) =>
+              `<button class="swatch" data-theme-pick="${t}" title="${THEMES[t].label}" aria-label="${THEMES[t].label}" style="--a:${THEMES[t].swatch[0]};--b:${THEMES[t].swatch[1]}"></button>`,
+          )
+          .join("")}<span class="theme-name"></span></div>
+        <div class="segmented" role="group" aria-label="Light or dark">${(Object.keys(MODES) as Mode[])
+          .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
+          .join("")}</div>
+      </section>
       <footer>Minesweeper generation uses Simon Tatham's no-guess algorithm from his Portable Puzzle Collection (MIT).</footer>
     </main>`;
+  const syncAppearance = () => {
+    const { theme, mode } = appearance();
+    root.querySelectorAll<HTMLButtonElement>("[data-theme-pick]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.themePick === theme)),
+    );
+    root.querySelectorAll<HTMLButtonElement>("[data-mode-pick]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.modePick === mode)),
+    );
+    root.querySelector(".theme-name")!.textContent = THEMES[theme].label;
+  };
+  root.querySelectorAll<HTMLButtonElement>("[data-theme-pick]").forEach((b) =>
+    b.addEventListener("click", () => {
+      setAppearance({ theme: b.dataset.themePick as ThemeName });
+      syncAppearance();
+    }),
+  );
+  root.querySelectorAll<HTMLButtonElement>("[data-mode-pick]").forEach((b) =>
+    b.addEventListener("click", () => {
+      setAppearance({ mode: b.dataset.modePick as Mode });
+      syncAppearance();
+    }),
+  );
+  syncAppearance();
   root.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) =>
     b.addEventListener("click", () => (location.hash = `#/${b.dataset.go}`)),
   );
