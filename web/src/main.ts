@@ -1,0 +1,29 @@
+import "./style.css";
+import { renderHome } from "./home";
+import { mountMinesweeper } from "./games/minesweeper";
+import { initWasm } from "./wasm";
+
+type Unmount = () => void;
+
+const app = document.getElementById("app")!;
+let unmount: Unmount | null = null;
+
+async function route() {
+  unmount?.();
+  unmount = null;
+  app.replaceChildren();
+  const path = location.hash.replace(/^#\/?/, "");
+  switch (path) {
+    case "minesweeper":
+      await initWasm();
+      unmount = mountMinesweeper(app);
+      break;
+    default:
+      renderHome(app);
+  }
+}
+
+// Swallow the browser context menu app-wide (right-click flags mines).
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+window.addEventListener("hashchange", route);
+route();

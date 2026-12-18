@@ -1,0 +1,125 @@
+use dally_minesweeper::generator::generate;
+use dally_minesweeper::rng::Rng;
+use dally_minesweeper::solver::{solve, Oracle, UNKNOWN};
+use dally_minesweeper::{cell, Game, Grid, Status};
+
+/// Solver oracle that knows the true layout but never perturbs.
+struct Truth<'a> {
+    grid: &'a Grid,
+    mines: &'a [bool],
+}
+impl Oracle for Truth<'_> {
+    fn open(&mut self, tile: usize) -> i8 {
+        assert!(!self.mines[tile], "solver opened a mine at {tile}");
+        self.grid.neighbours(tile).iter().filter(|&&n| self.mines[n]).count() as i8
+    }
+}
+
+fn assert_no_guess(w: usize, h: usize, n: usize, seeds: std::ops::Range<u64>) {
+    let grid = Grid::square(w, h);
+    for seed in seeds {
+        let mut rng = Rng::new(seed);
+        let start = rng.below(grid.len());
+        let mines = generate(&grid, n, start, true, &mut rng);
+        assert_eq!(mines.iter().filter(|&&m| m).count(), n);
+        assert!(!mines[start]);
+        assert!(grid.neighbours(start).iter().all(|&t| !mines[t]));
+
+        let mut board = vec![UNKNOWN; grid.len()];
+        let mut truth = Truth { grid: &grid, mines: &mines };
+        board[start] = truth.open(start);
+        let ret = solve(&grid, Some(n as i32), &mut board, &mut truth);
+        assert_eq!(ret, 0, "{w}x{h}/{n} seed {seed} not solvable without guessing");
+    }
+}
+
+#[test]
+fn beginner_boards_need_no_guessing() {
+    assert_no_guess(9, 9, 10, 0..200);
+}
+
+#[test]
+fn intermediate_boards_need_no_guessing() {
+    assert_no_guess(16, 16, 40, 0..60);
+}
+
+#[test]
+fn expert_boards_need_no_guessing() {
+    assert_no_guess(30, 16, 99, 0..20);
+}
+
+#[test]
+fn dense_boards_still_generate() {
+    assert_no_guess(9, 9, 35, 0..5);
+}
+
+#[test]
+fn hints_can_solve_a_whole_game() {
+    for seed in 0..20 {
+        let mut g = Game::new(16, 16, 40, seed, true);
+        g.reveal(8 * 16 + 8);
+        let mut steps = 0;
+        while g.status() == Status::Playing {
+            let t = g.hint().expect("a no-guess board always has a safe move");
+            let opened = g.reveal(t);
+            assert!(!opened.is_empty());
+            assert_ne!(g.status(), Status::Lost);
+            steps += 1;
+            assert!(steps < 256);
+        }
+        assert_eq!(g.status(), Status::Won);
+        assert_eq!(g.flag_count(), 40);
+    }
+}
+
+#[test]
+fn first_click_opens_an_area_and_undo_survives_death() {
+    let mut g = Game::new(9, 9, 10, 7, true);
+    let opened = g.reveal(40);
+    assert!(opened.len() >= 9, "first click should cascade");
+    assert_eq!(g.board()[40], 0);
+
+    // Find a mine by elimination of what's open, then click it.
+    let save = g.save();
+    let loaded = Game::load(&save, 0).unwrap();
+    assert_eq!(loaded.board(), g.board());
+    let mine = (0..81)
+        .find(|&t| {
+            let mut probe = loaded.clone();
+            probe.reveal(t);
+            probe.status() == Status::Lost
+        })
+        .unwrap();
+    g.reveal(mine);
+    assert_eq!(g.status(), Status::Lost);
+    assert_eq!(g.board()[mine], cell::EXPLODED);
+    assert!(g.undo());
+    assert_eq!(g.status(), Status::Playing);
+    assert_eq!(g.board()[mine], cell::HIDDEN);
+}
+
+#[test]
+fn chording_opens_neighbours() {
+    let mut g = Game::new(9, 9, 10, 3, true);
+    g.reveal(40);
+    // Read the layout out of a save (byte 10 onwards is the mine bitmap).
+    let save = g.save();
+    let is_mine = |t: usize| save[10 + t / 8] & (1 << (t % 8)) != 0;
+    let grid = Grid::square(9, 9);
+    let b = g.board().to_vec();
+    let target = (0..81)
+        .find(|&t| {
+            (1..=8).contains(&b[t]) && grid.neighbours(t).iter().any(|&n| b[n] == cell::HIDDEN && !is_mine(n))
+        })
+        .expect("some number borders a hidden safe square");
+    // Wrong flags count: chord does nothing.
+    assert!(g.chord(target).is_empty());
+    for &n in grid.neighbours(target) {
+        if is_mine(n) {
+            g.toggle_flag(n);
+        }
+    }
+    let opened = g.chord(target);
+    assert!(!opened.is_empty());
+    assert_ne!(g.status(), Status::Lost);
+}

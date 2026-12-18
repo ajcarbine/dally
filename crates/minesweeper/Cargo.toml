@@ -1,0 +1,7 @@
+[package]
+name = "dally-minesweeper"
+description = "Minesweeper core: Simon Tatham's no-guess generator and solver, ported to Rust"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

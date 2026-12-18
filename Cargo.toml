@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/minesweeper", "crates/wasm", "src-tauri"]
+# Plain `cargo test`/`cargo build` skip the native shell (use `npm run tauri`).
+default-members = ["crates/minesweeper", "crates/wasm"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

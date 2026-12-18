@@ -1,0 +1,13 @@
+[package]
+name = "dally-wasm"
+description = "WebAssembly bindings for Dally's game cores"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dally-minesweeper = { path = "../minesweeper" }
+wasm-bindgen = "=0.2.130"
