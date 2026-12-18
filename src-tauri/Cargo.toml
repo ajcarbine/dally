@@ -2,6 +2,8 @@
 name = "dally-app"
 version = "0.1.0"
 description = "Dally native shell (macOS, Windows, Linux, Android, iOS)"
+authors = ["We Deftly LLC"]
+license = "MIT"
 edition = "2024"
 rust-version = "1.92"
 

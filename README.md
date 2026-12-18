@@ -1,6 +1,8 @@
 # Dally
 
-Small puzzle and card games built once and run everywhere. The game logic is written in Rust and compiled to WebAssembly. The UI is a lightweight TypeScript web app. [Tauri](https://tauri.app) wraps it as a native app for macOS, Windows, Linux, Android and iOS.
+Small puzzle and card games built once and run everywhere. Open source, free, and with no ads, from [We Deftly](https://wedeftly.com).
+
+The game logic is written in Rust and compiled to WebAssembly. The UI is a lightweight TypeScript web app. [Tauri](https://tauri.app) wraps it as a native app for macOS, Windows, Linux, Android and iOS.
 
 ```
 crates/
@@ -72,6 +74,14 @@ npm run tauri ios dev
 3. Add a screen in `web/src/games/<game>.ts`.
 4. Add a route in `web/src/main.ts` and a card in `web/src/home.ts`.
 
+## Acknowledgements
+
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT licence; its full licence text is in [THIRD_PARTY_LICENCE-puzzles.txt](THIRD_PARTY_LICENCE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+
 ## Licence
 
-Dally's own licence hasn't been chosen yet. The Minesweeper generator and solver come from Simon Tatham's Portable Puzzle Collection, © 2004–2024 Simon Tatham and contributors, used under the MIT licence. See [THIRD_PARTY_LICENCE-puzzles.txt](THIRD_PARTY_LICENCE-puzzles.txt).
+Dally's code is released under the [MIT licence](LICENSE), © 2026 We Deftly LLC, except for:
+
+- **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
+- **Names and logos.** "We Deftly", "Dally" and their logos are trademarks of We Deftly LLC. The MIT licence covers the code, not the names. If you publish a modified version, please give it a different name and icon.
+- **Third-party material,** which keeps its own licence. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).

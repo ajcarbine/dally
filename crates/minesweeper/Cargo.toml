@@ -3,5 +3,7 @@ name = "dally-minesweeper"
 description = "Minesweeper core: Simon Tatham's no-guess generator and solver, ported to Rust"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+authors.workspace = true
 
 [dependencies]

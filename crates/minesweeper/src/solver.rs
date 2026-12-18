@@ -2,8 +2,9 @@
 //! its set store). Used by the generator to guarantee boards that can be
 //! solved without guessing, and by the game to give honest hints.
 //!
-//! Copyright (c) 2004-2024 Simon Tatham and contributors (MIT licence, see
-//! THIRD_PARTY_LICENCE-puzzles.txt). Rust port for Dally.
+//! Original C code: Copyright (c) 2004-2024 Simon Tatham and contributors,
+//! MIT licence (see THIRD_PARTY_LICENCE-puzzles.txt).
+//! Rust port: Copyright (c) 2026 We Deftly LLC, MIT licence (see LICENSE).
 
 use crate::grid::Grid;
 use std::collections::VecDeque;

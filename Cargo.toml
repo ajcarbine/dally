@@ -7,6 +7,8 @@ default-members = ["crates/minesweeper", "crates/wasm"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
+license = "MIT"
+authors = ["We Deftly LLC"]
 
 [profile.release]
 opt-level = "s"

@@ -2,6 +2,8 @@
   "name": "dally",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
+  "author": "We Deftly LLC",
   "type": "module",
   "scripts": {
     "wasm": "cargo build -p dally-wasm --release --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir web/src/wasm/pkg target/wasm32-unknown-unknown/release/dally_wasm.wasm",
