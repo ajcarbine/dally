@@ -31,7 +31,6 @@ export function renderHome(root: HTMLElement) {
     <main class="screen home">
       <header>
         <div class="wordmark"><img src="/icon.svg" alt="" />Dally</div>
-        <p class="tagline">Small games, done well.</p>
       </header>
       <section class="shelf" aria-label="Games">
         <button class="game-card" data-go="minesweeper">
