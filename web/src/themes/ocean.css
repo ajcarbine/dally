@@ -1,0 +1,83 @@
+/* Ocean Theme - Light and Dark modes */
+
+/* Ocean Light Mode */
+[data-theme="ocean"] {
+  /* Paper-like backgrounds with ocean tones */
+  --color-paper: #fefefe;           /* Pure white with hint of blue */
+  --color-paper-warm: #f8fafc;      /* Slightly warmer blue tone */
+  --color-parchment: #f1f5f9;       /* Light blue background */
+  --color-cream: #e2e8f0;           /* Soft blue cream background */
+
+  /* Text colors - deep ocean tones */
+  --color-text-primary: #0f172a;    /* Deep navy */
+  --color-text-secondary: #1e293b;  /* Medium navy */
+  --color-text-muted: #475569;      /* Muted blue grey */
+  --color-text-subtle: #64748b;     /* Light blue grey */
+
+  /* Ocean accent colors */
+  --color-accent-primary: #0284c7;   /* Rich ocean blue */
+  --color-accent-secondary: #0ea5e9; /* Medium ocean blue */
+  --color-accent-tertiary: #38bdf8;  /* Light ocean blue */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #0ea5e9;        /* Vibrant ocean blue */
+
+  /* Selected states */
+  --color-selection: #dbeafe;      /* Light blue selection */
+
+  /* Borders and dividers */
+  --color-border: #f1f5f9;         /* Light blue border */
+  --color-border-light: #f8fafc;   /* Barely visible blue border */
+  --color-border-muted: #e2e8f0;   /* Muted blue border */
+
+  /* Success, warning, error - ocean coordinated */
+  --color-success: #059669;        /* Teal success */
+  --color-warning: #d97706;        /* Orange warning */
+  --color-error: #dc2626;          /* Red error */
+
+  /* Ocean shadows */
+  --shadow-soft: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-medium: 0 4px 16px rgba(15, 23, 42, 0.12);
+  --shadow-strong: 0 8px 32px rgba(15, 23, 42, 0.16);
+}
+
+/* Ocean Dark Mode */
+[data-theme="ocean"][data-mode="dark"] {
+  /* Dark ocean backgrounds */
+  --color-paper: #0c1426;           /* Dark ocean paper */
+  --color-paper-warm: #111827;      /* Warmer dark ocean */
+  --color-parchment: #0f172a;       /* Very dark ocean */
+  --color-cream: #1e293b;           /* Dark ocean cream */
+
+  /* Dark ocean text colors */
+  --color-text-primary: #f1f5f9;    /* Light blue white */
+  --color-text-secondary: #e2e8f0;  /* Blue light grey */
+  --color-text-muted: #cbd5e1;      /* Medium blue grey */
+  --color-text-subtle: #94a3b8;     /* Darker blue grey */
+
+  /* Dark ocean accents */
+  --color-accent-primary: #38bdf8;   /* Light ocean blue */
+  --color-accent-secondary: #0ea5e9; /* Medium ocean blue */
+  --color-accent-tertiary: #0284c7;  /* Darker ocean blue */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #38bdf8;        /* Bright ocean blue for dark mode */
+
+  /* Selected states */
+  --color-selection: #1e293b;      /* Dark ocean selection */
+
+  /* Dark ocean borders */
+  --color-border: #1e293b;         /* Dark ocean border */
+  --color-border-light: #111827;   /* Barely visible dark border */
+  --color-border-muted: #374151;   /* Muted dark ocean border */
+
+  /* Dark ocean success/warning/error */
+  --color-success: #10b981;        /* Light teal success */
+  --color-warning: #f59e0b;        /* Light orange warning */
+  --color-error: #f87171;          /* Light red error */
+
+  /* Dark ocean shadows */
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-strong: 0 8px 32px rgba(0, 0, 0, 0.5);
+}

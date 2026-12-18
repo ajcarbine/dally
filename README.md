@@ -67,6 +67,10 @@ npm run tauri ios dev
   - Best times only count runs with no hints and no undos after a mine.
 - **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, N starts a new game.
 
+## Themes
+
+Dally has five colour themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
+
 ## Adding a game
 
 1. Add a core crate in `crates/<game>`, with tests.

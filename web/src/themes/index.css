@@ -1,0 +1,8 @@
+/* Dally's colour themes, carried over from Revere's theme kit.
+   Each sets the --color-* palette for [data-theme] and [data-theme][data-mode="dark"];
+   style.css maps the palette onto Dally's own tokens. Dalliance is the default. */
+@import './dalliance.css';
+@import './amethyst.css';
+@import './ember.css';
+@import './ocean.css';
+@import './sage.css';

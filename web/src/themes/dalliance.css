@@ -1,0 +1,86 @@
+/* Dalliance Theme (default) - Light and Dark modes */
+
+/* Dalliance Light Mode */
+:root,
+[data-theme="dalliance"] {
+  /* Calming Color Palette - Light Theme */
+  /* Paper-like backgrounds with better contrast */
+  --color-paper: #ffffff;           /* Cards and opened squares - pure white for contrast */
+  --color-paper-warm: #fdfcf8;      /* Slightly warmer paper tone */
+  --color-parchment: #f0efeb;       /* Aged paper feel - deeper for more contrast */
+  --color-cream: #e8e5e0;           /* Soft cream background - much deeper for contrast */
+
+  /* Text colors - warm and easy on the eyes */
+  --color-text-primary: #2c2825;    /* Warm dark brown instead of black */
+  --color-text-secondary: #4a453f;  /* Lighter warm brown */
+  --color-text-muted: #6b645c;      /* Muted warm grey */
+  --color-text-subtle: #8b847a;     /* Very subtle warm grey */
+
+  /* Muted accent colors */
+  --color-accent-primary: #8b7355;   /* Warm taupe */
+  --color-accent-secondary: #a4927a; /* Soft brown */
+  --color-accent-tertiary: #b5a18a;  /* Light warm beige */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #b8860b;        /* Warm gold */
+
+  /* Selected states */
+  --color-selection: #e8e3dc;      /* Soft cream selection */
+
+  /* Borders and dividers - more subtle */
+  --color-border: #f0ece5;         /* Much lighter warm border */
+  --color-border-light: #f7f4ef;   /* Barely visible warm border */
+  --color-border-muted: #e8e3dc;   /* Subtly muted warm border */
+
+  /* Success, warning, error - muted versions */
+  --color-success: #7a8471;        /* Muted sage green */
+  --color-warning: #a69066;        /* Muted golden brown */
+  --color-error: #a67c7c;          /* Muted dusty rose */
+
+  /* Shadows - warm and soft */
+  --shadow-soft: 0 2px 8px rgba(44, 40, 37, 0.08);
+  --shadow-medium: 0 4px 16px rgba(44, 40, 37, 0.12);
+  --shadow-strong: 0 8px 32px rgba(44, 40, 37, 0.16);
+}
+
+/* Dalliance Dark Mode */
+[data-mode="dark"],
+[data-theme="dalliance"][data-mode="dark"] {
+  /* Dark paper-like backgrounds with better contrast */
+  --color-paper: #2d2a27;           /* Dark warm paper - lighter for contrast */
+  --color-paper-warm: #312e2a;      /* Slightly warmer dark */
+  --color-parchment: #1a1815;       /* Dark aged paper - much darker for contrast */
+  --color-cream: #201d19;           /* Dark cream - much darker for contrast */
+
+  /* Dark text colors - warm and easy on the eyes */
+  --color-text-primary: #e8e3dc;    /* Warm off-white */
+  --color-text-secondary: #d6cfc4;  /* Warm light grey */
+  --color-text-muted: #b5a896;      /* Warm medium grey */
+  --color-text-subtle: #9a8e7e;     /* Warm darker grey */
+
+  /* Dark muted accents */
+  --color-accent-primary: #b5a18a;   /* Light warm beige */
+  --color-accent-secondary: #a4927a; /* Medium warm beige */
+  --color-accent-tertiary: #8b7355;  /* Darker warm taupe */
+
+  /* Highlight: hints and new best times */
+  --color-highlight: #daa520;        /* Brighter warm gold for dark mode */
+
+  /* Selected states */
+  --color-selection: #3d3a36;      /* Dark warm selection */
+
+  /* Dark borders - more subtle */
+  --color-border: #34312e;         /* More subtle dark warm border */
+  --color-border-light: #2f2c29;   /* Barely visible dark border */
+  --color-border-muted: #3d3a36;   /* Subtly muted dark border */
+
+  /* Dark theme success/warning/error */
+  --color-success: #8a9481;        /* Lighter muted sage */
+  --color-warning: #b5a076;        /* Lighter golden brown */
+  --color-error: #b58c8c;          /* Lighter dusty rose */
+
+  /* Dark shadows */
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-strong: 0 8px 32px rgba(0, 0, 0, 0.4);
+}

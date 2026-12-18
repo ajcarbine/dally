@@ -293,7 +293,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   function secondary(i: number) {
     const code = game.board()[i];
     if (code <= 8) return primary(i);
-    if (game.status === READY) return toast("Tap anywhere to start — the first square is always safe.");
+    if (game.status === READY) return deny(i);
     if (game.toggleFlag(i)) {
       navigator.vibrate?.(8);
       paint();
@@ -329,11 +329,12 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     flagBtn.setAttribute("aria-pressed", String(on));
   }
 
-  /* ---------- Result card & toast ---------- */
+  /* ---------- Result card ---------- */
   function showResult() {
     root.querySelector(".result")?.remove();
     const card = document.createElement("div");
     card.className = "result";
+    card.setAttribute("role", "status");
     if (game.status === WON) {
       const t = now();
       const assisted = hints > 0 || rescues > 0;
@@ -345,32 +346,31 @@ export function mountMinesweeper(root: HTMLElement): () => void {
         localStorage.setItem(BEST_KEY, JSON.stringify(best));
       }
       card.innerHTML = `
-        <h2>Cleared!</h2>
-        ${isBest ? `<p class="new-best">New best time</p>` : assisted ? `<p>Assisted — ${[hints && `${hints} hint${hints > 1 ? "s" : ""}`, rescues && `${rescues} undo${rescues > 1 ? "s" : ""}`].filter(Boolean).join(", ")}</p>` : ""}
+        <span class="sr-only">Cleared</span>
+        ${assisted ? `<p>Assisted — ${[hints && `${hints} hint${hints > 1 ? "s" : ""}`, rescues && `${rescues} undo${rescues > 1 ? "s" : ""}`].filter(Boolean).join(", ")}</p>` : ""}
         <div class="stats">
-          <div><b>${fmt(t, true)}</b><span>Time</span></div>
-          ${best[diff] !== undefined ? `<div><b>${fmt(best[diff]!, true)}</b><span>Best · ${DIFFS[diff].label}</span></div>` : ""}
+          ${
+            isBest
+              ? `<div class="new-best"><b>${fmt(t, true)}</b><span>Best · ${DIFFS[diff].label}</span></div>`
+              : `<div><b>${fmt(t, true)}</b><span>Time</span></div>
+                 ${best[diff] !== undefined ? `<div><b>${fmt(best[diff]!, true)}</b><span>Best · ${DIFFS[diff].label}</span></div>` : ""}`
+          }
         </div>
         <div class="actions"><button class="btn primary" data-act="new">${icons.refresh}Play again</button></div>`;
     } else {
-      card.innerHTML = `
-        <h2>Boom.</h2>
-        <p>Every square on this board could be worked out. Take it back?</p>
-        <div class="actions">
-          <button class="btn" data-act="undo">${icons.undo}Undo</button>
-          <button class="btn primary" data-act="new">${icons.refresh}New game</button>
-        </div>`;
+      // The board shows the hit and the toolbar already offers Undo and New game.
+      card.className = "result sr-only";
+      card.textContent = "Mine hit";
     }
     stage.append(card);
   }
 
-  function toast(msg: string) {
-    root.querySelector(".toast")?.remove();
-    const t = document.createElement("div");
-    t.className = "toast";
-    t.textContent = msg;
-    stage.append(t);
-    setTimeout(() => t.remove(), 2200);
+  function deny(i: number) {
+    const c = cells[i];
+    c.classList.remove("deny");
+    void c.offsetWidth;
+    c.classList.add("deny");
+    c.addEventListener("animationend", () => c.classList.remove("deny"), { once: true });
   }
 
   /* ---------- Input ---------- */

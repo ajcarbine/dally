@@ -10,7 +10,7 @@ export const icons = {
   clock: svg(`<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`),
   flagOutline: svg(`<path d="M6 21V4"/><path d="M6 4.5l12 4.5-12 4.5"/>`),
   // Solid glyphs for the board.
-  flag: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21.5V3.5" style="stroke:var(--pole)" stroke-width="2.4" stroke-linecap="round"/><path d="M8 3.6l11.5 4.9L8 13.4z" fill="#e0533d"/><ellipse cx="7" cy="21.4" rx="4" ry="1.3" style="fill:var(--pole)" opacity=".3"/></svg>`,
+  flag: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21.5V3.5" style="stroke:var(--pole)" stroke-width="2.4" stroke-linecap="round"/><path d="M8 3.6l11.5 4.9L8 13.4z" style="fill:var(--danger)"/><ellipse cx="7" cy="21.4" rx="4" ry="1.3" style="fill:var(--pole)" opacity=".3"/></svg>`,
   mine: `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.8v20.4M1.8 12h20.4M4.8 4.8l14.4 14.4M19.2 4.8L4.8 19.2"/></g><circle cx="12" cy="12" r="7" fill="currentColor"/><circle cx="9.6" cy="9.4" r="2" fill="#fff" opacity=".75"/></svg>`,
   mineChip: svg(`<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>`),
 };
