@@ -79,6 +79,7 @@ npm run tauri ios dev
   - Expert: X-wing, swordfish, XY-wing or XYZ-wing.
 - **Play.**
   - Pick a square, then a digit. Or pick the digit first (with no square selected, or by holding it down), then tap each square it goes in. There's no mode to switch.
+  - Click the selected square to switch notes on or off, and once more to unselect it and leave notes off. Esc or a click outside the board also clears the selection.
   - Drag across squares, or use Shift with the arrow keys, to select several. Digits then go in as notes.
   - Placing a digit clears it from the notes it rules out. Erasing a digit brings back the notes that were under it.
   - Undo and redo are unlimited, cover every action including Start over, and survive closing the app.

@@ -155,7 +155,7 @@ export function mountSudoku(root: HTMLElement): () => void {
             ${tool("new", icons.refresh, "New", "N")}
           </div>
           <div class="su-pad" role="group" aria-label="Digits">
-            ${DIGITS.map((d) => `<button data-digit="${d}" aria-pressed="false">${d}</button>`).join("")}
+            ${DIGITS.map((d) => `<button data-digit="${d}" aria-pressed="false"><span>${d}</span></button>`).join("")}
             <button data-act="erase" aria-label="Erase" title="Erase (Backspace)">${icons.erase}</button>
           </div>
         </div>
@@ -194,6 +194,7 @@ export function mountSudoku(root: HTMLElement): () => void {
   let cursor = 40; // where the arrow keys move from
   let armed = 0; // digit picked before its square; never set while squares are selected
   let noteMode = false;
+  let switched = false; // a second click on the selected square has switched notes
   let hint: Hint | null = null;
   let wrong = new Set<number>(); // shown by Check
 
@@ -278,7 +279,7 @@ export function mountSudoku(root: HTMLElement): () => void {
     notesBtn.setAttribute("aria-pressed", String(noteMode));
     padEl.classList.toggle("notes", noteMode || selection.size > 1);
     digitBtns.forEach((b, k) => {
-      b.classList.toggle("done", values.filter((v) => v === k + 1).length === 9);
+      b.classList.toggle("done", values.filter((v) => v === k + 1).length >= 9);
       b.setAttribute("aria-pressed", String(armed === k + 1));
     });
     root.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) =>
@@ -354,6 +355,7 @@ export function mountSudoku(root: HTMLElement): () => void {
   /* ---------- Selection ---------- */
   function select(list: Iterable<number>) {
     armed = 0;
+    switched = false;
     selection.clear();
     for (const i of list) {
       selection.add(i);
@@ -377,7 +379,7 @@ export function mountSudoku(root: HTMLElement): () => void {
     if (game.solved) {
       selection.clear();
       armed = 0;
-      say("Solved.", { label: "New puzzle", run: () => newGame() });
+      say("Solved!", { label: "New puzzle", run: () => newGame() });
     } else if (full) {
       say("Every square is filled, but something doesn't fit.", { label: "Show me", run: check });
     }
@@ -478,7 +480,9 @@ export function mountSudoku(root: HTMLElement): () => void {
     return x >= 0 && x < 9 && y >= 0 && y < 9 ? y * 9 + x : -1;
   };
 
-  let drag: { id: number; last: number; deselect: boolean } | null = null;
+  // Clicks on one square go: select it, switch notes on or off, then unselect it with notes off.
+  // `again`: the press began on the square already selected.
+  let drag: { id: number; last: number; again: boolean } | null = null;
 
   boardEl.addEventListener("pointerdown", (e) => {
     const i = cellAt(e);
@@ -491,7 +495,8 @@ export function mountSudoku(root: HTMLElement): () => void {
     }
     boardEl.setPointerCapture(e.pointerId);
     const adding = e.shiftKey || e.ctrlKey || e.metaKey;
-    drag = { id: e.pointerId, last: i, deselect: !adding && selection.size === 1 && selection.has(i) };
+    drag = { id: e.pointerId, last: i, again: !adding && selection.size === 1 && selection.has(i) };
+    if (drag.again) return;
     if (adding && selection.has(i)) select([...selection].filter((c) => c !== i));
     else select(adding ? [...selection, i] : [i]);
   });
@@ -500,12 +505,20 @@ export function mountSudoku(root: HTMLElement): () => void {
     const i = cellAt(e);
     if (i < 0 || i === drag.last) return;
     drag.last = i;
-    drag.deselect = false;
+    drag.again = false;
     if (!selection.has(i)) select([...selection, i]);
   });
   boardEl.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    if (drag.deselect) select([]);
+    if (drag.again) {
+      if (switched) {
+        noteMode = false;
+        select([]);
+      } else {
+        switched = true;
+        toggleNotes();
+      }
+    }
     drag = null;
   });
   boardEl.addEventListener("pointercancel", () => (drag = null));
