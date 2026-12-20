@@ -6,6 +6,13 @@ import { initTheme } from "./theme";
 
 initTheme();
 
+// Dally no longer keeps best times; clear any left from earlier versions.
+try {
+  localStorage.removeItem("dally.minesweeper.best");
+} catch {
+  // Blocked storage holds nothing to clear.
+}
+
 type Unmount = () => void;
 
 const app = document.getElementById("app")!;

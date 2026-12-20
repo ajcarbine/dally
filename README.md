@@ -64,7 +64,7 @@ npm run tauri ios dev
   - Undo works even after hitting a mine, as in Tatham's version.
   - Hint uses the solver to point at a square you can prove is safe.
   - Games are saved automatically and resume when you come back.
-  - Best times only count runs with no hints and no undos after a mine.
+  - No timer, scores or best times.
 - **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, N starts a new game.
 
 ## Themes
