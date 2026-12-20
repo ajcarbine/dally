@@ -1,0 +1,28 @@
+/* A card back for each theme. The SVGs are greyscale drawings used as masks: white takes the
+   ink colour in full, black lets the ground through. All the colour comes from the theme's
+   own tokens, so one drawing serves both light and dark. Without one of its own, a theme
+   gets Dalliance's.
+   The drawings are © We Deftly LLC, all rights reserved, and not under the MIT licence:
+   see LICENSE in this folder. Without any --back-art, cards have a plain back. */
+:root {
+  --back-art: url("./dalliance.svg");
+  --back: linear-gradient(180deg, color-mix(in srgb, var(--accent) 94%, white), color-mix(in srgb, var(--accent) 84%, var(--ink)));
+  --back-ink: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+/* Dark: a deep ground, with the accent for ink. */
+[data-mode="dark"] {
+  --back: linear-gradient(180deg, color-mix(in srgb, var(--accent) 34%, var(--bg)), color-mix(in srgb, var(--accent) 20%, var(--bg)));
+  --back-ink: color-mix(in srgb, var(--accent) 92%, white);
+}
+
+[data-theme="amethyst"] { --back-art: url("./amethyst.svg"); }
+[data-theme="ocean"] { --back-art: url("./ocean.svg"); }
+[data-theme="sage"] { --back-art: url("./sage.svg"); }
+/* Hottest in the middle. */
+[data-theme="ember"] {
+  --back-art: url("./ember.svg");
+  --back-ink: radial-gradient(circle, #ffd27a 12%, color-mix(in srgb, var(--accent) 22%, var(--card)) 62%);
+}
+[data-theme="ember"][data-mode="dark"] {
+  --back-ink: radial-gradient(circle, color-mix(in srgb, var(--gold) 55%, #ffe9a8) 10%, var(--accent) 60%);
+}

@@ -19,3 +19,13 @@ export const icons = {
   mine: `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.8v20.4M1.8 12h20.4M4.8 4.8l14.4 14.4M19.2 4.8L4.8 19.2"/></g><circle cx="12" cy="12" r="7" fill="currentColor"/><circle cx="9.6" cy="9.4" r="2" fill="#fff" opacity=".75"/></svg>`,
   mineChip: svg(`<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>`),
 };
+
+const suit = (body: string) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${body}</svg>`;
+
+/** In the Rust core's order: spades, hearts, clubs, diamonds. */
+export const suits = [
+  suit(`<path d="M12 2.2C17.4 7.2 21 10.6 21 14.2a4.4 4.4 0 01-7.9 2.7c.2 1.9.8 3.3 1.9 4.6H9c1.1-1.3 1.7-2.7 1.9-4.6A4.4 4.4 0 013 14.2c0-3.6 3.6-7 9-12z"/>`),
+  suit(`<path d="M12 21.2C5.2 15.6 2.4 12.2 2.4 8.3A5 5 0 0112 6.2a5 5 0 019.6 2.1c0 3.9-2.8 7.3-9.6 12.9z"/>`),
+  suit(`<circle cx="12" cy="6.9" r="4.6"/><circle cx="6.9" cy="13.9" r="4.6"/><circle cx="17.1" cy="13.9" r="4.6"/><path d="M10.6 10h2.8c-.3 5 .3 8.7 1.8 11.5H8.8C10.3 18.7 10.9 15 10.6 10z"/>`),
+  suit(`<path d="M12 1.8C14.3 5.6 16.7 8.8 19.8 12c-3.1 3.2-5.5 6.4-7.8 10.2C9.7 18.4 7.3 15.2 4.2 12 7.3 8.8 9.7 5.6 12 1.8z"/>`),
+];

@@ -9,6 +9,7 @@ crates/
   rng/           Small seedable random number generator the cores share
   minesweeper/   Pure-Rust game core: Tatham's no-guess generator + solver, game state, tests
   sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
+  solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen
@@ -83,22 +84,40 @@ npm run tauri ios dev
   - Drag across squares, or use Shift with the arrow keys, to select several. Digits then go in as notes.
   - Placing a digit clears it from the notes it rules out. Erasing a digit brings back the notes that were under it.
   - Undo and redo are unlimited, cover every action including Start over, and survive closing the app.
-  - Hint works in steps: where to look, then why, then it makes the move if you ask. It points out a wrong digit before anything else.
+  - Hint works in steps: where to look, then why, then it makes the move if you ask. The cross, or Esc, dismisses it and changes nothing else. It points out a wrong digit before anything else.
   - Check says whether anything placed so far is wrong. Nothing is checked unless you ask, though repeated digits in a row, column or box are marked.
   - Starting a new puzzle by accident is fine: Go back returns to the old one, until you start on the new one.
   - Options cover the highlighting, automatic note clearing and which side the keypad sits on.
 - **Nothing is counted.** There's no timer, score, streak, mistake limit or history of finished puzzles. The only things stored are the puzzle you're on and your options.
 - **Keyboard.** Arrow keys move, 1–9 fills, Shift+1–9 adds a note, Space switches notes on or off, Backspace erases, A fills in all notes, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
 
+## Solitaire
+
+- **Games.** Klondike, drawing one card or three, with as many trips through the stock as you like. And FreeCell. Each keeps its own place when you switch to the other.
+- **Every deal can be won.** `crates/solitaire/src/solver.rs` is Dally's own. It's a best-first search that sees every card, and a deal is only used once the solver has won it. It gives up after a set number of positions, so it passes over some deals that could be won. When it finds no way to win partway through a game, that isn't proof there isn't one.
+- **Play.**
+  - Tap a card to send it to the best place: up to its foundation, else onto another card, an empty column or a free cell. Or drag it where you want it. Tap the stock to draw.
+  - Several cards in sequence move together. In FreeCell, that's as many as the free cells and empty columns have room for.
+  - In Klondike, cards can be dragged back down from the foundations.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint shows the next move of a way to win, then makes it if you ask. If it can't find one, Go back undoes to the latest point where it can. The cross, or Esc, dismisses a hint and changes nothing else.
+  - Finish puts the remaining cards up once that's all there is to do.
+  - Starting a new deal by accident is fine: Go back returns to the old one.
+  - Options cover drawing three and which side the stock sits on. A change to the draw waits for the next deal if you've already started.
+- **Nothing is counted.** There's no timer, score, move count or record of wins. Only the games you're on and your options are stored.
+- **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows, Space picks up, puts down or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
+
 ## Themes
 
 Dally has five colour themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
+
+Each theme has its own card back for Solitaire: a trellis of hearts for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean and a wreath for Sage. They're greyscale SVG masks in `web/src/card-backs/`, coloured from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT licence: see [Licence](#licence).
 
 ## Adding a game
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku and Solitaire share.
 4. Add a route in `web/src/main.ts` and a card in `web/src/home.ts`.
 
 ## Acknowledgements
@@ -110,5 +129,6 @@ Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://w
 Dally's code is released under the [MIT licence](LICENSE), © 2026 We Deftly LLC, except for:
 
 - **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
+- **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
 - **Names and logos.** "We Deftly", "Dally" and their logos are trademarks of We Deftly LLC. The MIT licence covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own licence. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).

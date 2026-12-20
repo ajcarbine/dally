@@ -1,6 +1,7 @@
 import "./sudoku.css";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Sudoku } from "../wasm";
 
 // No timer, score, streak or mistake count: only the puzzle in play is saved.
@@ -17,7 +18,6 @@ const OPTIONS = {
   clashes: { label: "Mark repeated digits", on: true },
   left: { label: "Keypad on the left (wide screens)", on: false },
 };
-type Option = keyof typeof OPTIONS;
 
 const KEYS = [
   ["Arrows", "Move (Shift selects more)"],
@@ -45,11 +45,6 @@ interface Hint {
   marks: Uint16Array;
   /** First press says where to look; the second explains. */
   explained: boolean;
-}
-
-interface Action {
-  label: string;
-  run: () => void;
 }
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -107,25 +102,6 @@ function explain(h: Hint): string {
   }
 }
 
-function loadOptions(): Record<Option, boolean> {
-  const opts = Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.on])) as Record<Option, boolean>;
-  try {
-    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}");
-    for (const k of Object.keys(opts) as Option[]) if (typeof saved[k] === "boolean") opts[k] = saved[k];
-  } catch {
-    // Unreadable options: the defaults are fine.
-  }
-  return opts;
-}
-
-function store(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Private window or blocked storage: play on, it just isn't remembered.
-  }
-}
-
 export function mountSudoku(root: HTMLElement): () => void {
   const tool = (act: string, icon: string, label: string, key: string, extra = "") =>
     `<button class="btn" data-act="${act}" title="${label} (${key})" ${extra}>${icon}<span>${label}</span></button>`;
@@ -145,7 +121,7 @@ export function mountSudoku(root: HTMLElement): () => void {
           <div class="su-board" role="grid" tabindex="0" aria-label="Sudoku grid" aria-multiselectable="true"></div>
         </div>
         <div class="su-panel">
-          <div class="su-message"><p role="status"></p><div class="su-actions"></div></div>
+          ${messageHtml}
           <div class="su-tools">
             ${tool("undo", icons.undo, "Undo", "U")}
             ${tool("redo", icons.redo, "Redo", "R")}
@@ -160,28 +136,20 @@ export function mountSudoku(root: HTMLElement): () => void {
           </div>
         </div>
       </div>
-      <dialog class="su-options" aria-label="Options">
-        <div class="su-sheet">
-          <header><h2>Options</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
-          <div class="su-row">
-            <button class="btn" data-act="fill">Fill in all notes</button>
-            <button class="btn" data-act="restart">Start over</button>
-          </div>
-          ${Object.entries(OPTIONS)
-            .map(([k, o]) => `<label><span>${o.label}</span><input type="checkbox" role="switch" data-option="${k}" /></label>`)
-            .join("")}
-          <dl>${KEYS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-        </div>
-      </dialog>
+      ${optionsHtml(
+        OPTIONS,
+        `<button class="btn" data-act="fill">Fill in all notes</button>
+         <button class="btn" data-act="restart">Start over</button>`,
+        KEYS,
+      )}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const screen = $(".sudoku");
   const boardEl = $(".su-board");
   const padEl = $(".su-pad");
-  const textEl = $(".su-message p");
-  const actionsEl = $(".su-actions");
-  const dialog = $<HTMLDialogElement>(".su-options");
+  const say = messageStrip(root);
+  const dialog = $<HTMLDialogElement>(".options");
   const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
   const [undoBtn, redoBtn, notesBtn, hintBtn, checkBtn] = ["undo", "redo", "notes", "hint", "check"].map(button);
   const digitBtns = DIGITS.map((d) => $<HTMLButtonElement>(`[data-digit="${d}"]`));
@@ -189,7 +157,7 @@ export function mountSudoku(root: HTMLElement): () => void {
   let game!: Sudoku;
   let givens: Uint8Array = new Uint8Array(81);
   let values: Uint8Array = new Uint8Array(81);
-  const options = loadOptions();
+  const options = loadOptions(OPTIONS_KEY, OPTIONS);
   const selection = new Set<number>();
   let cursor = 40; // where the arrow keys move from
   let armed = 0; // digit picked before its square; never set while squares are selected
@@ -303,19 +271,6 @@ export function mountSudoku(root: HTMLElement): () => void {
   }
 
   /* ---------- Messages ---------- */
-  function say(text: string, ...actions: Action[]) {
-    textEl.textContent = text;
-    actionsEl.replaceChildren(
-      ...actions.map(({ label, run }) => {
-        const b = document.createElement("button");
-        b.className = "btn";
-        b.textContent = label;
-        b.addEventListener("click", run);
-        return b;
-      }),
-    );
-  }
-
   /** Drop whatever was being pointed out. */
   function quiet() {
     hint = null;
@@ -439,12 +394,22 @@ export function mountSudoku(root: HTMLElement): () => void {
     paint();
   }
 
+  /** Back to how things were before asking. */
+  const dismiss = {
+    label: "Dismiss hint",
+    dismiss: true,
+    run: () => {
+      quiet();
+      paint();
+    },
+  };
+
   function nextHint() {
     if (game.solved) return;
     if (hint?.explained) return changed(game.applyHint(options.tidy));
     if (hint) {
       hint.explained = true;
-      say(explain(hint), { label: hint.place ? `Place ${hint.place}` : "Cross out", run: nextHint });
+      say(explain(hint), { label: hint.place ? `Place ${hint.place}` : "Cross out", run: nextHint }, dismiss);
       if (hint.place) select(hint.cells);
       else select([]);
       return;
@@ -453,7 +418,7 @@ export function mountSudoku(root: HTMLElement): () => void {
     const h = game.hint();
     if (!h) {
       // Nothing sound follows from a wrong digit, so that comes first.
-      say("Something already placed doesn't fit.", { label: "Show me", run: check });
+      say("Something already placed doesn't fit.", { label: "Show me", run: check }, dismiss);
       return paint();
     }
     const digits = h.digits;
@@ -468,7 +433,7 @@ export function mountSudoku(root: HTMLElement): () => void {
       explained: false,
     };
     h.free();
-    say(nudge(hint), { label: "Show me", run: nextHint });
+    say(nudge(hint), { label: "Show me", run: nextHint }, dismiss);
     paint();
   }
 
@@ -575,15 +540,7 @@ export function mountSudoku(root: HTMLElement): () => void {
     }
   });
 
-  dialog.querySelectorAll<HTMLInputElement>("[data-option]").forEach((box) => {
-    const key = box.dataset.option as Option;
-    box.checked = options[key];
-    box.addEventListener("change", () => {
-      options[key] = box.checked;
-      store(OPTIONS_KEY, JSON.stringify(options));
-      paint();
-    });
-  });
+  bindOptions(dialog, OPTIONS_KEY, options, paint);
 
   /* ---------- Keyboard ---------- */
   const ARROWS: Record<string, [number, number]> = {
@@ -634,7 +591,11 @@ export function mountSudoku(root: HTMLElement): () => void {
       case "c": check(); break;
       case "a": changed(game.fillNotes()); break;
       case "n": newGame(); break;
-      case "Escape": quiet(); select([]); break;
+      case "Escape":
+        if (say.dismiss()) break;
+        quiet();
+        select([]);
+        break;
       default: return;
     }
     e.preventDefault();

@@ -2,6 +2,7 @@
 //! wrapper here; the UI talks only to these.
 
 use dally_minesweeper as ms;
+use dally_solitaire as so;
 use dally_sudoku as su;
 use wasm_bindgen::prelude::*;
 
@@ -236,5 +237,105 @@ impl SudokuHint {
     /// What each of the 81 squares can hold before the step.
     pub fn marks(&self) -> Vec<u16> {
         self.hint.marks.to_vec()
+    }
+}
+
+/// Cards are 0–51: suit × 13 + rank, suits in the order ♠ ♥ ♣ ♦, aces 0.
+/// Places are 0–7 columns, 8–11 free cells, 12–15 foundations in suit order,
+/// 16 waste, 17 stock.
+#[wasm_bindgen]
+pub struct Solitaire {
+    game: so::Game,
+}
+
+#[wasm_bindgen]
+impl Solitaire {
+    /// `kind`: 0 Klondike drawing one, 1 Klondike drawing three, 2 FreeCell.
+    #[wasm_bindgen(constructor)]
+    pub fn new(kind: u8, seed_hi: u32, seed_lo: u32) -> Solitaire {
+        let kind = so::Kind::from_u8(kind).unwrap_or(so::Kind::KlondikeOne);
+        Solitaire { game: so::Game::new(kind, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Solitaire> {
+        so::Game::load(data).map(|game| Solitaire { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn kind(&self) -> u8 {
+        self.game.kind() as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn won(&self) -> bool {
+        self.game.won()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+    /// No card can go anywhere.
+    #[wasm_bindgen(getter)]
+    pub fn stuck(&self) -> bool {
+        self.game.table().stuck()
+    }
+    /// Putting cards up is all that's left to do.
+    #[wasm_bindgen(getter)]
+    pub fn finishable(&self) -> bool {
+        self.game.finishable()
+    }
+
+    /// Three numbers for each card in turn: its place, its position there
+    /// counting from the bottom, and 1 if it's face up.
+    pub fn layout(&self) -> Vec<u8> {
+        self.game.table().layout().into_iter().flat_map(|(place, at, up)| [place, at, up as u8]).collect()
+    }
+    /// Places the last `count` cards of `from` can go.
+    pub fn targets(&self, from: u8, count: u8) -> Vec<u32> {
+        indices(self.game.table().targets(from as usize, count as usize))
+    }
+    /// The one a tap should choose, or -1.
+    pub fn best(&self, from: u8, count: u8) -> i32 {
+        self.game.table().best(from as usize, count as usize).map_or(-1, |p| p as i32)
+    }
+
+    #[wasm_bindgen(js_name = move)]
+    pub fn shift(&mut self, from: u8, to: u8, count: u8) -> bool {
+        self.game.play(so::Move { from, to, count })
+    }
+    /// Draw from the stock, or turn the waste over if it's empty.
+    pub fn draw(&mut self) -> bool {
+        self.game.play(so::Move::DRAW)
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+    /// Undo everything.
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Undo to the latest point a win can be found from.
+    pub fn rewind(&mut self) -> bool {
+        self.game.rewind()
+    }
+    #[wasm_bindgen(js_name = finishStep)]
+    pub fn finish_step(&mut self) -> bool {
+        self.game.finish_step()
+    }
+    /// The next move of a way to win, as from, to, count. A draw has from 17.
+    /// Undefined if no way can be found.
+    pub fn hint(&mut self) -> Option<Vec<u8>> {
+        self.game.hint().map(|m| vec![m.from, m.to, m.count])
     }
 }

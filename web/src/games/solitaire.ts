@@ -1,0 +1,654 @@
+import "./solitaire.css";
+import { fromB64, toB64 } from "../bytes";
+import { icons, suits } from "../icons";
+import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
+import { randomSeed, Solitaire } from "../wasm";
+
+// No timer, score, move count or record of wins: only the games in play are saved.
+
+type Family = "klondike" | "freecell";
+const FAMILIES: Record<Family, string> = { klondike: "Klondike", freecell: "FreeCell" };
+const FREECELL = 2; // kinds from the Rust core: 0 and 1 are Klondike, drawing one and three
+
+const saveKey = (f: Family) => `dally.solitaire.${f}`;
+const LAST_KEY = "dally.solitaire.last";
+const OPTIONS_KEY = "dally.solitaire.options";
+
+const OPTIONS = {
+  three: { label: "Draw three cards at a time", on: false },
+  right: { label: "Stock on the right", on: false },
+};
+
+const KEYS = [
+  ["Arrows", "Move (up and down pick how many)"],
+  ["Space", "Pick up, put down or draw"],
+  ["Enter", "Send to the best place"],
+  ["D", "Draw"],
+  ["U / R", "Undo / redo"],
+  ["H", "Hint"],
+  ["N", "New deal"],
+];
+
+// Places from the Rust core. 0–7 are columns.
+const CELLS = 8, FOUNDATIONS = 12, WASTE = 16, STOCK = 17;
+const isColumn = (p: number) => p < CELLS;
+const isFoundation = (p: number) => p >= FOUNDATIONS && p < WASTE;
+
+const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+const SUIT_NAMES = ["spades", "hearts", "clubs", "diamonds"];
+const suitOf = (c: number) => Math.floor(c / 13);
+// The last character asks for plain text, not an emoji.
+const short = (c: number) => `${RANKS[c % 13]}${"♠♥♣♦"[suitOf(c)]}\uFE0E`;
+const spoken = (c: number) => `${RANKS[c % 13]} of ${SUIT_NAMES[suitOf(c)]}`;
+
+const DRAG_PX = 6;
+const MOVE_MS = 240;
+
+/** The last `count` cards of a place. */
+interface Grip {
+  from: number;
+  count: number;
+}
+
+export function mountSolitaire(root: HTMLElement): () => void {
+  const tool = (act: string, icon: string, label: string, key: string, cls = "") =>
+    `<button class="btn ${cls}" data-act="${act}" title="${label} (${key})" aria-label="${label}">${icon}<span class="label">${label}</span></button>`;
+
+  root.innerHTML = `
+    <main class="screen game solitaire">
+      <div class="topbar">
+        <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
+        <h1>Solitaire</h1>
+        <div class="segmented" role="group" aria-label="Game">
+          ${Object.entries(FAMILIES).map(([k, label]) => `<button data-family="${k}">${label}</button>`).join("")}
+        </div>
+        <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+      </div>
+      <div class="so-table" role="application" tabindex="0"></div>
+      <div class="sr-only" aria-live="polite"></div>
+      ${messageHtml}
+      <div class="toolbar">
+        ${tool("undo", icons.undo, "Undo", "U")}
+        ${tool("redo", icons.redo, "Redo", "R")}
+        ${tool("hint", icons.hint, "Hint", "H")}
+        ${tool("new", icons.refresh, "New deal", "N", "primary")}
+      </div>
+      ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS)}
+    </main>`;
+
+  const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const screen = $(".solitaire");
+  const tableEl = $(".so-table");
+  const spokenEl = $(".sr-only");
+  const say = messageStrip(root);
+  const dialog = $<HTMLDialogElement>(".options");
+  const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
+  const [undoBtn, redoBtn, hintBtn] = ["undo", "redo", "hint"].map(button);
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const options = loadOptions(OPTIONS_KEY, OPTIONS);
+  let family: Family = "klondike";
+  let game!: Solitaire;
+
+  /* ---------- Table ---------- */
+  const cards = Array.from({ length: 52 }, (_, c) => {
+    const el = document.createElement("div");
+    el.className = `so-card${suitOf(c) % 2 ? " red" : ""}`;
+    el.dataset.card = String(c);
+    el.innerHTML = `<div class="so-side"><span><b>${RANKS[c % 13]}</b>${suits[suitOf(c)]}</span>${suits[suitOf(c)]}</div>`;
+    return el;
+  });
+  const slots = Array.from({ length: 18 }, (_, p) => {
+    const el = document.createElement("div");
+    el.className = "so-slot";
+    el.dataset.place = String(p);
+    if (isFoundation(p)) el.innerHTML = suits[p - FOUNDATIONS];
+    if (p === STOCK) el.innerHTML = icons.refresh;
+    return el;
+  });
+  tableEl.replaceChildren(...slots, ...cards);
+
+  /** The cards in each place, bottom first. */
+  let piles: number[][] = Array.from({ length: 18 }, () => []);
+  let where: Uint8Array = new Uint8Array(52 * 3);
+  const placeOf = (c: number) => where[c * 3];
+  const indexOf = (c: number) => where[c * 3 + 1];
+  const faceUp = (c: number) => where[c * 3 + 2] === 1;
+
+  // Measurements, in pixels.
+  let w = 0, h = 0, gap = 0, left = 0, rowGap = 0;
+  const columns = () => (game.kind === FREECELL ? 8 : 7);
+
+  /** Places along the top, left to right. Null is the space the waste fans into. */
+  function topRow(): (number | null)[] {
+    const up = [12, 13, 14, 15];
+    if (game.kind === FREECELL) return [8, 9, 10, 11, ...up];
+    return options.right ? [...up, null, WASTE, STOCK] : [STOCK, WASTE, null, ...up];
+  }
+
+  function fit() {
+    if (!game) return;
+    const W = tableEl.clientWidth, H = tableEl.clientHeight;
+    const n = columns();
+    // Wide enough to fill the row, but leaving room for long columns.
+    w = Math.floor(Math.min(112, W / (n + (n - 1) * 0.12), H / 6.8));
+    h = Math.round(w * 1.42);
+    gap = Math.min(w * 0.3, (W - n * w) / (n - 1));
+    rowGap = Math.round(h * 0.2);
+    left = (W - n * w - (n - 1) * gap) / 2;
+    tableEl.style.setProperty("--w", `${w}px`);
+    tableEl.style.setProperty("--h", `${h}px`);
+    const shown = new Set<number>();
+    for (let p = 0; p < 18; p++) {
+      const at = isColumn(p) ? (p < n ? p : -1) : topRow().indexOf(p);
+      slots[p].hidden = at < 0;
+      if (at >= 0) shown.add(p);
+    }
+    for (const p of shown) {
+      const { x, y } = origin(p);
+      slots[p].style.transform = `translate(${x}px, ${y}px)`;
+    }
+    paint(false);
+  }
+
+  function origin(p: number) {
+    const at = isColumn(p) ? p : topRow().indexOf(p);
+    return { x: left + at * (w + gap), y: isColumn(p) ? h + rowGap : 0 };
+  }
+
+  /** Where a card sits, counting `i` from the bottom of its pile. */
+  function spot(p: number, i: number) {
+    const { x, y } = origin(p);
+    const pile = piles[p];
+    if (p === WASTE) {
+      // Only the last three show, each with its corner clear of the next.
+      const last = Math.min(2, pile.length - 1);
+      const at = Math.max(0, last - (pile.length - 1 - i));
+      return { x: x + (options.right ? at - last : at) * w * 0.42, y };
+    }
+    if (!isColumn(p)) return { x, y };
+    const down = pile.filter((c) => !faceUp(c)).length;
+    const room = tableEl.clientHeight - y - h;
+    // Spread out where there's height to spare, as on a phone held upright.
+    const fan = Math.min(h * 0.42, Math.max(h * 0.31, room / 13));
+    const offset = (k: number) => Math.min(k, down) * h * 0.13 + Math.max(0, k - down) * fan;
+    const squeeze = Math.min(1, room / Math.max(1, offset(pile.length - 1)));
+    return { x, y: y + offset(i) * squeeze };
+  }
+
+  let settle: number | undefined;
+
+  /** Put every card where it belongs. Cards that change place slide over the rest. */
+  function paint(animate = true) {
+    const before = where;
+    where = game.layout();
+    piles = Array.from({ length: 18 }, () => []);
+    for (let c = 0; c < 52; c++) piles[placeOf(c)][indexOf(c)] = c;
+
+    tableEl.classList.toggle("still", !animate);
+    for (let c = 0; c < 52; c++) {
+      const el = cards[c], p = placeOf(c), i = indexOf(c);
+      const { x, y } = spot(p, i);
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      const moved = animate && before[c * 3] !== p;
+      el.style.zIndex = String(i + 1 + (moved ? 200 : 0));
+      el.classList.toggle("down", !faceUp(c));
+      el.classList.toggle("under", !isColumn(p) && i < piles[p].length - 3);
+      if (animate && before[c * 3 + 2] !== where[c * 3 + 2] && !still.matches) {
+        el.firstElementChild!.animate([{ transform: "scaleX(0)" }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+      }
+    }
+    clearTimeout(settle);
+    settle = window.setTimeout(() => cards.forEach((el, c) => (el.style.zIndex = String(indexOf(c) + 1))), MOVE_MS);
+    mark();
+
+    tableEl.setAttribute("aria-label", `${FAMILIES[family]} table`);
+    undoBtn.disabled = !game.canUndo;
+    redoBtn.disabled = !game.canRedo;
+    hintBtn.disabled = game.won;
+    root.querySelectorAll<HTMLButtonElement>("[data-family]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.family === family)),
+    );
+  }
+
+  /* ---------- Marks: the keyboard cursor, held cards and the hint ---------- */
+  let cursor: Grip | null = null; // only while the keyboard is in use
+  let held: Grip | null = null; // picked up with the keyboard
+  let hint: { from: number; to: number; count: number } | null = null;
+  let over = -1; // the place a dragged card would drop
+
+  const gripped = ({ from, count }: Grip) => (count ? piles[from].slice(-count) : []);
+  const ends = (p: number) => cards[piles[p].at(-1) ?? -1] ?? slots[p];
+
+  function mark() {
+    for (const el of [...cards, ...slots]) el.classList.remove("cursor", "held", "hint", "drop");
+    if (hint) {
+      const els = hint.from === STOCK ? [ends(STOCK)] : [...gripped(hint).map((c) => cards[c]), ends(hint.to)];
+      els.forEach((el) => el.classList.add("hint"));
+    }
+    if (held) gripped(held).forEach((c) => cards[c].classList.add("held"));
+    if (over >= 0) ends(over).classList.add("drop");
+    if (cursor) {
+      const on = held ? [] : gripped(cursor);
+      (on.length ? on.map((c) => cards[c]) : [ends(cursor.from)]).forEach((el) => el.classList.add("cursor"));
+    }
+  }
+
+  function deny(list: number[]) {
+    if (still.matches) return;
+    for (const c of list) {
+      cards[c].firstElementChild!.animate(
+        [{ transform: "none" }, { transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }],
+        { duration: 180 },
+      );
+    }
+  }
+
+  /* ---------- Saving ---------- */
+  const persist = () => store(saveKey(family), toB64(game.save()));
+
+  function saved(f: Family): Solitaire | undefined {
+    try {
+      return Solitaire.load(fromB64(localStorage.getItem(saveKey(f)) ?? ""));
+    } catch {
+      return undefined;
+    }
+  }
+
+  const deal = (f: Family) =>
+    new Solitaire(f === "freecell" ? FREECELL : options.three ? 1 : 0, ...randomSeed());
+
+  function open(next: Solitaire) {
+    stopAuto();
+    game?.free();
+    game = next;
+    cursor = held = hint = null;
+    fit();
+    comment();
+    persist();
+  }
+
+  function newGame() {
+    // Never ask "are you sure?"; just make it easy to go back.
+    const previous = game.canUndo && !game.won ? game.save() : null;
+    open(deal(family));
+    if (!previous) return;
+    say("New game dealt.", {
+      label: "Go back",
+      run: () => {
+        const old = Solitaire.load(previous);
+        if (old) open(old);
+      },
+    });
+  }
+
+  /** Each game keeps its own place, so switching loses nothing. */
+  function play(f: Family) {
+    family = f;
+    store(LAST_KEY, f);
+    const old = saved(f);
+    if (old && !old.won) return open(old);
+    old?.free();
+    open(deal(f));
+  }
+
+  /* ---------- Moves ---------- */
+  function comment() {
+    if (auto !== undefined) say("");
+    else if (game.won) say("You won!", { label: "New deal", run: newGame });
+    else if (game.finishable) say("The rest can all go up.", { label: "Finish", run: finish });
+    else if (game.stuck) say("No moves left.", { label: "Go back", run: rewind });
+    else say("");
+  }
+
+  function changed(ok: boolean) {
+    if (!ok) return false;
+    held = hint = null;
+    if (cursor) cursor.count = 1;
+    paint();
+    comment();
+    persist();
+    if (game.won) celebrate();
+    return true;
+  }
+
+  const draw = () => changed(game.draw());
+  const undo = () => changed(game.undo());
+  const redo = () => changed(game.redo());
+
+  /** Send cards wherever makes most sense. */
+  function send({ from, count }: Grip) {
+    const to = game.best(from, count);
+    if (to < 0) deny(gripped({ from, count }));
+    return to >= 0 && changed(game.move(from, to, count));
+  }
+
+  function celebrate() {
+    stopAuto();
+    comment();
+    if (still.matches) return;
+    for (let c = 0; c < 52; c++) {
+      if (c % 13 !== 12) continue;
+      cards[c].firstElementChild!.animate(
+        [{ transform: "none" }, { transform: "translateY(-18%) rotate(-4deg)" }, { transform: "none" }],
+        { duration: 600, delay: MOVE_MS + suitOf(c) * 90, easing: "ease-in-out" },
+      );
+    }
+  }
+
+  /* ---------- Moves that play themselves ---------- */
+  let auto: number | undefined;
+
+  function stopAuto() {
+    clearInterval(auto);
+    auto = undefined;
+  }
+
+  /** Repeat `step` until it returns false or the player does something. */
+  function repeat(step: () => boolean, done: () => void) {
+    stopAuto();
+    const tick = () => {
+      if (step()) return;
+      stopAuto();
+      done();
+    };
+    auto = window.setInterval(tick, 110);
+    tick();
+  }
+
+  const finish = () => repeat(() => !game.won && changed(game.finishStep()), comment);
+
+  /* ---------- Help ---------- */
+  function rewind() {
+    if (changed(game.rewind())) say("You can still win from here.");
+  }
+
+  /** Back to how things were before asking. */
+  const dismiss = {
+    label: "Dismiss hint",
+    dismiss: true,
+    run: () => {
+      hint = null;
+      mark();
+      comment();
+    },
+  };
+
+  function takeHint() {
+    if (!hint) return;
+    const { from, to, count } = hint;
+    if (from !== STOCK) return void changed(game.move(from, to, count));
+    // Draw as far as the card that's wanted, then point it out.
+    repeat(() => game.hint()?.[0] === STOCK && draw(), nextHint);
+  }
+
+  function nextHint() {
+    if (game.won) return;
+    if (hint) return takeHint();
+    const next = game.hint();
+    if (!next) return say("Can't find a way to win from here.", { label: "Go back", run: rewind }, dismiss);
+    const [from, to, count] = next;
+    hint = { from, to, count };
+    held = null;
+    mark();
+    if (from === STOCK) return say("The next move is in the stock.", { label: "Draw", run: takeHint }, dismiss);
+    const card = gripped(hint)[0];
+    const what = `the ${short(card)}${count > 1 ? " and the cards on it" : ""}`;
+    const onto = piles[to].at(-1);
+    say(
+      isFoundation(to) ? `Put ${what} up.`
+      : to >= CELLS ? `Move ${what} to a free cell.`
+      : onto === undefined ? `Move ${what} to the empty column.`
+      : `Move ${what} onto the ${short(onto)}.`,
+      { label: "Do it", run: takeHint },
+      dismiss,
+    );
+  }
+
+  /* ---------- Pointer ---------- */
+  /** What's under the pointer, and which cards a press there would take. */
+  function gripAt(e: PointerEvent): Grip | null {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-card], [data-place]");
+    if (!el) return null;
+    if (el.dataset.place) return { from: Number(el.dataset.place), count: 0 };
+    const c = Number(el.dataset.card), from = placeOf(c);
+    return { from, count: isColumn(from) ? piles[from].length - indexOf(c) : 1 };
+  }
+
+  // `cards` are the ones that can be dragged, with where each started.
+  let press: { id: number; x: number; y: number; grip: Grip; cards: { el: HTMLElement; x: number; y: number }[]; dragging: boolean } | null = null;
+  let lastTap = { time: 0, x: 0, y: 0 };
+
+  /** Cards that could legally be picked up together. */
+  function movable({ from, count }: Grip) {
+    const list = gripped({ from, count });
+    if (from === STOCK || !list.every(faceUp)) return [];
+    const runs = list.every((c, i) => !i || (c % 13 === (list[i - 1] % 13) - 1 && suitOf(c) % 2 !== suitOf(list[i - 1]) % 2));
+    return runs ? list : [];
+  }
+
+  function dropPlace(grip: Grip, x: number, y: number) {
+    let best = -1, most = 0;
+    for (const to of game.targets(grip.from, grip.count)) {
+      // Any foundation will do; the card goes to its own suit's.
+      for (const p of isFoundation(to) ? [12, 13, 14, 15] : [to]) {
+        const o = origin(p);
+        const bottom = (piles[p].length ? spot(p, piles[p].length - 1).y : o.y) + h * 1.3;
+        const area = Math.max(0, Math.min(x, o.x) + w - Math.max(x, o.x)) * Math.max(0, Math.min(y + h, bottom) - Math.max(y, o.y));
+        if (area > most) [best, most] = [to, area];
+      }
+    }
+    return best;
+  }
+
+  tableEl.addEventListener("pointerdown", (e) => {
+    const running = auto !== undefined;
+    stopAuto();
+    if (running) comment();
+    if (e.button !== 0 || !e.isPrimary || press) return;
+    cursor = held = null;
+    mark();
+    const grip = gripAt(e);
+    if (!grip || running) return;
+    tableEl.setPointerCapture(e.pointerId);
+    const list = movable(grip).map((c) => ({ el: cards[c], ...spot(grip.from, indexOf(c)) }));
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, grip, cards: list, dragging: false };
+  });
+
+  tableEl.addEventListener("pointermove", (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (!press.dragging) {
+      if (Math.hypot(dx, dy) < DRAG_PX || !press.cards.length) return;
+      press.dragging = true;
+      press.cards.forEach(({ el }, i) => {
+        el.classList.add("drag");
+        el.style.zIndex = String(300 + i);
+      });
+    }
+    for (const { el, x, y } of press.cards) el.style.transform = `translate(${x + dx}px, ${y + dy}px)`;
+    const next = dropPlace(press.grip, press.cards[0].x + dx, press.cards[0].y + dy);
+    if (next !== over) {
+      over = next;
+      mark();
+    }
+  });
+
+  function release(e: PointerEvent, cancelled: boolean) {
+    if (!press || e.pointerId !== press.id) return;
+    const { grip, dragging, cards: list, x, y } = press;
+    const to = over;
+    press = null;
+    over = -1;
+    if (dragging) {
+      list.forEach(({ el }) => el.classList.remove("drag"));
+      if (cancelled || to < 0 || !changed(game.move(grip.from, to, grip.count))) {
+        paint();
+        // Going home still means passing over the other cards.
+        list.forEach(({ el }, i) => (el.style.zIndex = String(200 + i)));
+      }
+      return;
+    }
+    if (cancelled || Math.hypot(e.clientX - x, e.clientY - y) > DRAG_PX * 2) return;
+    if (grip.from === STOCK) return void draw();
+    // The second half of a double-click would land on whatever the first uncovered.
+    const again = e.timeStamp - lastTap.time < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 12;
+    lastTap = { time: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (!again && grip.count && !isFoundation(grip.from)) send(grip);
+  }
+  tableEl.addEventListener("pointerup", (e) => release(e, false));
+  tableEl.addEventListener("pointercancel", (e) => release(e, true));
+
+  // Clicking controls shouldn't take focus: Space would then press the button again.
+  for (const sel of [".topbar", ".message", ".toolbar"]) $(sel).addEventListener("mousedown", (e) => e.preventDefault());
+
+  // On the screen, not `root`, which outlives it.
+  screen.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement;
+    if (target === dialog) return dialog.close(); // the backdrop
+    const t = target.closest<HTMLElement>("[data-act], [data-family]");
+    if (!t) return;
+    stopAuto();
+    if (t.dataset.family) {
+      if (t.dataset.family !== family) play(t.dataset.family as Family);
+      return;
+    }
+    switch (t.dataset.act) {
+      case "home": location.hash = "#/"; break;
+      case "options": comment(); dialog.showModal(); break;
+      case "close": dialog.close(); break;
+      case "undo": undo(); break;
+      case "redo": redo(); break;
+      case "hint": nextHint(); break;
+      case "new": newGame(); break;
+      case "restart": dialog.close(); changed(game.restart()); break;
+    }
+  });
+
+  bindOptions(dialog, OPTIONS_KEY, options, (name) => {
+    if (name === "right") return fit();
+    // Changing the draw partway would break the promise that the deal can be won.
+    if (family === "klondike" && !game.canUndo) return open(deal(family));
+    say(`Your next Klondike deal will draw ${options.three ? "three" : "one"}.`);
+  });
+
+  /* ---------- Keyboard ---------- */
+  function announce() {
+    if (!cursor) return;
+    const { from, count } = cursor;
+    const n = isColumn(from) ? from + 1 : 0;
+    const name = n ? `Column ${n}` : from === STOCK ? "Stock" : from === WASTE ? "Waste" : isFoundation(from) ? "Foundation" : `Free cell ${from - CELLS + 1}`;
+    const list = gripped({ from, count: Math.max(1, count) });
+    const what = !list.length ? "empty" : from === STOCK ? `${piles[STOCK].length} cards` : list.map(spoken).join(", ");
+    spokenEl.textContent = `${name}, ${what}`;
+  }
+
+  function step(dx: number, dy: number) {
+    const top = topRow().filter((p): p is number => p !== null);
+    if (!cursor) cursor = { from: 0, count: 1 };
+    else if (dx) {
+      const row = isColumn(cursor.from) ? Array.from({ length: columns() }, (_, i) => i) : top;
+      cursor = { from: row[(row.indexOf(cursor.from) + dx + row.length) % row.length], count: 1 };
+    } else if (isColumn(cursor.from)) {
+      const more = { from: cursor.from, count: cursor.count - dy };
+      if (!held && more.count > 0 && movable(more).length === more.count) cursor = more;
+      else if (dy < 0) cursor = { from: nearest(cursor.from, top), count: 1 };
+    } else if (dy > 0) {
+      cursor = { from: nearest(cursor.from, Array.from({ length: columns() }, (_, i) => i)), count: 1 };
+    }
+    mark();
+    announce();
+  }
+  const nearest = (p: number, among: number[]) => {
+    const away = (q: number) => Math.abs(origin(q).x - origin(p).x);
+    return among.reduce((a, b) => (away(b) < away(a) ? b : a));
+  };
+
+  function pickOrDrop() {
+    if (!cursor) return step(0, 0);
+    if (held) {
+      const { from, count } = held;
+      // Any foundation will do, as when dragging.
+      const to = isFoundation(cursor.from) ? game.targets(from, count).find(isFoundation) ?? -1 : cursor.from;
+      if (to === from) held = null;
+      else if (to < 0 || !changed(game.move(from, to, count))) return deny(gripped(held));
+    } else if (cursor.from === STOCK) {
+      draw();
+    } else if (movable(cursor).length) {
+      held = { ...cursor };
+    }
+    mark();
+    announce();
+  }
+
+  const ARROWS: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
+
+  function onKey(e: KeyboardEvent) {
+    if (dialog.open || press || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["Shift", "Control", "Meta"].includes(k)) return;
+    if (auto !== undefined) {
+      stopAuto();
+      comment();
+    }
+    if (e.metaKey || e.ctrlKey) {
+      if (k === "z") e.shiftKey ? redo() : undo();
+      else if (k === "y") redo();
+      else return;
+      return e.preventDefault();
+    }
+    if ((k === " " || k === "Enter") && (e.target as HTMLElement).closest?.("button")) return;
+    if (ARROWS[k]) {
+      step(...ARROWS[k]);
+      return e.preventDefault();
+    }
+    if (e.repeat && !["u", "r", "d"].includes(k)) return;
+    switch (k) {
+      case " ": pickOrDrop(); break;
+      case "Enter":
+        if (!cursor) step(0, 0);
+        else if (cursor.from === STOCK) draw();
+        else if (held || movable(cursor).length) send(held ?? cursor);
+        announce();
+        break;
+      case "d": draw(); break;
+      case "u": undo(); break;
+      case "r": redo(); break;
+      case "h": nextHint(); break;
+      case "n": newGame(); break;
+      case "Escape":
+        if (say.dismiss()) break;
+        if (!held) cursor = null;
+        held = null;
+        mark();
+        break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+  document.addEventListener("keydown", onKey);
+
+  /* ---------- Start ---------- */
+  const ro = new ResizeObserver(fit);
+  ro.observe(tableEl);
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST_KEY);
+  } catch {
+    // Blocked storage: start with Klondike.
+  }
+  play(last === "freecell" ? "freecell" : "klondike");
+
+  return () => {
+    stopAuto();
+    clearTimeout(settle);
+    ro.disconnect();
+    document.removeEventListener("keydown", onKey);
+    game.free();
+  };
+}
