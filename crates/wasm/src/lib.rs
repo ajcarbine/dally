@@ -287,7 +287,8 @@ impl Solitaire {
     pub fn stuck(&self) -> bool {
         self.game.table().stuck()
     }
-    /// Putting cards up is all that's left to do.
+    /// Every card in the columns is face up, and putting cards up, drawing as
+    /// needed, is all that's left to do.
     #[wasm_bindgen(getter)]
     pub fn finishable(&self) -> bool {
         self.game.finishable()

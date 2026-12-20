@@ -63,6 +63,8 @@
 .so-card.cursor::after, .so-slot.cursor::after { box-shadow: inset 0 0 0 2.5px var(--ink); }
 
 .solitaire .message { min-height: 44px; }
+/* Finish stands alone, so take back the gap meant for the text. */
+.solitaire .message p:empty { margin-right: -12px; }
 .solitaire .message-actions .btn { flex: none; height: 40px; }
 .solitaire .options-row { grid-template-columns: 1fr; }
 

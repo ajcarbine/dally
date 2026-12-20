@@ -193,19 +193,29 @@ fn rewind_goes_back_to_where_a_win_can_be_found() {
 }
 
 #[test]
-fn finishing_puts_up_every_card() {
+fn finishing_waits_for_the_columns_to_show_then_puts_every_card_up() {
     for kind in KINDS {
-        for seed in 0..10 {
+        let mut offered = 0;
+        let mut with_stock = 0;
+        for seed in 0..20 {
             let mut game = Game::new(kind, seed);
-            while !game.finishable() {
+            while !game.won() && !game.finishable() {
                 let m = game.hint().unwrap();
                 assert!(game.play(m));
+            }
+            if !game.won() {
+                offered += 1;
+                let layout = game.table().layout();
+                assert!(layout.iter().all(|&(place, _, face_up)| face_up || place as usize == STOCK));
+                with_stock += layout.iter().any(|&(place, ..)| place as usize == STOCK) as usize;
             }
             while !game.won() {
                 assert!(game.finish_step());
             }
             assert!(!game.finishable() && !game.finish_step());
         }
+        assert!(offered > 0, "{kind:?} never offers to finish");
+        assert!(kind == Kind::FreeCell || with_stock > 0, "{kind:?} waits for the stock");
     }
 }
 

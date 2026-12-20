@@ -101,7 +101,7 @@ npm run tauri ios dev
   - In Klondike, cards can be dragged back down from the foundations.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint shows the next move of a way to win, then makes it if you ask. If it can't find one, Go back undoes to the latest point where it can. The cross, or Esc, dismisses a hint and changes nothing else.
-  - Finish puts the remaining cards up once that's all there is to do.
+  - Finish puts the remaining cards up. It appears once no card in the columns is face down and putting cards up, drawing as needed, is all that's left.
   - Starting a new deal by accident is fine: Go back returns to the old one.
   - Options cover drawing three and which side the stock sits on. A change to the draw waits for the next deal if you've already started.
 - **Nothing is counted.** There's no timer, score, move count, or record of wins. Only the games you're on and your options are stored.

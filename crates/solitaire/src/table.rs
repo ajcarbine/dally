@@ -339,6 +339,11 @@ impl Table {
         first
     }
 
+    /// Whether any card in the columns is face down.
+    pub fn hidden(&self) -> bool {
+        self.cols.iter().any(|col| col.down > 0)
+    }
+
     /// Where each of the 52 cards is: place, position within it, face up.
     pub fn layout(&self) -> [(u8, u8, bool); 52] {
         let mut out = [(0, 0, true); 52];
