@@ -4,7 +4,7 @@ import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Sudoku } from "../wasm";
 
-// No timer, score, streak or mistake count: only the puzzle in play is saved.
+// No timer, score, streak, or mistake count: only the puzzle in play is saved.
 
 const LEVELS = ["Easy", "Medium", "Hard", "Expert"];
 const SAVE_KEY = "dally.sudoku.v1";
@@ -14,7 +14,7 @@ const LONG_PRESS_MS = 340;
 const OPTIONS = {
   tidy: { label: "Clear notes a new digit rules out", on: true },
   same: { label: "Highlight matching digits", on: true },
-  shade: { label: "Shade the row, column and box", on: true },
+  shade: { label: "Shade the row, column, and box", on: true },
   clashes: { label: "Mark repeated digits", on: true },
   left: { label: "Keypad on the left (wide screens)", on: false },
 };

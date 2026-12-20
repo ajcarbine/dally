@@ -43,7 +43,7 @@ pub const fn square(cell: usize) -> usize {
     18 + cell / 27 * 3 + cell % 9 / 3
 }
 
-/// Whether two different squares share a row, column or box.
+/// Whether two different squares share a row, column, or box.
 pub const fn sees(a: usize, b: usize) -> bool {
     a != b && (row(a) == row(b) || col(a) == col(b) || square(a) == square(b))
 }

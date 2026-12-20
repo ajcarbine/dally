@@ -4,7 +4,7 @@ import { icons, suits } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Solitaire } from "../wasm";
 
-// No timer, score, move count or record of wins: only the games in play are saved.
+// No timer, score, move count, or record of wins: only the games in play are saved.
 
 type Family = "klondike" | "freecell";
 const FAMILIES: Record<Family, string> = { klondike: "Klondike", freecell: "FreeCell" };
@@ -21,7 +21,7 @@ const OPTIONS = {
 
 const KEYS = [
   ["Arrows", "Move (up and down pick how many)"],
-  ["Space", "Pick up, put down or draw"],
+  ["Space", "Pick up, put down, or draw"],
   ["Enter", "Send to the best place"],
   ["D", "Draw"],
   ["U / R", "Undo / redo"],
@@ -211,7 +211,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     );
   }
 
-  /* ---------- Marks: the keyboard cursor, held cards and the hint ---------- */
+  /* ---------- Marks: the keyboard cursor, held cards, and the hint ---------- */
   let cursor: Grip | null = null; // only while the keyboard is in use
   let held: Grip | null = null; // picked up with the keyboard
   let hint: { from: number; to: number; count: number } | null = null;
@@ -474,7 +474,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     }
   });
 
-  function release(e: PointerEvent, cancelled: boolean) {
+  function release(e: PointerEvent, canceled: boolean) {
     if (!press || e.pointerId !== press.id) return;
     const { grip, dragging, cards: list, x, y } = press;
     const to = over;
@@ -482,14 +482,14 @@ export function mountSolitaire(root: HTMLElement): () => void {
     over = -1;
     if (dragging) {
       list.forEach(({ el }) => el.classList.remove("drag"));
-      if (cancelled || to < 0 || !changed(game.move(grip.from, to, grip.count))) {
+      if (canceled || to < 0 || !changed(game.move(grip.from, to, grip.count))) {
         paint();
         // Going home still means passing over the other cards.
         list.forEach(({ el }, i) => (el.style.zIndex = String(200 + i)));
       }
       return;
     }
-    if (cancelled || Math.hypot(e.clientX - x, e.clientY - y) > DRAG_PX * 2) return;
+    if (canceled || Math.hypot(e.clientX - x, e.clientY - y) > DRAG_PX * 2) return;
     if (grip.from === STOCK) return void draw();
     // The second half of a double-click would land on whatever the first uncovered.
     const again = e.timeStamp - lastTap.time < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 12;

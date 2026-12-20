@@ -79,12 +79,12 @@ CLUB = f"""<g fill="{INK}">
 
 
 def tiles(size):
-    """The 2x2 tile group, centred in a size x size box and scaled to fit `size`."""
+    """The 2x2 tile group, centered in a size x size box and scaled to fit `size`."""
     gap = 44
     span = 2 * T + gap
     s = size / span
     a, b = 0, T + gap
-    # Raised tiles stand LIP above their base, so nudge the group down to centre it optically.
+    # Raised tiles stand LIP above their base, so nudge the group down to center it optically.
     return f"""<g transform="scale({s:.5f}) translate(0 {-LIP / 2})">
     {opened(a, a, ONE)}
     {raised(b, a, FLAG)}

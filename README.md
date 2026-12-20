@@ -2,7 +2,7 @@
 
 Small puzzle and card games built once and run everywhere. Open source, free, and with no ads, from [We Deftly](https://wedeftly.com).
 
-The game logic is written in Rust and compiled to WebAssembly. The UI is a lightweight TypeScript web app. [Tauri](https://tauri.app) wraps it as a native app for macOS, Windows, Linux, Android and iOS.
+The game logic is written in Rust and compiled to WebAssembly. The UI is a lightweight TypeScript web app. [Tauri](https://tauri.app) wraps it as a native app for macOS, Windows, Linux, Android, and iOS.
 
 ```
 crates/
@@ -56,18 +56,18 @@ npm run tauri ios dev
 
 ## Minesweeper
 
-- **Generation.** `crates/minesweeper/src/{solver,generator}.rs` is a port of `minesolve`, `mineperturb` and `minegen` from Simon Tatham's Portable Puzzle Collection (`mines.c`). Mines are placed on the first click, away from it. Whenever the solver gets stuck, the generator moves mines around and tries again. The result is a board you can solve from the first click without ever guessing. The tests check this on hundreds of Easy, Medium and Hard boards.
+- **Generation.** `crates/minesweeper/src/{solver,generator}.rs` is a port of `minesolve`, `mineperturb`, and `minegen` from Simon Tatham's Portable Puzzle Collection (`mines.c`). Mines are placed on the first click, away from it. Whenever the solver gets stuck, the generator moves mines around and tries again. The result is a board you can solve from the first click without ever guessing. The tests check this on hundreds of Easy, Medium and Hard boards.
 - **Changes from the original.**
   - The RNG is xoshiro256** instead of SHA-1, so game IDs aren't interchangeable with Tatham's.
   - The "backwards compatibility" set sorting was dropped.
   - A loop-variable bug in the partial-fill branch of `mineperturb` is fixed.
 - **Play.**
-  - Click or tap to reveal. Right-click or long-press to flag. Tapping a satisfied number opens its neighbours (chording).
+  - Click or tap to reveal. Right-click or long-press to flag. Tapping a satisfied number opens its neighbors (chording).
   - Flag mode makes taps place flags.
   - Undo works even after hitting a mine, as in Tatham's version.
   - Hint uses the solver to point at a square you can prove is safe.
   - Games are saved automatically and resume when you come back.
-  - No timer, scores or best times.
+  - No timer, scores, or best times.
 - **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, N starts a new game.
 
 ## Sudoku
@@ -76,8 +76,8 @@ npm run tauri ios dev
 - **Levels.** A puzzle's level is the hardest technique it needs, not how many digits it starts with.
   - Easy: finding the one place a digit can go.
   - Medium: also finding squares where only one digit fits.
-  - Hard: locked digits, pairs and triples.
-  - Expert: X-wing, swordfish, XY-wing or XYZ-wing.
+  - Hard: locked digits, pairs, and triples.
+  - Expert: X-wing, swordfish, XY-wing, or XYZ-wing.
 - **Play.**
   - Pick a square, then a digit. Or pick the digit first (with no square selected, or by holding it down), then tap each square it goes in. There's no mode to switch.
   - Click the selected square to switch notes on or off, and once more to unselect it and leave notes off. Esc or a click outside the board also clears the selection.
@@ -85,10 +85,10 @@ npm run tauri ios dev
   - Placing a digit clears it from the notes it rules out. Erasing a digit brings back the notes that were under it.
   - Undo and redo are unlimited, cover every action including Start over, and survive closing the app.
   - Hint works in steps: where to look, then why, then it makes the move if you ask. The cross, or Esc, dismisses it and changes nothing else. It points out a wrong digit before anything else.
-  - Check says whether anything placed so far is wrong. Nothing is checked unless you ask, though repeated digits in a row, column or box are marked.
+  - Check says whether anything placed so far is wrong. Nothing is checked unless you ask, though repeated digits in a row, column, or box are marked.
   - Starting a new puzzle by accident is fine: Go back returns to the old one, until you start on the new one.
-  - Options cover the highlighting, automatic note clearing and which side the keypad sits on.
-- **Nothing is counted.** There's no timer, score, streak, mistake limit or history of finished puzzles. The only things stored are the puzzle you're on and your options.
+  - Options cover the highlighting, automatic note clearing, and which side the keypad sits on.
+- **Nothing is counted.** There's no timer, score, streak, mistake limit, or history of finished puzzles. The only things stored are the puzzle you're on and your options.
 - **Keyboard.** Arrow keys move, 1–9 fills, Shift+1–9 adds a note, Space switches notes on or off, Backspace erases, A fills in all notes, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
 
 ## Solitaire
@@ -96,7 +96,7 @@ npm run tauri ios dev
 - **Games.** Klondike, drawing one card or three, with as many trips through the stock as you like. And FreeCell. Each keeps its own place when you switch to the other.
 - **Every deal can be won.** `crates/solitaire/src/solver.rs` is Dally's own. It's a best-first search that sees every card, and a deal is only used once the solver has won it. It gives up after a set number of positions, so it passes over some deals that could be won. When it finds no way to win partway through a game, that isn't proof there isn't one.
 - **Play.**
-  - Tap a card to send it to the best place: up to its foundation, else onto another card, an empty column or a free cell. Or drag it where you want it. Tap the stock to draw.
+  - Tap a card to send it to the best place: up to its foundation, else onto another card, an empty column, or a free cell. Or drag it where you want it. Tap the stock to draw.
   - Several cards in sequence move together. In FreeCell, that's as many as the free cells and empty columns have room for.
   - In Klondike, cards can be dragged back down from the foundations.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
@@ -104,14 +104,14 @@ npm run tauri ios dev
   - Finish puts the remaining cards up once that's all there is to do.
   - Starting a new deal by accident is fine: Go back returns to the old one.
   - Options cover drawing three and which side the stock sits on. A change to the draw waits for the next deal if you've already started.
-- **Nothing is counted.** There's no timer, score, move count or record of wins. Only the games you're on and your options are stored.
-- **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows, Space picks up, puts down or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
+- **Nothing is counted.** There's no timer, score, move count, or record of wins. Only the games you're on and your options are stored.
+- **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows, Space picks up, puts down, or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
 
 ## Themes
 
-Dally has five colour themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
+Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
 
-Each theme has its own card back for Solitaire: a trellis of hearts for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean and a wreath for Sage. They're greyscale SVG masks in `web/src/card-backs/`, coloured from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT licence: see [Licence](#licence).
+Each theme has its own card back for Solitaire: a trellis of hearts for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
 ## Adding a game
 
@@ -122,13 +122,17 @@ Each theme has its own card back for Solitaire: a trellis of hearts for Dallianc
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT licence; its full licence text is in [THIRD_PARTY_LICENCE-puzzles.txt](THIRD_PARTY_LICENCE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
-## Licence
+## License
 
-Dally's code is released under the [MIT licence](LICENSE), © 2026 We Deftly LLC, except for:
+Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC, except for:
 
 - **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
 - **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
-- **Names and logos.** "We Deftly", "Dally" and their logos are trademarks of We Deftly LLC. The MIT licence covers the code, not the names. If you publish a modified version, please give it a different name and icon.
-- **Third-party material,** which keeps its own licence. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
+- **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
+- **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
+
+Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
+
+The packaged apps also have Dally's own license, the card back notice, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

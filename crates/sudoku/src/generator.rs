@@ -13,9 +13,9 @@ pub enum Level {
     Easy = 0,
     /// Also needs squares where only one digit fits.
     Medium = 1,
-    /// Needs notes: locked digits, pairs or triples.
+    /// Needs notes: locked digits, pairs, or triples.
     Hard = 2,
-    /// Needs an X-wing, swordfish or XY(Z)-wing.
+    /// Needs an X-wing, swordfish, or XY(Z)-wing.
     Expert = 3,
 }
 

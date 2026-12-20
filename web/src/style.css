@@ -154,6 +154,17 @@ button { font: inherit; color: inherit; }
 .theme-name { margin-left: 4px; font-weight: 650; font-size: 15px; color: var(--ink-2); }
 .home footer { margin-top: auto; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
 
+.home footer a { color: var(--ink-2); }
+
+/* ---------- Licenses ---------- */
+/* Nothing beside it to make room for, so the title stays on small screens. */
+.topbar h1:last-child { display: block; }
+.licenses {
+  flex: 1; min-height: 0; margin: 0; padding: 4px 0; overflow: auto; outline: none;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+
 /* ---------- Game screen ---------- */
 .game { gap: 10px; }
 .topbar { display: flex; align-items: center; gap: 10px; }

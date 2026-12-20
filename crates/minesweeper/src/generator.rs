@@ -5,8 +5,8 @@
 //! first click without guessing.
 //!
 //! Original C code: Copyright (c) 2004-2024 Simon Tatham and contributors,
-//! MIT licence (see THIRD_PARTY_LICENCE-puzzles.txt).
-//! Rust port: Copyright (c) 2026 We Deftly LLC, MIT licence (see LICENSE).
+//! MIT license (see THIRD_PARTY_LICENSE-puzzles.txt).
+//! Rust port: Copyright (c) 2026 We Deftly LLC, MIT license (see LICENSE).
 
 use crate::grid::Grid;
 use crate::rng::Rng;
@@ -24,7 +24,7 @@ struct MineCtx<'a> {
 
 impl MineCtx<'_> {
     fn count(&self, tile: usize) -> i8 {
-        self.grid.neighbours(tile).iter().filter(|&&n| self.mines[n]).count() as i8
+        self.grid.neighbors(tile).iter().filter(|&&n| self.mines[n]).count() as i8
     }
 }
 
@@ -73,12 +73,12 @@ impl Oracle for MineCtx<'_> {
         // squares, never near the start. Each class is shuffled.
         let mut sqlist: Vec<(u8, u32, usize)> = Vec::with_capacity(ntiles);
         for tile in 0..ntiles {
-            if tile == self.start || self.grid.is_neighbour(tile, self.start) || in_set(tile, board) {
+            if tile == self.start || self.grid.is_neighbor(tile, self.start) || in_set(tile, board) {
                 continue;
             }
             let class = if board[tile] != UNKNOWN {
                 3
-            } else if self.grid.neighbours(tile).iter().any(|&n| board[n] != UNKNOWN) {
+            } else if self.grid.neighbors(tile).iter().any(|&n| board[n] != UNKNOWN) {
                 1
             } else {
                 2
@@ -152,7 +152,7 @@ impl Oracle for MineCtx<'_> {
         for &(tile, delta) in &changes {
             debug_assert!((delta < 0) ^ !self.mines[tile]);
             self.mines[tile] = delta > 0;
-            for &n in self.grid.neighbours(tile) {
+            for &n in self.grid.neighbors(tile) {
                 if board[n] >= 0 {
                     board[n] += delta as i8;
                 }
@@ -167,7 +167,7 @@ impl Oracle for MineCtx<'_> {
 }
 
 /// Generate a mine layout of `nmines` mines for which `start` (and its
-/// neighbours) are clear. If `unique` is set the board is guaranteed to be
+/// neighbors) are clear. If `unique` is set the board is guaranteed to be
 /// solvable from `start` by pure deduction.
 pub fn generate(grid: &Grid, nmines: usize, start: usize, unique: bool, rng: &mut Rng) -> Vec<bool> {
     let ntiles = grid.len();
@@ -180,7 +180,7 @@ pub fn generate(grid: &Grid, nmines: usize, start: usize, unique: bool, rng: &mu
 
         // Place n mines (or as many as fit), none at or next to `start`.
         let mut candidates: Vec<usize> =
-            (0..ntiles).filter(|&t| t != start && !grid.is_neighbour(t, start)).collect();
+            (0..ntiles).filter(|&t| t != start && !grid.is_neighbor(t, start)).collect();
         let n = nmines.min(candidates.len());
         for _ in 0..n {
             let i = rng.below(candidates.len());

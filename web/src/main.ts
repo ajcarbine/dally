@@ -3,6 +3,7 @@ import { renderHome } from "./home";
 import { mountMinesweeper } from "./games/minesweeper";
 import { mountSolitaire } from "./games/solitaire";
 import { mountSudoku } from "./games/sudoku";
+import { renderLicenses } from "./licenses";
 import { initWasm } from "./wasm";
 import { initTheme } from "./theme";
 
@@ -37,6 +38,9 @@ async function route() {
     case "solitaire":
       await initWasm();
       unmount = mountSolitaire(app);
+      break;
+    case "licenses":
+      renderLicenses(app);
       break;
     default:
       renderHome(app);

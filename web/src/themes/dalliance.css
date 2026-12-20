@@ -13,8 +13,8 @@
   /* Text colors - warm and easy on the eyes */
   --color-text-primary: #2c2825;    /* Warm dark brown instead of black */
   --color-text-secondary: #4a453f;  /* Lighter warm brown */
-  --color-text-muted: #6b645c;      /* Muted warm grey */
-  --color-text-subtle: #8b847a;     /* Very subtle warm grey */
+  --color-text-muted: #6b645c;      /* Muted warm gray */
+  --color-text-subtle: #8b847a;     /* Very subtle warm gray */
 
   /* Muted accent colors */
   --color-accent-primary: #8b7355;   /* Warm taupe */
@@ -54,9 +54,9 @@
 
   /* Dark text colors - warm and easy on the eyes */
   --color-text-primary: #e8e3dc;    /* Warm off-white */
-  --color-text-secondary: #d6cfc4;  /* Warm light grey */
-  --color-text-muted: #b5a896;      /* Warm medium grey */
-  --color-text-subtle: #9a8e7e;     /* Warm darker grey */
+  --color-text-secondary: #d6cfc4;  /* Warm light gray */
+  --color-text-muted: #b5a896;      /* Warm medium gray */
+  --color-text-subtle: #9a8e7e;     /* Warm darker gray */
 
   /* Dark muted accents */
   --color-accent-primary: #b5a18a;   /* Light warm beige */

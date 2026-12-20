@@ -40,7 +40,7 @@
 .so-side span svg { width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.27); flex: none; }
 .so-side > svg { position: absolute; left: 24%; bottom: 8%; width: 52%; }
 
-/* The back: the theme's drawing, in its colours, inside a plain edge. See card-backs.css. */
+/* The back: the theme's drawing, in its colors, inside a plain edge. See card-backs/index.css. */
 .so-card.down .so-side::before, .so-card.down .so-side::after {
   content: ""; position: absolute; inset: calc(var(--w) * 0.055); border-radius: calc(var(--w) * 0.065);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "dally-sudoku"
-description = "Sudoku core: graded generator, explaining solver and game state"
+description = "Sudoku core: graded generator, explaining solver, and game state"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

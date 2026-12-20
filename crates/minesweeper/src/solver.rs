@@ -3,8 +3,8 @@
 //! solved without guessing, and by the game to give honest hints.
 //!
 //! Original C code: Copyright (c) 2004-2024 Simon Tatham and contributors,
-//! MIT licence (see THIRD_PARTY_LICENCE-puzzles.txt).
-//! Rust port: Copyright (c) 2026 We Deftly LLC, MIT licence (see LICENSE).
+//! MIT license (see THIRD_PARTY_LICENSE-puzzles.txt).
+//! Rust port: Copyright (c) 2026 We Deftly LLC, MIT license (see LICENSE).
 
 use crate::grid::Grid;
 use std::collections::VecDeque;
@@ -344,7 +344,7 @@ pub fn solve<O: Oracle>(grid: &Grid, total_mines: Option<i32>, board: &mut [i8],
             if board[tile] >= 0 {
                 let mut mines = board[tile] as i32;
                 let mut tiles = Vec::new();
-                for &ni in grid.neighbours(tile) {
+                for &ni in grid.neighbors(tile) {
                     if board[ni] == MINE {
                         mines -= 1;
                     } else if board[ni] == UNKNOWN {

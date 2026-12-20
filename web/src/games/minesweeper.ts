@@ -16,7 +16,7 @@ const DIFFS: Record<Diff, { label: string; long: number; short: number; mines: n
 const SAVE_KEY = "dally.minesweeper.v1";
 const LONG_PRESS_MS = 340;
 
-// Older saves also carry elapsed, hints and rescues; restore() ignores them.
+// Older saves also carry elapsed, hints, and rescues; restore() ignores them.
 interface Saved {
   diff: Diff;
   data: string;

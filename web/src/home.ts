@@ -59,7 +59,7 @@ export function renderHome(root: HTMLElement) {
           .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
           .join("")}</div>
       </section>
-      <footer>Minesweeper generation uses Simon Tatham's no-guess algorithm from his Portable Puzzle Collection (MIT).</footer>
+      <footer>Minesweeper generation uses Simon Tatham's no-guess algorithm from his Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
     </main>`;
   const syncAppearance = () => {
     const { theme, mode } = appearance();

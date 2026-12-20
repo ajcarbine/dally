@@ -82,7 +82,7 @@ export const optionsHtml = <K extends string>(specs: Specs<K>, actions: string, 
     </div>
   </dialog>`;
 
-/** Keep the switches, `options` and its saved copy in step. */
+/** Keep the switches, `options`, and its saved copy in step. */
 export function bindOptions<K extends string>(
   dialog: HTMLElement,
   key: string,

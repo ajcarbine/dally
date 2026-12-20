@@ -16,6 +16,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 
-# The generator tests are slow unoptimised. Debug assertions stay on.
+# The generator tests are slow unoptimized. Debug assertions stay on.
 [profile.test]
 opt-level = 2
