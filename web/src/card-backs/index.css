@@ -1,8 +1,8 @@
-/* A card back for each theme. The SVGs are greyscale drawings used as masks: white takes the
-   ink colour in full, black lets the ground through. All the colour comes from the theme's
+/* A card back for each theme. The SVGs are grayscale drawings used as masks: white takes the
+   ink color in full, black lets the ground through. All the color comes from the theme's
    own tokens, so one drawing serves both light and dark. Without one of its own, a theme
    gets Dalliance's.
-   The drawings are © We Deftly LLC, all rights reserved, and not under the MIT licence:
+   The drawings are © We Deftly LLC, all rights reserved, and not under the MIT license:
    see LICENSE in this folder. Without any --back-art, cards have a plain back. */
 :root {
   --back-art: url("./dalliance.svg");

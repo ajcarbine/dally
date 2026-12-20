@@ -1,6 +1,6 @@
 #!/bin/sh
 # Regenerates every platform's icon files from the drawing in make.py.
-# iOS, Android and Windows tiles take the full-bleed art; macOS, Linux and the Windows .ico
+# iOS, Android, and Windows tiles take the full-bleed art; macOS, Linux, and the Windows .ico
 # take the inset squircle, so the app sits on Apple's icon grid next to other apps.
 set -e
 cd "$(dirname "$0")"

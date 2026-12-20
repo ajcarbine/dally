@@ -11,7 +11,7 @@ struct Truth<'a> {
 impl Oracle for Truth<'_> {
     fn open(&mut self, tile: usize) -> i8 {
         assert!(!self.mines[tile], "solver opened a mine at {tile}");
-        self.grid.neighbours(tile).iter().filter(|&&n| self.mines[n]).count() as i8
+        self.grid.neighbors(tile).iter().filter(|&&n| self.mines[n]).count() as i8
     }
 }
 
@@ -23,7 +23,7 @@ fn assert_no_guess(w: usize, h: usize, n: usize, seeds: std::ops::Range<u64>) {
         let mines = generate(&grid, n, start, true, &mut rng);
         assert_eq!(mines.iter().filter(|&&m| m).count(), n);
         assert!(!mines[start]);
-        assert!(grid.neighbours(start).iter().all(|&t| !mines[t]));
+        assert!(grid.neighbors(start).iter().all(|&t| !mines[t]));
 
         let mut board = vec![UNKNOWN; grid.len()];
         let mut truth = Truth { grid: &grid, mines: &mines };
@@ -99,7 +99,7 @@ fn first_click_opens_an_area_and_undo_survives_death() {
 }
 
 #[test]
-fn chording_opens_neighbours() {
+fn chording_opens_neighbors() {
     let mut g = Game::new(9, 9, 10, 3, true);
     g.reveal(40);
     // Read the layout out of a save (byte 10 onwards is the mine bitmap).
@@ -109,12 +109,12 @@ fn chording_opens_neighbours() {
     let b = g.board().to_vec();
     let target = (0..81)
         .find(|&t| {
-            (1..=8).contains(&b[t]) && grid.neighbours(t).iter().any(|&n| b[n] == cell::HIDDEN && !is_mine(n))
+            (1..=8).contains(&b[t]) && grid.neighbors(t).iter().any(|&n| b[n] == cell::HIDDEN && !is_mine(n))
         })
         .expect("some number borders a hidden safe square");
     // Wrong flags count: chord does nothing.
     assert!(g.chord(target).is_empty());
-    for &n in grid.neighbours(target) {
+    for &n in grid.neighbors(target) {
         if is_mine(n) {
             g.toggle_flag(n);
         }

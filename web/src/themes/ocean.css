@@ -11,8 +11,8 @@
   /* Text colors - deep ocean tones */
   --color-text-primary: #0f172a;    /* Deep navy */
   --color-text-secondary: #1e293b;  /* Medium navy */
-  --color-text-muted: #475569;      /* Muted blue grey */
-  --color-text-subtle: #64748b;     /* Light blue grey */
+  --color-text-muted: #475569;      /* Muted blue gray */
+  --color-text-subtle: #64748b;     /* Light blue gray */
 
   /* Ocean accent colors */
   --color-accent-primary: #0284c7;   /* Rich ocean blue */
@@ -51,9 +51,9 @@
 
   /* Dark ocean text colors */
   --color-text-primary: #f1f5f9;    /* Light blue white */
-  --color-text-secondary: #e2e8f0;  /* Blue light grey */
-  --color-text-muted: #cbd5e1;      /* Medium blue grey */
-  --color-text-subtle: #94a3b8;     /* Darker blue grey */
+  --color-text-secondary: #e2e8f0;  /* Blue light gray */
+  --color-text-muted: #cbd5e1;      /* Medium blue gray */
+  --color-text-subtle: #94a3b8;     /* Darker blue gray */
 
   /* Dark ocean accents */
   --color-accent-primary: #38bdf8;   /* Light ocean blue */

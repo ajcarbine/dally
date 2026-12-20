@@ -102,9 +102,9 @@ impl Game {
         self.history.push((self.board.clone(), self.status));
     }
 
-    fn neighbour_count(&self, tile: usize) -> u8 {
+    fn neighbor_count(&self, tile: usize) -> u8 {
         let mines = self.mines.as_ref().expect("layout generated");
-        self.grid.neighbours(tile).iter().filter(|&&n| mines[n]).count() as u8
+        self.grid.neighbors(tile).iter().filter(|&&n| mines[n]).count() as u8
     }
 
     /// Open a hidden, unflagged square. Returns the squares opened, in
@@ -124,12 +124,12 @@ impl Game {
     }
 
     /// On an opened number whose flags are all placed, open every other
-    /// neighbour. Returns the squares opened.
+    /// neighbor. Returns the squares opened.
     pub fn chord(&mut self, tile: usize) -> Vec<usize> {
         if self.is_over() || self.board[tile] > 8 || self.board[tile] == 0 {
             return Vec::new();
         }
-        let nb = self.grid.neighbours(tile);
+        let nb = self.grid.neighbors(tile);
         let flags = nb.iter().filter(|&&n| self.board[n] == cell::FLAG).count();
         if flags != self.board[tile] as usize {
             return Vec::new();
@@ -181,7 +181,7 @@ impl Game {
         let mut queue = std::collections::VecDeque::new();
         for &t in starts {
             if self.board[t] == cell::HIDDEN {
-                self.board[t] = self.neighbour_count(t);
+                self.board[t] = self.neighbor_count(t);
                 opened.push(t);
                 queue.push_back(t);
             }
@@ -190,10 +190,10 @@ impl Game {
             if self.board[t] != 0 {
                 continue;
             }
-            for i in 0..self.grid.neighbours(t).len() {
-                let n = self.grid.neighbours(t)[i];
+            for i in 0..self.grid.neighbors(t).len() {
+                let n = self.grid.neighbors(t)[i];
                 if self.board[n] == cell::HIDDEN {
-                    self.board[n] = self.neighbour_count(n);
+                    self.board[n] = self.neighbor_count(n);
                     opened.push(n);
                     queue.push_back(n);
                 }
@@ -250,7 +250,7 @@ impl Game {
                 if self.found.is_none() && self.game_board[tile] > 8 {
                     self.found = Some(tile);
                 }
-                self.grid.neighbours(tile).iter().filter(|&&n| self.mines[n]).count() as i8
+                self.grid.neighbors(tile).iter().filter(|&&n| self.mines[n]).count() as i8
             }
         }
 

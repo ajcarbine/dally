@@ -2,13 +2,13 @@ Card back artwork
 Copyright (c) 2026 We Deftly LLC. All rights reserved.
 
 This notice covers the card back drawings in this folder: every .svg file here,
-and any copy, rendering or adaptation of them.
+and any copy, rendering, or adaptation of them.
 
-They are not part of the software released under the MIT licence in the LICENSE
-file at the root of this repository, and that licence grants no rights in them.
-You may not copy, modify, distribute or otherwise use them without written
+They are not part of the software released under the MIT license in the LICENSE
+file at the root of this repository, and that license grants no rights in them.
+You may not copy, modify, distribute, or otherwise use them without written
 permission from We Deftly LLC.
 
-The stylesheet in this folder, index.css, is code and is under the MIT licence.
+The stylesheet in this folder, index.css, is code and is under the MIT license.
 To build Dally without the artwork, delete the .svg files and the --back-art
-lines in index.css. Cards then have a plain back in the theme's colours.
+lines in index.css. Cards then have a plain back in the theme's colors.

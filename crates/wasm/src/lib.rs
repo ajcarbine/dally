@@ -150,7 +150,7 @@ impl Sudoku {
     pub fn notes(&self) -> Vec<u16> {
         self.game.notes().to_vec()
     }
-    /// Squares whose digit repeats in a row, column or box.
+    /// Squares whose digit repeats in a row, column, or box.
     pub fn clashes(&self) -> Vec<u32> {
         indices(self.game.clashes())
     }

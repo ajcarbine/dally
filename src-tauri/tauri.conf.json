@@ -27,6 +27,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "shortDescription": "Minesweeper, Sudoku, and Solitaire, with no ads",
+    "copyright": "© 2026 We Deftly LLC",
+    "license": "MIT AND LicenseRef-Dally-Card-Backs",
+    "resources": {
+      "../LICENSE": "licenses/Dally.txt",
+      "../web/src/card-backs/LICENSE": "licenses/Card-backs.txt",
+      "../THIRD_PARTY_LICENSE-puzzles.txt": "licenses/Simon-Tatham-puzzles.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

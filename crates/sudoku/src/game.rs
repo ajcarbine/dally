@@ -1,4 +1,4 @@
-//! Playable game state: digits, notes, unlimited undo and redo, checking and
+//! Playable game state: digits, notes, unlimited undo and redo, checking, and
 //! hints. Nothing here keeps score.
 
 use crate::board::{bit, candidates, sees, Marks, Values, ALL, PEERS};
@@ -199,7 +199,7 @@ impl Game {
         cells
     }
 
-    /// Squares whose digit appears twice in a row, column or box.
+    /// Squares whose digit appears twice in a row, column, or box.
     pub fn clashes(&self) -> Vec<usize> {
         let v = self.values();
         (0..81).filter(|&a| v[a] != 0 && (0..81).any(|b| sees(a, b) && v[a] == v[b])).collect()

@@ -1,4 +1,4 @@
-// Colour theme and light/dark mode, carried over from Revere's theme kit. The palettes live
+// Color theme and light/dark mode, carried over from Revere's theme kit. The palettes live
 // in themes/*.css, keyed by `data-theme` and `data-mode` on <html>. The choice is per device,
 // so localStorage holds it. If storage is blocked the defaults apply.
 

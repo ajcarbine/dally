@@ -12,7 +12,7 @@
   --color-text-primary: #3d2a42;    /* Deep amethyst purple */
   --color-text-secondary: #4a364f;  /* Medium amethyst purple */
   --color-text-muted: #6b556e;      /* Muted amethyst */
-  --color-text-subtle: #8b758e;     /* Light amethyst grey */
+  --color-text-subtle: #8b758e;     /* Light amethyst gray */
 
   /* Amethyst accent colors */
   --color-accent-primary: #7c6680;   /* Rich amethyst */
@@ -51,9 +51,9 @@
 
   /* Dark amethyst text colors */
   --color-text-primary: #ede8f0;    /* Light amethyst white */
-  --color-text-secondary: #d9d4dc;  /* Amethyst light grey */
-  --color-text-muted: #c1b8c4;      /* Medium amethyst grey */
-  --color-text-subtle: #ab95ae;     /* Darker amethyst grey */
+  --color-text-secondary: #d9d4dc;  /* Amethyst light gray */
+  --color-text-muted: #c1b8c4;      /* Medium amethyst gray */
+  --color-text-subtle: #ab95ae;     /* Darker amethyst gray */
 
   /* Dark amethyst accents */
   --color-accent-primary: #ab95ae;   /* Light amethyst */

@@ -60,7 +60,7 @@
 .sq.same { background: color-mix(in srgb, var(--accent) 30%, var(--open)); }
 .sq.sel { background: color-mix(in srgb, var(--accent) 22%, var(--open)); box-shadow: inset 0 0 0 2.5px var(--accent); }
 
-/* Marked by shape as well as colour. */
+/* Marked by shape as well as color. */
 .sq.clash b, .sq.wrong b { color: var(--danger); }
 .sq.clash b { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.12em; }
 .sq.wrong { background: color-mix(in srgb, var(--danger) 16%, var(--open)); }
@@ -97,7 +97,7 @@
 .su-pad.notes [data-digit]:nth-child(n + 4) span { grid-row: 2; }
 .su-pad.notes [data-digit]:nth-child(n + 7) span { grid-row: 3; }
 .su-pad.notes [data-digit][aria-pressed="true"] { color: var(--accent-ink); }
-/* All nine placed: grey and flat, so it reads as finished. Still tappable, to find them on the board. */
+/* All nine placed: gray and flat, so it reads as finished. Still tappable, to find them on the board. */
 .su-pad .done:not([aria-pressed="true"]) { background: transparent; color: var(--ink-3); box-shadow: 0 0 0 1px var(--line); opacity: 0.45; }
 
 @media (max-width: 520px) {

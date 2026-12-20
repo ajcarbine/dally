@@ -12,7 +12,7 @@
   --color-text-primary: #2d3d2a;    /* Deep sage green */
   --color-text-secondary: #3a4a36;  /* Medium sage green */
   --color-text-muted: #5a6b55;      /* Muted sage */
-  --color-text-subtle: #7a8b75;     /* Light sage grey */
+  --color-text-subtle: #7a8b75;     /* Light sage gray */
 
   /* Sage accent colors */
   --color-accent-primary: #6b7c66;   /* Rich sage */
@@ -51,9 +51,9 @@
 
   /* Dark sage text colors */
   --color-text-primary: #e8ebe5;    /* Light sage white */
-  --color-text-secondary: #d4d9d0;  /* Sage light grey */
-  --color-text-muted: #b8c1b3;      /* Medium sage grey */
-  --color-text-subtle: #9aab95;     /* Darker sage grey */
+  --color-text-secondary: #d4d9d0;  /* Sage light gray */
+  --color-text-muted: #b8c1b3;      /* Medium sage gray */
+  --color-text-subtle: #9aab95;     /* Darker sage gray */
 
   /* Dark sage accents */
   --color-accent-primary: #9aab95;   /* Light sage */
