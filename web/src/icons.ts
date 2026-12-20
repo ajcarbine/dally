@@ -5,6 +5,12 @@ const svg = (body: string, vb = "0 0 24 24") =>
 export const icons = {
   back: svg(`<path d="M15 18l-6-6 6-6"/>`),
   undo: svg(`<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>`),
+  redo: svg(`<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/>`),
+  pencil: svg(`<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 013 0l.5.5a2.1 2.1 0 010 3L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>`),
+  check: svg(`<path d="M5 12.5l4.5 4.5L19 7.5"/>`),
+  erase: svg(`<path d="M9 5h11a1 1 0 011 1v12a1 1 0 01-1 1H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>`),
+  options: svg(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`),
+  close: svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
   hint: svg(`<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>`),
   refresh: svg(`<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>`),
   flagOutline: svg(`<path d="M6 21V4"/><path d="M6 4.5l12 4.5-12 4.5"/>`),

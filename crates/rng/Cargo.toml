@@ -1,0 +1,9 @@
+[package]
+name = "dally-rng"
+description = "Small seedable random number generator shared by Dally's game cores"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]

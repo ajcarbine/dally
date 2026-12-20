@@ -2,6 +2,7 @@
 //! wrapper here; the UI talks only to these.
 
 use dally_minesweeper as ms;
+use dally_sudoku as su;
 use wasm_bindgen::prelude::*;
 
 fn seed(hi: u32, lo: u32) -> u64 {
@@ -90,5 +91,150 @@ impl Minesweeper {
     /// A provably safe cell, or -1.
     pub fn hint(&self) -> i32 {
         self.game.hint().map_or(-1, |t| t as i32)
+    }
+}
+
+fn cells(v: &[u32]) -> Vec<usize> {
+    v.iter().map(|&i| i as usize).collect()
+}
+
+/// Squares are 0–80 in reading order. Sets of digits are bitmasks: bit 0 is 1.
+#[wasm_bindgen]
+pub struct Sudoku {
+    game: su::Game,
+}
+
+#[wasm_bindgen]
+impl Sudoku {
+    /// `level`: 0 easy, 1 medium, 2 hard, 3 expert.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Sudoku {
+        let level = su::Level::from_u8(level).unwrap_or(su::Level::Easy);
+        Sudoku { game: su::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Sudoku> {
+        su::Game::load(data).map(|game| Sudoku { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level() as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    pub fn givens(&self) -> Vec<u8> {
+        self.game.givens().to_vec()
+    }
+    /// Digits on the board, 0 for empty.
+    pub fn values(&self) -> Vec<u8> {
+        self.game.values().to_vec()
+    }
+    pub fn notes(&self) -> Vec<u16> {
+        self.game.notes().to_vec()
+    }
+    /// Squares whose digit repeats in a row, column or box.
+    pub fn clashes(&self) -> Vec<u32> {
+        indices(self.game.clashes())
+    }
+    /// Squares whose digit isn't the solution's.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    pub fn place(&mut self, cell: u32, digit: u8, tidy: bool) -> bool {
+        self.game.place(cell as usize, digit, tidy)
+    }
+    #[wasm_bindgen(js_name = toggleNote)]
+    pub fn toggle_note(&mut self, selection: &[u32], digit: u8) -> bool {
+        self.game.toggle_note(&cells(selection), digit)
+    }
+    pub fn erase(&mut self, selection: &[u32]) -> bool {
+        self.game.erase(&cells(selection))
+    }
+    #[wasm_bindgen(js_name = fillNotes)]
+    pub fn fill_notes(&mut self) -> bool {
+        self.game.fill_notes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next step, or undefined if solved or a digit is wrong.
+    pub fn hint(&self) -> Option<SudokuHint> {
+        self.game.hint().map(|hint| SudokuHint { hint })
+    }
+    #[wasm_bindgen(js_name = applyHint)]
+    pub fn apply_hint(&mut self, tidy: bool) -> bool {
+        self.game.apply_hint(tidy)
+    }
+}
+
+#[wasm_bindgen]
+pub struct SudokuHint {
+    hint: su::Hint,
+}
+
+#[wasm_bindgen]
+impl SudokuHint {
+    /// 0 hidden single, 1 naked single, 2 locked digit, 3 naked pair,
+    /// 4 hidden pair, 5 naked triple, 6 hidden triple, 7 X-wing, 8 XY-wing,
+    /// 9 swordfish, 10 XYZ-wing.
+    #[wasm_bindgen(getter)]
+    pub fn technique(&self) -> u8 {
+        self.hint.step.technique as u8
+    }
+    /// 0–8 rows, 9–17 columns, 18–26 boxes.
+    pub fn houses(&self) -> Vec<u32> {
+        indices(self.hint.step.houses.clone())
+    }
+    /// Squares in the pattern. For a placement, the square to fill.
+    pub fn cells(&self) -> Vec<u32> {
+        indices(self.hint.step.cells.clone())
+    }
+    #[wasm_bindgen(getter)]
+    pub fn digits(&self) -> u16 {
+        self.hint.step.digits
+    }
+    /// Digit to place, or 0 if the step only rules digits out.
+    #[wasm_bindgen(getter)]
+    pub fn place(&self) -> u8 {
+        self.hint.step.place
+    }
+    /// Digits ruled out in each of the 81 squares.
+    pub fn eliminated(&self) -> Vec<u16> {
+        let mut out = vec![0; 81];
+        for &(cell, set) in &self.hint.step.eliminate {
+            out[cell] |= set;
+        }
+        out
+    }
+    /// What each of the 81 squares can hold before the step.
+    pub fn marks(&self) -> Vec<u16> {
+        self.hint.marks.to_vec()
     }
 }

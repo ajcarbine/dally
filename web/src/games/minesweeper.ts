@@ -1,3 +1,4 @@
+import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { Minesweeper, randomSeed } from "../wasm";
 
@@ -20,9 +21,6 @@ interface Saved {
   diff: Diff;
   data: string;
 }
-
-const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export function mountMinesweeper(root: HTMLElement): () => void {
   root.innerHTML = `
@@ -362,7 +360,8 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   };
   document.addEventListener("keydown", onKey);
 
-  root.addEventListener("click", (e) => {
+  // On the screen, not `root`, which outlives it.
+  $(".game").addEventListener("click", (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-act], [data-diff]");
     if (!t) return;
     if (t.dataset.diff) return newGame(t.dataset.diff as Diff);

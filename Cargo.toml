@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/minesweeper", "crates/wasm", "src-tauri"]
+members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/wasm", "src-tauri"]
 # Plain `cargo test`/`cargo build` skip the native shell (use `npm run tauri`).
-default-members = ["crates/minesweeper", "crates/wasm"]
+default-members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -15,3 +15,7 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The generator tests are slow unoptimised. Debug assertions stay on.
+[profile.test]
+opt-level = 2
