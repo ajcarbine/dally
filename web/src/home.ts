@@ -39,10 +39,9 @@ export function renderHome(root: HTMLElement) {
           <div class="art">${minesArt()}</div>
           <div><h2>Minesweeper</h2><p>Every board solvable by logic alone.</p></div>
         </button>
-        <button class="game-card" disabled>
-          <span class="badge">Soon</span>
+        <button class="game-card" data-go="sudoku">
           <div class="art">${sudokuArt()}</div>
-          <div><h2>Sudoku</h2><p>Hand-graded difficulty.</p></div>
+          <div><h2>Sudoku</h2><p>Graded by the logic each puzzle needs.</p></div>
         </button>
         <button class="game-card" disabled>
           <span class="badge">Soon</span>

@@ -6,7 +6,9 @@ The game logic is written in Rust and compiled to WebAssembly. The UI is a light
 
 ```
 crates/
+  rng/           Small seedable random number generator the cores share
   minesweeper/   Pure-Rust game core: Tatham's no-guess generator + solver, game state, tests
+  sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen
@@ -66,6 +68,26 @@ npm run tauri ios dev
   - Games are saved automatically and resume when you come back.
   - Best times only count runs with no hints and no undos after a mine.
 - **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, N starts a new game.
+
+## Sudoku
+
+- **Generation.** `crates/sudoku/src/{solver,generator}.rs` is Dally's own. The solver uses the techniques a person would, easiest first, and never guesses. The generator fills a grid, then takes digits away in symmetric pairs for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic.
+- **Levels.** A puzzle's level is the hardest technique it needs, not how many digits it starts with.
+  - Easy: finding the one place a digit can go.
+  - Medium: also finding squares where only one digit fits.
+  - Hard: locked digits, pairs and triples.
+  - Expert: X-wing, swordfish, XY-wing or XYZ-wing.
+- **Play.**
+  - Pick a square, then a digit. Or pick the digit first (with no square selected, or by holding it down), then tap each square it goes in. There's no mode to switch.
+  - Drag across squares, or use Shift with the arrow keys, to select several. Digits then go in as notes.
+  - Placing a digit clears it from the notes it rules out. Erasing a digit brings back the notes that were under it.
+  - Undo and redo are unlimited, cover every action including Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it makes the move if you ask. It points out a wrong digit before anything else.
+  - Check says whether anything placed so far is wrong. Nothing is checked unless you ask, though repeated digits in a row, column or box are marked.
+  - Starting a new puzzle by accident is fine: Go back returns to the old one, until you start on the new one.
+  - Options cover the highlighting, automatic note clearing and which side the keypad sits on.
+- **Nothing is counted.** There's no timer, score, streak, mistake limit or history of finished puzzles. The only things stored are the puzzle you're on and your options.
+- **Keyboard.** Arrow keys move, 1–9 fills, Shift+1–9 adds a note, Space switches notes on or off, Backspace erases, A fills in all notes, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
 
 ## Themes
 

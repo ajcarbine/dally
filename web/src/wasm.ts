@@ -1,6 +1,6 @@
 import init from "./wasm/pkg/dally_wasm.js";
 
-export { Minesweeper } from "./wasm/pkg/dally_wasm.js";
+export { Minesweeper, Sudoku } from "./wasm/pkg/dally_wasm.js";
 
 let ready: Promise<unknown> | null = null;
 

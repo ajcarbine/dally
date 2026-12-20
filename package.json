@@ -10,7 +10,7 @@
     "dev": "npm run wasm && vite",
     "build": "npm run wasm && tsc --noEmit -p web && vite build",
     "preview": "vite preview",
-    "test": "cargo test -p dally-minesweeper",
+    "test": "cargo test",
     "tauri": "tauri"
   },
   "devDependencies": {

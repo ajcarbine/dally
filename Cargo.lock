@@ -472,12 +472,27 @@ dependencies = [
 [[package]]
 name = "dally-minesweeper"
 version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
+name = "dally-rng"
+version = "0.1.0"
+
+[[package]]
+name = "dally-sudoku"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
 
 [[package]]
 name = "dally-wasm"
 version = "0.1.0"
 dependencies = [
  "dally-minesweeper",
+ "dally-sudoku",
  "wasm-bindgen",
 ]
 

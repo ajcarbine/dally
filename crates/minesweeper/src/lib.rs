@@ -7,8 +7,8 @@
 pub mod game;
 pub mod generator;
 pub mod grid;
-pub mod rng;
 pub mod solver;
 
+pub use dally_rng as rng;
 pub use game::{cell, Game, Status};
 pub use grid::Grid;
