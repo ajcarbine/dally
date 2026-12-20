@@ -14,30 +14,12 @@ const DIFFS: Record<Diff, { label: string; long: number; short: number; mines: n
 };
 
 const SAVE_KEY = "dally.minesweeper.v1";
-const BEST_KEY = "dally.minesweeper.best";
 const LONG_PRESS_MS = 340;
 
+// Older saves also carry elapsed, hints and rescues; restore() ignores them.
 interface Saved {
   diff: Diff;
   data: string;
-  elapsed: number;
-  hints: number;
-  rescues: number;
-}
-
-function fmt(ms: number, tenths = false) {
-  const s = ms / 1000;
-  const m = Math.floor(s / 60);
-  const sec = tenths ? (s % 60).toFixed(1).padStart(4, "0") : String(Math.floor(s % 60)).padStart(2, "0");
-  return `${m}:${sec}`;
-}
-
-function loadBest(): Partial<Record<Diff, number>> {
-  try {
-    return JSON.parse(localStorage.getItem(BEST_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
 }
 
 export function mountMinesweeper(root: HTMLElement): () => void {
@@ -52,10 +34,10 @@ export function mountMinesweeper(root: HTMLElement): () => void {
       </div>
       <div class="statusbar">
         <span class="chip mines" title="Mines left">${icons.mineChip}<span data-out="mines">0</span></span>
-        <span class="chip time" title="Time">${icons.clock}<span data-out="time">0:00</span></span>
       </div>
       <div class="stage">
         <div class="board" role="grid" tabindex="0" aria-label="Minefield"></div>
+        <div class="sr-only" role="status" data-out="status"></div>
       </div>
       <div class="toolbar">
         <button class="btn" data-act="undo" title="Undo (U)">${icons.undo}<span class="label">Undo</span></button>
@@ -69,7 +51,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   const stage = $(".stage");
   const boardEl = $(".board");
   const minesOut = $('[data-out="mines"]');
-  const timeOut = $('[data-out="time"]');
+  const statusOut = $('[data-out="status"]');
   const undoBtn = $<HTMLButtonElement>('[data-act="undo"]');
   const hintBtn = $<HTMLButtonElement>('[data-act="hint"]');
   const flagBtn = $<HTMLButtonElement>('[data-act="flag"]');
@@ -80,32 +62,11 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   let cells: HTMLDivElement[] = [];
   let flagMode = false;
   let cursor = -1;
-  let hints = 0;
-  let rescues = 0; // undos after hitting a mine
-  let elapsed = 0;
-  let startedAt: number | null = null;
-  let tick: number | undefined;
   let hintTimer: number | undefined;
-
-  /* ---------- Timer ---------- */
-  const now = () => elapsed + (startedAt === null ? 0 : performance.now() - startedAt);
-  const showTime = () => (timeOut.textContent = fmt(now()));
-  function startClock() {
-    if (startedAt !== null) return;
-    startedAt = performance.now();
-    tick = window.setInterval(showTime, 250);
-  }
-  function stopClock() {
-    if (startedAt === null) return;
-    elapsed = now();
-    startedAt = null;
-    clearInterval(tick);
-    showTime();
-  }
 
   /* ---------- Persistence ---------- */
   function persist() {
-    const saved: Saved = { diff, data: toB64(game.save()), elapsed: now(), hints, rescues };
+    const saved: Saved = { diff, data: toB64(game.save()) };
     localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
   }
   function restore(): boolean {
@@ -116,9 +77,6 @@ export function mountMinesweeper(root: HTMLElement): () => void {
       const g = Minesweeper.load(fromB64(saved.data));
       if (!g) return false;
       game = g;
-      elapsed = saved.elapsed;
-      hints = saved.hints;
-      rescues = saved.rescues;
       return true;
     } catch {
       return false;
@@ -135,11 +93,6 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     game?.free();
     const [hi, lo] = randomSeed();
     game = new Minesweeper(w, h, spec.mines, hi, lo, true);
-    stopClock();
-    elapsed = 0;
-    hints = 0;
-    rescues = 0;
-    showTime();
     build();
     persist();
   }
@@ -160,7 +113,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     boardEl.replaceChildren(...cells);
     shown = new Uint8Array(n).fill(HIDDEN);
     cursor = -1;
-    root.querySelector(".result")?.remove();
+    statusOut.textContent = "";
     root.querySelectorAll<HTMLButtonElement>("[data-diff]").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.diff === diff)),
     );
@@ -237,7 +190,6 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     minesOut.textContent = String(game.mines - game.flags);
     undoBtn.disabled = !game.canUndo;
     hintBtn.disabled = game.status !== PLAYING;
-    showTime();
   }
 
   function setCursor(i: number) {
@@ -255,22 +207,20 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   function after(origin: number) {
     clearHint();
     const status = game.status;
-    if (status === PLAYING) startClock();
-    if (status === WON || status === LOST) stopClock();
     paint(origin);
     if (status === LOST) {
       boardEl.classList.remove("shake");
       void boardEl.offsetWidth;
       boardEl.classList.add("shake");
       navigator.vibrate?.(60);
-      showResult();
+      statusOut.textContent = "Mine hit";
     } else if (status === WON) {
       // Wave the flags outward from the last square opened.
       game.board().forEach((code, i) => {
         if (code === FLAG) cells[i].style.setProperty("--d", `${Math.round(dist(i, origin) * 35)}ms`);
       });
       boardEl.classList.add("won");
-      showResult();
+      statusOut.textContent = "Cleared";
     }
     persist();
   }
@@ -300,13 +250,9 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   }
 
   function undo() {
-    const wasLost = game.status === LOST;
     if (!game.undo()) return;
-    if (wasLost) rescues++;
-    root.querySelector(".result")?.remove();
+    statusOut.textContent = "";
     boardEl.classList.remove("shake");
-    if (game.status === PLAYING) startClock();
-    else stopClock();
     paint();
     persist();
   }
@@ -314,53 +260,15 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   function hint() {
     const i = game.hint();
     if (i < 0) return;
-    hints++;
     clearHint();
     cells[i].classList.add("hint");
     hintTimer = window.setTimeout(clearHint, 2400);
-    persist();
   }
 
   function toggleFlagMode(on = !flagMode) {
     flagMode = on;
     flagBtn.classList.toggle("on", on);
     flagBtn.setAttribute("aria-pressed", String(on));
-  }
-
-  /* ---------- Result card ---------- */
-  function showResult() {
-    root.querySelector(".result")?.remove();
-    const card = document.createElement("div");
-    card.className = "result";
-    card.setAttribute("role", "status");
-    if (game.status === WON) {
-      const t = now();
-      const assisted = hints > 0 || rescues > 0;
-      const best = loadBest();
-      const prev = best[diff];
-      const isBest = !assisted && (prev === undefined || t < prev);
-      if (isBest) {
-        best[diff] = t;
-        localStorage.setItem(BEST_KEY, JSON.stringify(best));
-      }
-      card.innerHTML = `
-        <span class="sr-only">Cleared</span>
-        ${assisted ? `<p>Assisted — ${[hints && `${hints} hint${hints > 1 ? "s" : ""}`, rescues && `${rescues} undo${rescues > 1 ? "s" : ""}`].filter(Boolean).join(", ")}</p>` : ""}
-        <div class="stats">
-          ${
-            isBest
-              ? `<div class="new-best"><b>${fmt(t, true)}</b><span>Best · ${DIFFS[diff].label}</span></div>`
-              : `<div><b>${fmt(t, true)}</b><span>Time</span></div>
-                 ${best[diff] !== undefined ? `<div><b>${fmt(best[diff]!, true)}</b><span>Best · ${DIFFS[diff].label}</span></div>` : ""}`
-          }
-        </div>
-        <div class="actions"><button class="btn primary" data-act="new">${icons.refresh}Play again</button></div>`;
-    } else {
-      // The board shows the hit and the toolbar already offers Undo and New game.
-      card.className = "result sr-only";
-      card.textContent = "Mine hit";
-    }
-    stage.append(card);
   }
 
   function deny(i: number) {
@@ -475,14 +383,12 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   /* ---------- Start ---------- */
   if (restore() && game.status !== WON && game.status !== LOST) {
     build();
-    if (game.status === PLAYING) startClock();
   } else {
     newGame(diff);
   }
 
   return () => {
     persist();
-    stopClock();
     clearHint();
     ro.disconnect();
     document.removeEventListener("keydown", onKey);
