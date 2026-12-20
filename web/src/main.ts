@@ -1,6 +1,7 @@
 import "./style.css";
 import { renderHome } from "./home";
 import { mountMinesweeper } from "./games/minesweeper";
+import { mountSolitaire } from "./games/solitaire";
 import { mountSudoku } from "./games/sudoku";
 import { initWasm } from "./wasm";
 import { initTheme } from "./theme";
@@ -32,6 +33,10 @@ async function route() {
     case "sudoku":
       await initWasm();
       unmount = mountSudoku(app);
+      break;
+    case "solitaire":
+      await initWasm();
+      unmount = mountSolitaire(app);
       break;
     default:
       renderHome(app);

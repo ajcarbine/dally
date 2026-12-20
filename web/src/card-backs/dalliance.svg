@@ -1,0 +1,18 @@
+<!-- © 2026 We Deftly LLC. All rights reserved. Not covered by Dally's MIT licence: see LICENSE in this folder. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 295" preserveAspectRatio="none">
+  <defs>
+    <clipPath id="c"><rect x="13" y="13" width="174" height="269" rx="5"/></clipPath>
+    <path id="h" d="M0 8.5C-6.8 3-9.2-.2-9.2-3.6A4.9 4.9 0 01 0-5.9 4.9 4.9 0 01 9.2-3.6C9.2-.2 6.8 3 0 8.5z"/>
+  </defs>
+  <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="295">
+    <g clip-path="url(#c)">
+      <path d="M-364 -54.2L-16 349.2M-16 -54.2L-364 349.2M-306 -54.2L42 349.2M42 -54.2L-306 349.2M-248 -54.2L100 349.2M100 -54.2L-248 349.2M-190 -54.2L158 349.2M158 -54.2L-190 349.2M-132 -54.2L216 349.2M216 -54.2L-132 349.2M-74 -54.2L274 349.2M274 -54.2L-74 349.2M-16 -54.2L332 349.2M332 -54.2L-16 349.2M42 -54.2L390 349.2M390 -54.2L42 349.2M100 -54.2L448 349.2M448 -54.2L100 349.2M158 -54.2L506 349.2M506 -54.2L158 349.2M216 -54.2L564 349.2M564 -54.2L216 349.2" stroke="#999999" stroke-width="2.2"/>
+      <g fill="#d9d9d9"><use href="#h" transform="translate(42 46.6) scale(.72)"/><use href="#h" transform="translate(100 46.6) scale(.72)"/><use href="#h" transform="translate(158 46.6) scale(.72)"/><use href="#h" transform="translate(71 80.2) scale(.72)"/><use href="#h" transform="translate(129 80.2) scale(.72)"/><use href="#h" transform="translate(42 113.9) scale(.72)"/><use href="#h" transform="translate(100 113.9) scale(.72)"/><use href="#h" transform="translate(158 113.9) scale(.72)"/><use href="#h" transform="translate(71 147.5) scale(.72)"/><use href="#h" transform="translate(129 147.5) scale(-.72)"/><use href="#h" transform="translate(42 181.1) scale(-.72)"/><use href="#h" transform="translate(100 181.1) scale(-.72)"/><use href="#h" transform="translate(158 181.1) scale(-.72)"/><use href="#h" transform="translate(71 214.8) scale(-.72)"/><use href="#h" transform="translate(129 214.8) scale(-.72)"/><use href="#h" transform="translate(42 248.4) scale(-.72)"/><use href="#h" transform="translate(100 248.4) scale(-.72)"/><use href="#h" transform="translate(158 248.4) scale(-.72)"/></g>
+    </g>
+    <polygon points="100,80.2 158,147.5 100,214.8 42,147.5" fill="#000" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="100,89.7 149.9,147.5 100,205.3 50.1,147.5" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>
+    <g fill="#fff"><use href="#h" transform="translate(100 128.5) scale(2)"/><use href="#h" transform="translate(100 166.5) scale(-2)"/></g>
+    <rect x="7" y="7" width="186" height="281" rx="9" fill="none" stroke="#fff" stroke-width="3"/>
+  </mask>
+  <rect width="200" height="295" fill="#fff" mask="url(#m)"/>
+</svg>

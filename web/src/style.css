@@ -127,17 +127,11 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
   transition: transform 0.25s var(--spring), box-shadow 0.25s;
 }
-.game-card:hover:not(:disabled) { transform: translateY(-3px); }
-.game-card:active:not(:disabled) { transform: scale(0.98); }
-.game-card:disabled { cursor: default; opacity: 0.6; box-shadow: 0 0 0 1px var(--line); }
+.game-card:hover { transform: translateY(-3px); }
+.game-card:active { transform: scale(0.98); }
 .game-card .art { aspect-ratio: 16 / 10; border-radius: 12px; background: var(--bg-2); overflow: hidden; display: grid; place-items: center; }
 .game-card h2 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
 .game-card p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
-.badge {
-  position: absolute; top: 24px; right: 24px;
-  font-size: 11px; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase;
-  padding: 4px 8px; border-radius: 99px; background: var(--card); color: var(--ink-2);
-}
 .art-mines { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 74%; }
 .art-mines i { aspect-ratio: 1; border-radius: 22%; background: var(--tile-top); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 .art-mines i.o { background: var(--open); box-shadow: none; }
@@ -299,6 +293,41 @@ button { font: inherit; color: inherit; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+
+/* ---------- Message strip ---------- */
+/* Always takes its space, so nothing moves when a message appears. */
+.message { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; }
+.message p { margin: 0; font-size: 15px; line-height: 1.35; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
+.message-actions { flex: none; display: flex; gap: 4px; }
+.message-actions:empty { display: none; }
+.message-actions .btn:not(.ghost) { flex: 1; background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+
+/* ---------- Options ---------- */
+.options {
+  width: min(92vw, 400px); max-height: 88dvh; padding: 0; border: 0; border-radius: 20px;
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow);
+}
+.options::backdrop { background: rgba(0, 0, 0, 0.35); }
+.options-sheet { padding: 12px 20px 20px; display: flex; flex-direction: column; gap: 4px; }
+.options-sheet header { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+.options-sheet h2 { margin: 0; font-size: 19px; }
+.options-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.options-sheet label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.options-sheet input {
+  appearance: none; flex: none; position: relative; margin: 0;
+  width: 44px; height: 26px; border-radius: 13px; cursor: pointer;
+  background: color-mix(in srgb, var(--ink) 25%, var(--card)); transition: background 0.2s;
+}
+.options-sheet input::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; transition: transform 0.2s var(--ease);
+}
+.options-sheet input:checked { background: var(--accent); }
+.options-sheet input:checked::after { transform: translateX(18px); }
+.options-sheet dl { display: none; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 10px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.options-sheet dt { font-weight: 650; }
+.options-sheet dd { margin: 0; color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) { .options-sheet dl { display: grid; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
