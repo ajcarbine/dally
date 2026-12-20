@@ -127,9 +127,10 @@ impl Game {
         self.rewind_to(self.known)
     }
 
-    /// Whether putting cards up is all that's left.
+    /// Whether to offer to finish: every card in the columns is face up, and
+    /// putting cards up, drawing as needed, is all that's left.
     pub fn finishable(&self) -> bool {
-        self.table.finishing_move().is_some()
+        !self.table.hidden() && self.table.finishing_move().is_some()
     }
 
     /// Play the next move of that.

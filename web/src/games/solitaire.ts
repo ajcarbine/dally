@@ -296,7 +296,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   function comment() {
     if (auto !== undefined) say("");
     else if (game.won) say("You won!", { label: "New deal", run: newGame });
-    else if (game.finishable) say("The rest can all go up.", { label: "Finish", run: finish });
+    else if (game.finishable) say("", { label: "Finish", run: finish });
     else if (game.stuck) say("No moves left.", { label: "Go back", run: rewind });
     else say("");
   }
