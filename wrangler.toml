@@ -1,0 +1,6 @@
+# Cloudflare Pages project for dally.wedeftly.com: the web build, served as static files.
+# CI deploys main (.github/workflows/ci.yml). `npx wrangler@4 pages dev` serves a local
+# build the way Cloudflare will, headers included.
+name = "dally"
+pages_build_output_dir = "web/dist"
+compatibility_date = "2026-12-01"
