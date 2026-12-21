@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Run by hand from the Actions tab. On main, this deploys again too.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,7 +61,7 @@ jobs:
 
       # Hand the build to the deploy job, on main only.
       - name: Keep the build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: web
@@ -69,7 +71,7 @@ jobs:
   deploy:
     name: Deploy to dally.wedeftly.com
     needs: [test, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The Cloudflare secrets live in this environment, which only main may use.
     environment: production

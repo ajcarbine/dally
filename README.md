@@ -56,7 +56,7 @@ npm run tauri ios dev
 
 ### On the web
 
-The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloudflare Pages. Each push to `main` deploys there once the tests and the web build pass (`.github/workflows/ci.yml`). `wrangler.toml` names the Pages project, and `web/public/_headers` sets its headers.
+The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloudflare Pages. Each push to `main` deploys there once the tests and the web build pass (`.github/workflows/ci.yml`). To run that again with no new commit, for example after a failed deploy, open Actions → CI → Run workflow, and pick `main`. `wrangler.toml` names the Pages project, and `web/public/_headers` sets its headers.
 
 - **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files (`vite.config.ts`). A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you. This only works over https or on `localhost`, so not on the dev server reached over Wi-Fi.
 - **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` come from `src-tauri/icons`.
