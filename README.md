@@ -54,6 +54,30 @@ npm run tauri ios init
 npm run tauri ios dev
 ```
 
+### On the web
+
+The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloudflare Pages. Each push to `main` deploys there once the tests and the web build pass (`.github/workflows/ci.yml`). `wrangler.toml` names the Pages project, and `web/public/_headers` sets its headers.
+
+- **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files (`vite.config.ts`). A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you. This only works over https or on `localhost`, so not on the dev server reached over Wi-Fi.
+- **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` come from `src-tauri/icons`.
+- **Trying a build the way Cloudflare serves it,** headers and offline play included:
+
+  ```bash
+  npm run build
+  npx wrangler@4.176.0 pages dev   # http://localhost:8788
+  ```
+
+  To try it on an Android phone over USB, run `adb reverse tcp:8788 tcp:8788`, then open `localhost:8788` in Chrome on the phone.
+
+Setting up deploys, once:
+
+1. Log in with `npx wrangler@4.176.0 login`, then create the project with `npx wrangler@4.176.0 pages project create dally --production-branch main`.
+2. In the Cloudflare dashboard, make an API token with only the **Cloudflare Pages: Edit** permission, for this one account. A Pages token can deploy to every Pages project in the account, so keep it nowhere but the next step.
+3. On GitHub, under Settings → Environments, add an environment named `production`. Set its deployment branches to selected branches, and add `main`. Then add the token and the account ID to it as the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Kept there, rather than as repository secrets, only a run on `main` can read them.
+4. In the Cloudflare dashboard, open Workers & Pages → dally → Custom domains, and add `dally.wedeftly.com`.
+
+The deploy job pins Wrangler to an exact version, so a new release never runs with the token before someone has chosen it. To update it, change the version in `.github/workflows/ci.yml`, in `.claude/launch.json`, and here.
+
 ## Minesweeper
 
 - **Generation.** `crates/minesweeper/src/{solver,generator}.rs` is a port of `minesolve`, `mineperturb`, and `minegen` from Simon Tatham's Portable Puzzle Collection (`mines.c`). Mines are placed on the first click, away from it. Whenever the solver gets stuck, the generator moves mines around and tries again. The result is a board you can solve from the first click without ever guessing. The tests check this on hundreds of Easy, Medium and Hard boards.

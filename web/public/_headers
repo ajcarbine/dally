@@ -1,0 +1,14 @@
+# Cloudflare Pages headers. The policy matches the native apps' (src-tauri/tauri.conf.json).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Vite puts a hash of each file's contents in its name, so these never change.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Always ask for the latest, so phones find a new deploy.
+/sw.js
+  Cache-Control: no-cache

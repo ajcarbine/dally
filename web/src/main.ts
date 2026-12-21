@@ -51,3 +51,12 @@ async function route() {
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 window.addEventListener("hashchange", route);
 route();
+
+// The web version keeps its files on the device so it plays offline
+// (web/service-worker.js). The native apps ship with theirs, so only browsers ask.
+// Browsers allow this only over https or on localhost; elsewhere it quietly fails.
+if (import.meta.env.PROD && "serviceWorker" in navigator && !("__TAURI_INTERNALS__" in window)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
