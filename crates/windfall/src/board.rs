@@ -1,8 +1,11 @@
 //! The board and its geometry. Bubbles are one unit across. Even rows hold
 //! `WIDTH` of them, and odd rows, shifted by half a bubble, hold one fewer.
+//!
+//! Rows count from the ceiling. When it's lowered, they all move down with it,
+//! and there's room for that many fewer.
 
 pub const WIDTH: usize = 10;
-/// Rows there's room for.
+/// Rows there's room for, before the ceiling is lowered.
 pub const ROWS: usize = 13;
 pub const CELLS: usize = WIDTH * ROWS;
 /// From one row to the next: the height of an equilateral triangle.
@@ -25,6 +28,7 @@ pub fn exists(cell: usize) -> bool {
     cell < CELLS && cell % WIDTH < row_len(cell / WIDTH)
 }
 
+/// The middle of a cell, before the ceiling is lowered.
 pub fn center(cell: usize) -> (f64, f64) {
     let (row, col) = (cell / WIDTH, cell % WIDTH);
     (0.5 + col as f64 + (row % 2) as f64 / 2.0, 0.5 + row as f64 * ROW_HEIGHT)
@@ -68,12 +72,20 @@ impl Board {
         self.0.contains(&color)
     }
 
-    /// Follow a shot, `degrees` clockwise from straight up.
-    pub fn trace(&self, degrees: f64) -> Trace {
+    /// Rows from the ceiling to the lowest bubble.
+    pub fn depth(&self) -> usize {
+        self.0.iter().rposition(|&k| k != 0).map_or(0, |c| c / WIDTH + 1)
+    }
+
+    /// Follow a shot, `degrees` clockwise from straight up, with the ceiling
+    /// `lowered` by some rows. Every bubble has to fit above the last row.
+    pub fn trace(&self, degrees: f64, lowered: usize) -> Trace {
+        // Measured from the ceiling, it's the shooter that has moved up.
+        let shift = lowered as f64 * ROW_HEIGHT;
         let lean = if degrees.is_finite() { degrees.clamp(-LIMIT, LIMIT).to_radians() } else { 0.0 };
         let (mut dx, dy) = (lean.sin(), -lean.cos());
-        let (mut x, mut y) = SHOOTER;
-        let mut path = vec![(x, y)];
+        let (mut x, mut y) = (SHOOTER.0, SHOOTER.1 - shift);
+        let mut path = vec![SHOOTER];
         loop {
             let wall = match dx {
                 d if d > 0.0 => (WIDTH as f64 - 0.5 - x) / d,
@@ -84,9 +96,9 @@ impl Board {
             let t = stop.min(wall).max(0.0);
             x += dx * t;
             y += dy * t;
-            path.push((x, y));
+            path.push((x, y + shift));
             if stop <= wall {
-                return Trace { path, cell: self.nearest((x, y)) };
+                return Trace { path, cell: self.nearest((x, y)).filter(|&c| c / WIDTH + lowered < ROWS) };
             }
             dx = -dx;
         }
@@ -107,7 +119,8 @@ impl Board {
         first
     }
 
-    /// The closest empty cell with something to hold on to.
+    /// The closest empty cell with something to hold on to, even if it's past
+    /// the last row.
     fn nearest(&self, (x, y): (f64, f64)) -> Option<usize> {
         let away = |cell: usize| {
             let (cx, cy) = center(cell);
@@ -120,7 +133,6 @@ impl Board {
             .filter(|&c| c >= CELLS || self.0[c] == 0)
             .chain(ceiling)
             .min_by(|&a, &b| away(a).total_cmp(&away(b)))
-            .filter(|&c| c < CELLS)
     }
 
     /// The bubbles of one color joined to this one, itself first.

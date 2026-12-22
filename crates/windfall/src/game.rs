@@ -1,10 +1,10 @@
-//! Playable game state: shooting, swapping, unlimited undo and redo, and
-//! hints. Nothing here keeps score.
+//! Playable game state: shooting, swapping, the ceiling, unlimited undo and
+//! redo, and hints. Nothing here keeps score.
 
-use crate::board::{exists, neighbors, row_len, Board, Trace, CELLS, LIMIT, WIDTH};
+use crate::board::{exists, neighbors, row_len, Board, Trace, CELLS, LIMIT, ROWS, SHOOTER, WIDTH};
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 1;
+const SAVE_VERSION: u8 = 2;
 
 /// How a level's boards are dealt.
 struct Level {
@@ -12,12 +12,15 @@ struct Level {
     colors: u8,
     /// How often, in percent, a bubble copies one beside it.
     clumps: usize,
+    /// How many shots can pop nothing before the ceiling lowers by a row. 0 if
+    /// it never does.
+    patience: u8,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { rows: 6, colors: 4, clumps: 20 },
-    Level { rows: 8, colors: 5, clumps: 20 },
-    Level { rows: 8, colors: 6, clumps: 0 },
+    Level { rows: 6, colors: 4, clumps: 20, patience: 0 },
+    Level { rows: 8, colors: 5, clumps: 20, patience: 5 },
+    Level { rows: 8, colors: 6, clumps: 0, patience: 5 },
 ];
 
 /// Degrees between the shots a hint considers.
@@ -31,6 +34,21 @@ struct State {
     /// How many bubbles have been dealt. It picks the next one, so undoing and
     /// shooting again deals the same.
     dealt: u32,
+    /// Shots that popped nothing since the ceiling last moved.
+    misses: u8,
+    /// Rows the ceiling has come down.
+    lowered: u8,
+}
+
+impl State {
+    fn trace(&self, degrees: f64) -> Trace {
+        self.board.trace(degrees, self.lowered as usize)
+    }
+
+    /// The ceiling has pushed a bubble past the last row.
+    fn over(&self) -> bool {
+        self.board.depth() + self.lowered as usize > ROWS
+    }
 }
 
 /// What a shot did.
@@ -41,6 +59,8 @@ pub struct Outcome {
     pub cell: usize,
     pub popped: Vec<usize>,
     pub dropped: Vec<usize>,
+    /// The ceiling came down a row after it.
+    pub lowered: bool,
 }
 
 /// A good shot.
@@ -69,7 +89,7 @@ impl Game {
     /// `level` is 0 to 2, easiest first.
     pub fn new(level: u8, seed: u64) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
-        let Level { rows, colors, clumps } = LEVELS[level as usize];
+        let Level { rows, colors, clumps, .. } = LEVELS[level as usize];
         let mut rng = Rng::new(seed);
         let mut board = Board([0; CELLS]);
         for cell in (0..rows * WIDTH).filter(|&c| c % WIDTH < row_len(c / WIDTH)) {
@@ -80,7 +100,7 @@ impl Game {
                 1 + rng.below(colors as usize) as u8
             };
         }
-        let mut start = State { board, hand: [0; 2], dealt: 0 };
+        let mut start = State { board, hand: [0; 2], dealt: 0, misses: 0, lowered: 0 };
         refill(&mut start, seed);
         Game { level, seed, start, state: start, undo: Vec::new(), redo: Vec::new() }
     }
@@ -95,6 +115,18 @@ impl Game {
     pub fn hand(&self) -> [u8; 2] {
         self.state.hand
     }
+    /// Rows the ceiling has come down.
+    pub fn lowered(&self) -> usize {
+        self.state.lowered as usize
+    }
+    /// Shots that popped nothing since it last moved, and how many it takes to
+    /// lower it. The second is 0 if nothing does.
+    pub fn misses(&self) -> (u8, u8) {
+        (self.state.misses, self.patience())
+    }
+    fn patience(&self) -> u8 {
+        LEVELS[self.level as usize].patience
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -105,14 +137,18 @@ impl Game {
         self.state.board.is_empty()
     }
 
-    /// No shot fits above the last row. Undo is the way on.
+    /// A bubble is past the last row, or no shot fits above it. Undo is the
+    /// way on.
     pub fn stuck(&self) -> bool {
-        !self.solved() && sweep().all(|d| self.state.board.trace(d).cell.is_none())
+        !self.solved() && (self.state.over() || sweep().all(|d| self.state.trace(d).cell.is_none()))
     }
 
     /// Where a shot would go, and how many bubbles it would clear.
     pub fn aim(&self, degrees: f64) -> (Trace, usize) {
-        let trace = self.state.board.trace(degrees);
+        if self.state.over() {
+            return (Trace { path: vec![SHOOTER], cell: None }, 0);
+        }
+        let trace = self.state.trace(degrees);
         let clears = trace.cell.map_or(0, |cell| {
             let (popped, dropped) = self.state.board.clone().place(cell, self.state.hand[0]);
             popped.len() + dropped.len()
@@ -122,18 +158,24 @@ impl Game {
 
     /// `None`, with nothing changed, if there's no room where it would land.
     pub fn shoot(&mut self, degrees: f64) -> Option<Outcome> {
-        if self.solved() {
+        if self.solved() || self.state.over() {
             return None;
         }
-        let Trace { path, cell } = self.state.board.trace(degrees);
+        let Trace { path, cell } = self.state.trace(degrees);
         let cell = cell?;
         let mut next = self.state;
         let color = next.hand[0];
         let (popped, dropped) = next.board.place(cell, color);
         next.hand = [next.hand[1], 0];
         refill(&mut next, self.seed);
+        next.misses += (popped.is_empty() && self.patience() > 0) as u8;
+        let lowered = next.misses > 0 && next.misses == self.patience();
+        if lowered {
+            next.misses = 0;
+            next.lowered += 1;
+        }
         self.commit(next);
-        Some(Outcome { color, path, cell, popped, dropped })
+        Some(Outcome { color, path, cell, popped, dropped, lowered })
     }
 
     /// Trade the bubble to shoot for the next one. It undoes itself, so it
@@ -151,7 +193,8 @@ impl Game {
 
     /// Back to the board as it was dealt. Undoable like anything else.
     pub fn restart(&mut self) -> bool {
-        let changed = self.state.board != self.start.board;
+        let ceiling = |s: &State| (s.misses, s.lowered);
+        let changed = self.state.board != self.start.board || ceiling(&self.state) != ceiling(&self.start);
         if changed {
             self.commit(self.start);
         }
@@ -173,14 +216,14 @@ impl Game {
     /// The shot that clears the most right now, or failing that, the one that
     /// joins the most of its color. It's the easiest aim that lands there.
     pub fn hint(&self) -> Option<Hint> {
-        if self.solved() {
+        if self.solved() || self.state.over() {
             return None;
         }
         // The widest stretch of angles that reaches each cell.
         let mut reach: Vec<(usize, f64, f64)> = Vec::new();
         let mut last = None;
         for d in sweep() {
-            let cell = self.state.board.trace(d).cell;
+            let cell = self.state.trace(d).cell;
             match (cell, reach.last_mut()) {
                 (Some(_), Some(r)) if cell == last => r.2 = d,
                 (Some(c), _) => reach.push((c, d, d)),
@@ -234,11 +277,11 @@ impl Game {
             return None;
         }
         let seed = u64::from_le_bytes(r.take(8)?.try_into().ok()?);
-        let colors = LEVELS[level as usize].colors;
-        let start = r.state(colors)?;
-        let state = r.state(colors)?;
-        let undo = r.states(colors)?;
-        let redo = r.states(colors)?;
+        let kind = &LEVELS[level as usize];
+        let start = r.state(kind)?;
+        let state = r.state(kind)?;
+        let undo = r.states(kind)?;
+        let redo = r.states(kind)?;
         r.0.is_empty().then_some(Game { level, seed, start, state, undo, redo })
     }
 }
@@ -271,6 +314,7 @@ fn write(out: &mut Vec<u8>, s: &State) {
     out.extend(s.board.0);
     out.extend(s.hand);
     out.extend(s.dealt.to_le_bytes());
+    out.extend([s.misses, s.lowered]);
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -281,17 +325,22 @@ impl<'a> Reader<'a> {
         self.0 = rest;
         Some(head)
     }
-    fn state(&mut self, colors: u8) -> Option<State> {
+    fn state(&mut self, &Level { colors, patience, .. }: &Level) -> Option<State> {
         let board = Board(self.take(CELLS)?.try_into().ok()?);
         let hand: [u8; 2] = self.take(2)?.try_into().ok()?;
         let dealt = u32::from_le_bytes(self.take(4)?.try_into().ok()?);
-        let sound = (0..CELLS).all(|c| board.0[c] <= colors && (board.0[c] == 0 || exists(c)))
+        let &[misses, lowered] = self.take(2)? else { return None };
+        // The ceiling stops once a bubble is one row past the last.
+        let fits = board.depth() + lowered as usize <= ROWS + 1;
+        let ceiling = if patience == 0 { misses == 0 && lowered == 0 } else { misses < patience && fits };
+        let sound = ceiling
+            && (0..CELLS).all(|c| board.0[c] <= colors && (board.0[c] == 0 || exists(c)))
             && board.loose().is_empty()
             && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { k != 0 && board.has(k) });
-        sound.then_some(State { board, hand, dealt })
+        sound.then_some(State { board, hand, dealt, misses, lowered })
     }
-    fn states(&mut self, colors: u8) -> Option<Vec<State>> {
+    fn states(&mut self, level: &Level) -> Option<Vec<State>> {
         let n = u32::from_le_bytes(self.take(4)?.try_into().ok()?);
-        (0..n).map(|_| self.state(colors)).collect()
+        (0..n).map(|_| self.state(level)).collect()
     }
 }

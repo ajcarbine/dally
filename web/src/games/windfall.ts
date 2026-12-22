@@ -5,7 +5,7 @@ import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Windfall, type WindfallShot } from "../wasm";
 
-// No timer, score, or shot count: only the board in play is saved.
+// No timer, score, or record of past boards: only the one in play is saved.
 
 const LEVELS = ["Easy", "Medium", "Hard"];
 const SAVE_KEY = "dally.windfall.v1";
@@ -14,13 +14,15 @@ const OPTIONS_KEY = "dally.windfall.options";
 // The board's geometry, as in the Rust core. Lengths are in bubbles.
 const WIDTH = 10;
 const HEIGHT = 12.7;
+/** The ceiling, above the first row until it's lowered. */
+const CEILING = 0.5;
 const ROW_HEIGHT = Math.sqrt(3) / 2;
 const SHOOTER = { x: WIDTH / 2, y: 12.1 };
 const NEXT = { x: 3.2, y: 12.12 };
 /** The line between the last row and the bubbles in hand. */
 const FLOOR = 11.45;
 const LIMIT = 80;
-/** Windfall a second. */
+/** Bubbles a second. */
 const SPEED = 28;
 
 /** Only the first level shows where the bubble will land. On the others, the line has to do. */
@@ -48,10 +50,10 @@ const center = (cell: number) => {
 
 /** Copy a shot out of the Rust core's memory. */
 function read(shot: WindfallShot) {
-  const { path, cell, clears, popped, dropped } = shot;
+  const { path, cell, clears, popped, dropped, lowered } = shot;
   shot.free();
   const points = Array.from({ length: path.length / 2 }, (_, i) => ({ x: path[2 * i], y: path[2 * i + 1] }));
-  return { points, cell, clears, popped: [...popped], dropped: [...dropped] };
+  return { points, cell, clears, popped: [...popped], dropped: [...dropped], lowered };
 }
 
 interface Hint {
@@ -75,9 +77,12 @@ export function mountWindfall(root: HTMLElement): () => void {
       </div>
       <div class="wf-play">
         <div class="wf-stage">
-          <svg class="wf-board" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="application" tabindex="0" aria-label="Windfall board">
+          <svg class="wf-board" viewBox="0 ${-CEILING} ${WIDTH} ${HEIGHT + CEILING}" role="application" tabindex="0" aria-label="Windfall board">
             <path class="wf-floor" d="M0 ${FLOOR}H${WIDTH}"/>
-            <g class="wf-hung"></g>
+            <g class="wf-overhead">
+              <g class="wf-ceiling"></g>
+              <g class="wf-hung"></g>
+            </g>
             <g class="wf-aim hinted"></g>
             <g class="wf-aim live"></g>
             <g class="wf-tray"></g>
@@ -103,9 +108,9 @@ export function mountWindfall(root: HTMLElement): () => void {
   const screen = $<HTMLElement>(".windfall");
   const stage = $<HTMLElement>(".wf-stage");
   const boardEl = $<SVGSVGElement>(".wf-board");
-  const [hung, hintLine, aimLine, tray, moving] = [".wf-hung", ".wf-aim.hinted", ".wf-aim.live", ".wf-tray", ".wf-moving"].map(
-    (sel) => $<SVGGElement>(sel),
-  );
+  const [overhead, ceiling, hung, hintLine, aimLine, tray, moving] = [
+    ".wf-overhead", ".wf-ceiling", ".wf-hung", ".wf-aim.hinted", ".wf-aim.live", ".wf-tray", ".wf-moving",
+  ].map((sel) => $<SVGGElement>(sel));
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
@@ -122,6 +127,31 @@ export function mountWindfall(root: HTMLElement): () => void {
   let settle: (() => void) | null = null;
 
   /* ---------- Board ---------- */
+  /** How far down everything hanging from the ceiling is. */
+  const drop = () => game.lowered * ROW_HEIGHT;
+
+  /** The ceiling, with a mark for each miss until it lowers again. */
+  function drawCeiling(lowered: number, misses: number) {
+    const { patience } = game;
+    const marks = Array.from({ length: patience }, (_, i) => {
+      const x = WIDTH / 2 + (i - (patience - 1) / 2) * 0.6;
+      return `<circle${i < misses ? ` class="on"` : ""} cx="${x}" cy="${-CEILING / 2}" r=".12"/>`;
+    });
+    const height = lowered * ROW_HEIGHT;
+    overhead.setAttribute("transform", `translate(0 ${height})`);
+    ceiling.innerHTML = `<rect y="${-CEILING - height}" width="${WIDTH}" height="${CEILING + height}"/>${marks.join("")}`;
+    ceiling.classList.toggle("last", patience > 0 && misses === patience - 1);
+  }
+
+  /** Move the ceiling from where it was, or shake it when one more miss would lower it. */
+  function moveCeiling(from: number, shake = false) {
+    overhead.getAnimations().forEach((a) => a.cancel());
+    if ((from === game.lowered && !shake) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const at = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)` });
+    if (from !== game.lowered) overhead.animate([at(0, from * ROW_HEIGHT), at(0, drop())], { duration: 260, easing: "cubic-bezier(.4, 0, .6, 1)" });
+    else overhead.animate([0, -0.07, 0.07, -0.05, 0.05, 0].map((x) => at(x, drop())), { duration: 280 });
+  }
+
   function drawHung(cells: Uint8Array) {
     hung.innerHTML = Array.from(cells, (k, i) => {
       const { x, y } = center(i);
@@ -136,7 +166,8 @@ export function mountWindfall(root: HTMLElement): () => void {
     const end = points[points.length - 1];
     let html = `<polyline points="${points.map(({ x, y }) => `${x},${y}`).join(" ")}"/>`;
     if (cell >= 0 && ghost) {
-      const { x, y } = center(cell);
+      const x = center(cell).x;
+      const y = center(cell).y + drop();
       html += `${bubble(color, x, y)}<circle class="ring" cx="${x}" cy="${y}" r=".47"/>`;
     } else if (cell < 0) {
       html += `<path class="cross" d="M${end.x - 0.25} ${end.y - 0.25}l.5.5m0-.5l-.5.5"/>`;
@@ -147,11 +178,15 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   /** Only what aiming changes, so it keeps up with a finger. */
   function paintAim() {
-    drawLine(aimLine, settle ? null : aim, game.hand()[0], game.level === GHOST_LEVEL);
+    drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, game.hand()[0], game.level === GHOST_LEVEL);
   }
 
   function paint() {
-    const [now, next] = game.hand();
+    // With no room left there's nothing to shoot, once the last shot has landed.
+    const full = !settle && game.stuck;
+    const [now, next] = full ? [0, 0] : game.hand();
+    boardEl.classList.toggle("full", full);
+    drawCeiling(game.lowered, game.misses);
     drawHung(game.board());
     tray.innerHTML = `<rect y="${FLOOR}" width="${WIDTH}" height="${HEIGHT - FLOOR}"/>
       ${bubble(next, NEXT.x, NEXT.y, 0.72)}
@@ -165,7 +200,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
     swapBtn.disabled = now === next;
-    hintBtn.disabled = solved;
+    hintBtn.disabled = solved || full;
     newBtn.classList.toggle("primary", solved);
     root.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.level) === game.level)),
@@ -194,6 +229,7 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function open(next: Windfall) {
     settle?.();
+    overhead.getAnimations().forEach((a) => a.cancel());
     game?.free();
     game = next;
     aim = null;
@@ -226,15 +262,21 @@ export function mountWindfall(root: HTMLElement): () => void {
     if (game.solved) return;
     const color = game.hand()[0];
     const before = game.board();
+    const { lowered, misses } = game;
+    const down = drop();
     const result = game.shoot(degrees);
     if (!result) return announce("No room there");
     const shot = read(result);
+    moveCeiling(game.lowered);
     persist();
     quiet();
     const [now] = game.hand();
-    const { x, y } = center(shot.cell);
+    const x = center(shot.cell).x;
+    const y = center(shot.cell).y + down;
+    const last = !shot.clears && game.patience > 0 && game.misses === game.patience - 1;
     const landed = shot.clears ? `Cleared ${shot.clears}` : `Row ${Math.floor(shot.cell / WIDTH) + 1}, column ${(shot.cell % WIDTH) + 1}`;
-    announce(now ? `${landed}. Next, ${colorName(now)}` : landed);
+    const above = shot.lowered ? ". The ceiling came down" : last ? ". One more miss lowers the ceiling" : "";
+    announce(`${landed}${above}${now ? `. Next, ${colorName(now)}` : ""}`);
 
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       report();
@@ -261,6 +303,7 @@ export function mountWindfall(root: HTMLElement): () => void {
 
     // Fly there, with the old board still up and the hand already moved along.
     paint();
+    drawCeiling(lowered, misses);
     drawHung(before);
     moving.innerHTML = bubble(color, 0, 0);
     const route = [...shot.points, { x, y }];
@@ -271,12 +314,15 @@ export function mountWindfall(root: HTMLElement): () => void {
     const flight = moving.querySelector(".bubble")!.animate(frames, { duration: (total / SPEED) * 1000, fill: "forwards" });
 
     then([flight], () => {
-      if (!shot.clears) return settle?.();
+      if (!shot.clears) {
+        settle?.();
+        return moveCeiling(lowered, last);
+      }
       // Then the group pops outward from it, and what hung from them falls.
       drawHung(game.board());
       const piece = (i: number) => {
         const at = center(i);
-        return bubble(i === shot.cell ? color : before[i], at.x, at.y);
+        return bubble(i === shot.cell ? color : before[i], at.x, at.y + down);
       };
       moving.innerHTML = [...shot.popped, ...shot.dropped].map(piece).join("");
       const pieces = [...moving.querySelectorAll(".bubble")];
@@ -300,7 +346,7 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function swap() {
     settle?.();
-    if (!game.swap()) return;
+    if (game.stuck || !game.swap()) return;
     quiet();
     report();
     announce(`Next, ${colorName(game.hand()[0])}`);
@@ -310,10 +356,12 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function step(move: () => boolean) {
     settle?.();
+    const from = game.lowered;
     if (!move()) return;
     quiet();
     report();
     paint();
+    moveCeiling(from);
     persist();
   }
   const undo = () => step(() => game.undo());
@@ -354,7 +402,7 @@ export function mountWindfall(root: HTMLElement): () => void {
   function angleAt(e: PointerEvent): number | null {
     const r = boardEl.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * WIDTH;
-    const y = ((e.clientY - r.top) / r.height) * HEIGHT;
+    const y = ((e.clientY - r.top) / r.height) * (HEIGHT + CEILING) - CEILING;
     if (y > FLOOR) return null;
     const degrees = (Math.atan2(x - SHOOTER.x, SHOOTER.y - y) * 180) / Math.PI;
     return Math.max(-LIMIT, Math.min(LIMIT, degrees));

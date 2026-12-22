@@ -497,6 +497,7 @@ pub struct WindfallShot {
     clears: usize,
     popped: Vec<usize>,
     dropped: Vec<usize>,
+    lowered: bool,
 }
 
 #[wasm_bindgen]
@@ -526,6 +527,11 @@ impl WindfallShot {
     pub fn dropped(&self) -> Vec<u32> {
         indices(self.dropped.clone())
     }
+    /// The ceiling came down a row after it. Always false for an aim.
+    #[wasm_bindgen(getter)]
+    pub fn lowered(&self) -> bool {
+        self.lowered
+    }
 }
 
 #[wasm_bindgen]
@@ -553,7 +559,22 @@ impl Windfall {
     pub fn solved(&self) -> bool {
         self.game.solved()
     }
-    /// No shot fits above the last row.
+    /// Rows the ceiling has come down.
+    #[wasm_bindgen(getter)]
+    pub fn lowered(&self) -> u32 {
+        self.game.lowered() as u32
+    }
+    /// Shots that popped nothing since the ceiling last moved.
+    #[wasm_bindgen(getter)]
+    pub fn misses(&self) -> u8 {
+        self.game.misses().0
+    }
+    /// How many of those it takes to lower it. 0 if nothing does.
+    #[wasm_bindgen(getter)]
+    pub fn patience(&self) -> u8 {
+        self.game.misses().1
+    }
+    /// A bubble is past the last row, or no shot fits above it.
     #[wasm_bindgen(getter)]
     pub fn stuck(&self) -> bool {
         self.game.stuck()
@@ -579,16 +600,17 @@ impl Windfall {
     /// What `shoot` would do. Degrees are clockwise from straight up.
     pub fn aim(&self, degrees: f64) -> WindfallShot {
         let (wf::Trace { path, cell }, clears) = self.game.aim(degrees);
-        WindfallShot { path, cell, clears, popped: Vec::new(), dropped: Vec::new() }
+        WindfallShot { path, cell, clears, popped: Vec::new(), dropped: Vec::new(), lowered: false }
     }
     /// Returns undefined, with nothing changed, if there's no room.
     pub fn shoot(&mut self, degrees: f64) -> Option<WindfallShot> {
-        self.game.shoot(degrees).map(|wf::Outcome { path, cell, popped, dropped, .. }| WindfallShot {
+        self.game.shoot(degrees).map(|wf::Outcome { path, cell, popped, dropped, lowered, .. }| WindfallShot {
             path,
             cell: Some(cell),
             clears: popped.len() + dropped.len(),
             popped,
             dropped,
+            lowered,
         })
     }
     /// Trade the bubble to shoot for the next one. Returns whether they differ.

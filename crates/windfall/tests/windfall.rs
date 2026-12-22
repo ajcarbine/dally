@@ -30,19 +30,19 @@ fn neighbors_are_one_bubble_away() {
 #[test]
 fn an_empty_board_is_crossed_to_the_ceiling() {
     let b = board(&[]);
-    let up = b.trace(0.0);
+    let up = b.trace(0.0, 0);
     assert_eq!(up.path.len(), 2);
     assert!(up.path[1].1 == 0.5 && up.cell.is_some_and(|c| c < WIDTH));
     for d in angles() {
-        let t = b.trace(d);
+        let t = b.trace(d, 0);
         assert!(t.path.iter().all(|p| (0.499..=9.501).contains(&p.0)), "{d}: left the board");
         assert!(t.path.windows(2).all(|w| w[1].1 < w[0].1), "{d}: went back down");
         // It bounces at the angle it came in, so the slope never changes.
         let slope = |w: &[(f64, f64)]| ((w[1].0 - w[0].0) / (w[1].1 - w[0].1)).abs();
         assert!(t.path.windows(2).all(|w| (slope(w) - d.to_radians().tan().abs()).abs() < 1e-6));
     }
-    assert_eq!(b.trace(f64::NAN), up);
-    assert_eq!(b.trace(500.0), b.trace(LIMIT));
+    assert_eq!(b.trace(f64::NAN, 0), up);
+    assert_eq!(b.trace(500.0, 0), b.trace(LIMIT, 0));
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn shots_land_beside_what_they_touch() {
     for seed in 0..30 {
         let g = Game::new((seed % 3) as u8, seed);
         for d in angles() {
-            let t = g.board().trace(d);
+            let t = g.board().trace(d, 0);
             let cell = t.cell.expect("a new board has room");
             assert!(exists(cell) && g.board().0[cell] == 0);
             assert!(cell < WIDTH || neighbors(cell).any(|c| g.board().0[c] != 0));
@@ -85,8 +85,8 @@ fn there_is_no_room_past_the_last_row() {
     for r in 0..ROWS {
         b.0[r * WIDTH + 4] = 1 + (r % 2) as u8;
     }
-    assert_eq!(b.trace(0.0).cell, None);
-    assert!(b.trace(-70.0).cell.is_some());
+    assert_eq!(b.trace(0.0, 0).cell, None);
+    assert!(b.trace(-70.0, 0).cell.is_some());
 }
 
 /// Playing the hints clears every board, and what each shot does is what the
@@ -109,6 +109,7 @@ fn clear_boards(level: u8) {
             let hand = g.hand();
             let out = g.shoot(h.degrees).expect("hints fit");
             assert_eq!((Some(out.cell), out.color), (trace.cell, hand[0]));
+            assert!(level > 0 || (g.misses(), g.lowered()) == ((0, 0), 0));
             assert_eq!((out.path, out.popped.len() + out.dropped.len()), (trace.path, clears));
             assert!(g.board().loose().is_empty());
             played.push((h, g.hand()));
@@ -121,6 +122,7 @@ fn clear_boards(level: u8) {
             while g.undo() {}
             let first = *g.board();
             assert_eq!(first, *Game::new(level, seed).board());
+            assert_eq!((g.misses().0, g.lowered()), (0, 0));
             while g.redo() {}
             assert_eq!(*g.board(), end);
             while g.undo() {}
@@ -152,12 +154,13 @@ fn every_hard_board_can_be_cleared() {
     clear_boards(2);
 }
 
-/// Someone who shoots anywhere a third of the time still rarely runs out of
-/// room, and can always undo when they do.
+/// On Easy, someone who shoots anywhere a third of the time still rarely runs
+/// out of room. On the others the ceiling catches up with them more, and they
+/// can always undo.
 #[test]
-fn careless_play_mostly_fits() {
+fn careless_play_runs_out_of_room_only_on_harder_levels() {
     let mut rng = Rng::new(7);
-    let mut ran_out = 0;
+    let mut ran_out = [0; 3];
     for seed in 0..150 {
         let mut g = Game::new((seed % 3) as u8, seed);
         for _ in 0..250 {
@@ -165,7 +168,8 @@ fn careless_play_mostly_fits() {
                 break;
             }
             if g.stuck() {
-                ran_out += 1;
+                ran_out[g.level() as usize] += 1;
+                assert!(g.hint().is_none() || g.lowered() == 0);
                 assert!(g.undo() && !g.stuck());
                 break;
             }
@@ -180,8 +184,8 @@ fn careless_play_mostly_fits() {
             }
         }
     }
-    println!("ran out of room in {ran_out} of 150");
-    assert!(ran_out <= 5);
+    println!("ran out of room in {ran_out:?} of 50 each");
+    assert!(ran_out[0] <= 2 && ran_out[1] < 25 && ran_out[2] > ran_out[1]);
 }
 
 #[test]
@@ -252,4 +256,55 @@ fn saves_come_back_whole_and_damage_is_refused() {
 fn rows_are_packed() {
     assert_eq!((row_len(0), row_len(1)), (WIDTH, WIDTH - 1));
     assert!((ROW_HEIGHT - 0.75f64.sqrt()).abs() < 1e-12);
+}
+
+/// Only shots that pop nothing count. Enough of them lower the ceiling, which
+/// takes the bubbles with it and leaves room for a row fewer.
+#[test]
+fn misses_lower_the_ceiling() {
+    for level in [1, 2] {
+        let mut g = Game::new(level, 21);
+        let (mut misses, patience) = g.misses();
+        let mut lowered = 0;
+        for shot in 0..2000 {
+            if g.stuck() {
+                break;
+            }
+            let before = (*g.board(), g.lowered());
+            // Every quarter of a degree, out of order.
+            let d = (shot * 149 % 641) as f64 * 0.25 - 80.0;
+            let (trace, _) = g.aim(d);
+            let Some(out) = g.shoot(d) else { continue };
+            assert_eq!(out.path, trace.path);
+            // It stopped where the bubbles are drawn, not where they began.
+            let ((x, y), (cx, cy)) = (*out.path.last().unwrap(), center(out.cell));
+            assert!((x - cx).hypot(y - cy - before.1 as f64 * ROW_HEIGHT) < 0.75);
+            assert!(out.cell / WIDTH + before.1 < ROWS);
+
+            misses += out.popped.is_empty() as u8;
+            assert_eq!(out.lowered, misses == patience);
+            if out.lowered {
+                (misses, lowered) = (0, lowered + 1);
+                assert!(g.undo() && (*g.board(), g.lowered()) == before);
+                assert_eq!(g.misses().0, patience - 1);
+                assert!(g.redo());
+            }
+            assert_eq!((g.misses().0, g.lowered()), (misses, lowered));
+        }
+        // Aiming anywhere ends with a bubble past the last row, or no way in.
+        assert!(g.stuck() && lowered > 0, "level {level}");
+        let end = g.save();
+        assert_eq!(Game::load(&end).expect("loads").save(), end);
+        assert!(g.restart() && (g.misses().0, g.lowered()) == (0, 0));
+        assert!(g.undo() && g.save() != end && g.stuck());
+    }
+}
+
+#[test]
+fn a_lower_ceiling_leaves_less_room() {
+    let b = board(&["1212121212"]);
+    let deep = b.trace(0.0, 11);
+    assert!(deep.cell.is_some_and(|c| c / WIDTH == 1));
+    assert_eq!(b.trace(0.0, 12).cell, None);
+    assert_eq!(b.depth(), 1);
 }

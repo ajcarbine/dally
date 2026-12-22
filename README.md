@@ -172,8 +172,9 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
 
-- **No way to lose.** The ceiling stays where it is, nothing moves until you shoot, and you only get colors that are still on the board. If the bubbles ever fill all 13 rows, undo to carry on.
-- **Levels.** Easy has 6 rows and 4 colors, Medium has 8 rows and 5 colors, and Hard has 8 rows and 6 colors. On the first two, a bubble sometimes copies one beside it, which makes for bigger groups. The tests clear 100 boards at each level by following the hints, typically in 16, 25, and 48 shots.
+- **The ceiling.** On Medium and Hard, every fifth shot that pops nothing lowers the ceiling a row, and the bubbles with it. Marks on the ceiling fill with each miss, and turn red when one more would lower it. A shot that pops something never counts. On Easy, the ceiling stays where it is.
+- **No rush, and always a way back.** Nothing moves until you shoot, and you only get colors that are still on the board. If the ceiling pushes a bubble past the line, or there's no room for another shot, undo as far as you like. That raises the ceiling again too.
+- **Levels.** Easy has 6 rows and 4 colors, Medium has 8 rows and 5 colors, and Hard has 8 rows and 6 colors. On the first two, a bubble sometimes copies one beside it, which makes for bigger groups. The tests clear 100 boards at each level by following the hints, typically in 16, 25, and 47 shots, with the ceiling coming down on the harder two.
 - **Aiming.** `crates/windfall/src/board.rs` works out where a shot goes exactly, bounces included. The aim line and the shot use the same code, so a bubble lands where the line says.
 - **Bubbles.** Each theme has its own set: marbles for Dalliance, cut gems for Amethyst, paper lanterns for Ember, soap bubbles for Ocean, and blossoms for Sage. They're SVG symbols in `web/src/bubble-sets/`, and `index.ts` there swaps the set with the theme. In every set, the six colors also differ in shape or pattern, and the colors were adjusted to stay apart for the common kinds of color blindness. The drawings aren't covered by the MIT license: see [License](#license).
 - **Play.**
@@ -184,8 +185,8 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
   - Undo and redo are unlimited, cover Start over, and survive closing the app. The same shot always deals the same next bubble, so undo doesn't change your luck.
   - Hint shows the shot that clears the most right now, then takes it if you ask. The cross, or Esc, dismisses it.
   - Starting a new board by accident is fine: Restore last board brings the old one back.
-  - With reduced motion on, bubbles land, pop, and fall without the animation.
-- **Nothing is counted.** There's no timer, score, or shot count. Only the board you're on and your options are stored.
+  - With reduced motion on, bubbles land, pop, and fall without the animation, and the ceiling moves in one step.
+- **No record is kept.** There's no timer or score, and misses count only toward the ceiling on the board you're playing. Undo and Start over cost nothing. Only the board you're on and your options are stored.
 - **Keyboard.** Left and right aim, Shift makes that finer, Space shoots, S swaps, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc dismisses the hint or the aim line.
 
 ## Themes
