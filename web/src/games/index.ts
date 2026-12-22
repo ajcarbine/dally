@@ -69,5 +69,5 @@ export const GAMES: Game[] = [
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },
-  { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall, unlisted: true },
+  { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall },
 ];

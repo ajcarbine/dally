@@ -170,7 +170,7 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 ## Windfall
 
-A bubble shooter played in turns. It's still being tried out, so it isn't on the home screen: open it at `#/windfall`. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
+A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
 
 - **No way to lose.** The ceiling stays where it is, nothing moves until you shoot, and you only get colors that are still on the board. If the bubbles ever fill all 13 rows, undo to carry on.
 - **Levels.** Easy has 6 rows and 4 colors, Medium has 8 rows and 5 colors, and Hard has 8 rows and 6 colors. On the first two, a bubble sometimes copies one beside it, which makes for bigger groups. The tests clear 100 boards at each level by following the hints, typically in 16, 25, and 48 shots.
