@@ -15,6 +15,22 @@ const DIFFS: Record<Diff, { label: string; long: number; short: number; mines: n
 
 const SAVE_KEY = "dally.minesweeper.v1";
 const LONG_PRESS_MS = 340;
+const MIN_CELL = 12, MAX_CELL = 48;
+const RESHAPE_BELOW = 24; // Hard changes shape rather than have smaller squares than this
+// Phones, upright or sideways, get flat tiles and thin gaps. It goes by screen, not square, so every difficulty looks alike.
+const phone = matchMedia("(max-width: 520px), (max-height: 480px)");
+
+const gapFor = (cell: number) => (phone.matches ? 1 : Math.max(2, cell * 0.08));
+
+/** The largest square, in pixels, that fits a whole board in the space. */
+function cellFor(w: number, h: number, W: number, H: number) {
+  for (let cell = MAX_CELL; cell > MIN_CELL; cell--) {
+    // Gaps between squares, plus three on each side as padding.
+    const span = (n: number) => n * cell + (n + 5) * gapFor(cell);
+    if (span(w) <= W && span(h) <= H) return cell;
+  }
+  return MIN_CELL;
+}
 
 // Older saves also carry elapsed, hints, and rescues; restore() ignores them.
 interface Saved {
@@ -24,16 +40,14 @@ interface Saved {
 
 export function mountMinesweeper(root: HTMLElement): () => void {
   root.innerHTML = `
-    <main class="screen game">
+    <main class="screen game minesweeper">
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Minesweeper</h1>
+        <span class="chip mines" title="Mines left">${icons.mineChip}<span data-out="mines">0</span></span>
         <div class="segmented" role="group" aria-label="Difficulty">
           ${Object.entries(DIFFS).map(([k, d]) => `<button data-diff="${k}">${d.label}</button>`).join("")}
         </div>
-      </div>
-      <div class="statusbar">
-        <span class="chip mines" title="Mines left">${icons.mineChip}<span data-out="mines">0</span></span>
       </div>
       <div class="stage">
         <div class="board" role="grid" tabindex="0" aria-label="Minefield"></div>
@@ -89,12 +103,33 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     const spec = DIFFS[d];
     // Lay long boards along the screen's long axis.
     const portrait = stage.clientHeight > stage.clientWidth * 1.15;
-    const [w, h] = portrait ? [spec.short, spec.long] : [spec.long, spec.short];
+    let [w, h] = portrait ? [spec.short, spec.long] : [spec.long, spec.short];
+    let mines = spec.mines;
+    if (d === "hard") [w, h, mines] = shapeToFit(w, h, mines);
     game?.free();
     const [hi, lo] = randomSeed();
-    game = new Minesweeper(w, h, spec.mines, hi, lo, true);
+    game = new Minesweeper(w, h, mines, hi, lo, true);
     build();
     persist();
+  }
+
+  /** On small screens, trade the usual shape for one with bigger squares, about as many of them, and as many mines for its size. */
+  function shapeToFit(w: number, h: number, mines: number): [number, number, number] {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const area = w * h;
+    let best: [number, number] = [w, h];
+    let size = cellFor(w, h, W, H);
+    if (size >= RESHAPE_BELOW) return [w, h, mines];
+    for (let cols = 12; cols <= 40; cols++) {
+      const rows = Math.round(area / cols);
+      const next = cellFor(cols, rows, W, H);
+      // Between equals, keep closest to the usual shape.
+      if (next > size || (next === size && Math.abs(cols - w) < Math.abs(best[0] - w))) {
+        best = [cols, rows];
+        size = next;
+      }
+    }
+    return [...best, Math.round((mines * best[0] * best[1]) / area)];
   }
 
   function build() {
@@ -123,10 +158,10 @@ export function mountMinesweeper(root: HTMLElement): () => void {
 
   function fit() {
     if (!game) return;
-    const W = stage.clientWidth, H = stage.clientHeight;
-    // Each cell costs ~1.08 cells with its gap; padding adds ~0.5 cell.
-    const size = Math.min(W / (game.width * 1.08 + 0.5), H / (game.height * 1.08 + 0.5));
-    boardEl.style.setProperty("--cell", `${Math.max(12, Math.min(48, Math.floor(size)))}px`);
+    const cell = cellFor(game.width, game.height, stage.clientWidth, stage.clientHeight);
+    boardEl.style.setProperty("--cell", `${cell}px`);
+    boardEl.style.setProperty("--gap", `${gapFor(cell)}px`);
+    boardEl.classList.toggle("flat", phone.matches);
   }
 
   /* ---------- Rendering ---------- */

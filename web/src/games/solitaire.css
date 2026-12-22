@@ -36,7 +36,7 @@
 .so-side > * { pointer-events: none; }
 /* The corner is all that shows in a column. */
 .so-side span { position: absolute; top: 4.5%; left: 8%; right: 8%; display: flex; align-items: center; justify-content: space-between; }
-.so-side b { font-size: min(var(--w) * 0.37, max(var(--w) * 0.32, 16px)); line-height: 1; font-weight: 750; letter-spacing: -0.06em; }
+.so-side b { font-size: min(var(--w) * 0.48, max(var(--w) * 0.32, 21px)); line-height: 1; font-weight: 750; letter-spacing: -0.06em; }
 .so-side span svg { width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.27); flex: none; }
 .so-side > svg { position: absolute; left: 24%; bottom: 8%; width: 52%; }
 

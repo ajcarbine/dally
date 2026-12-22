@@ -117,6 +117,8 @@ export function mountSolitaire(root: HTMLElement): () => void {
 
   // Measurements, in pixels.
   let w = 0, h = 0, gap = 0, left = 0, rowGap = 0;
+  /** Small cards have larger numbers for their size, so more of each card has to show. */
+  const small = () => w < 60;
   const columns = () => (game.kind === FREECELL ? 8 : 7);
 
   /** Places along the top, left to right. Null is the space the waste fans into. */
@@ -164,13 +166,13 @@ export function mountSolitaire(root: HTMLElement): () => void {
       // Only the last three show, each with its corner clear of the next.
       const last = Math.min(2, pile.length - 1);
       const at = Math.max(0, last - (pile.length - 1 - i));
-      return { x: x + (options.right ? at - last : at) * w * 0.42, y };
+      return { x: x + (options.right ? at - last : at) * w * (small() ? 0.56 : 0.42), y };
     }
     if (!isColumn(p)) return { x, y };
     const down = pile.filter((c) => !faceUp(c)).length;
     const room = tableEl.clientHeight - y - h;
     // Spread out where there's height to spare, as on a phone held upright.
-    const fan = Math.min(h * 0.42, Math.max(h * 0.31, room / 13));
+    const fan = Math.min(h * (small() ? 0.5 : 0.42), Math.max(h * 0.31, room / 13));
     const offset = (k: number) => Math.min(k, down) * h * 0.13 + Math.max(0, k - down) * fan;
     const squeeze = Math.min(1, room / Math.max(1, offset(pile.length - 1)));
     return { x, y: y + offset(i) * squeeze };
