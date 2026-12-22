@@ -11,6 +11,7 @@ crates/
   sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
   solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
+  windfall/      Pure-Rust game core: bubble shooter board, exact aiming, hints, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -167,6 +168,26 @@ Link every square into one path, from 1 to the last number, by following the arr
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space selects or links, Shift+Space selects to link backward, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
 
+## Windfall
+
+A bubble shooter played in turns. It's still being tried out, so it isn't on the home screen: open it at `#/windfall`. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
+
+- **No way to lose.** The ceiling stays where it is, nothing moves until you shoot, and you only get colors that are still on the board. If the bubbles ever fill all 13 rows, undo to carry on.
+- **Levels.** Easy has 6 rows and 4 colors, Medium has 8 rows and 5 colors, and Hard has 8 rows and 6 colors. On the first two, a bubble sometimes copies one beside it, which makes for bigger groups. The tests clear 100 boards at each level by following the hints, typically in 16, 25, and 48 shots.
+- **Aiming.** `crates/windfall/src/board.rs` works out where a shot goes exactly, bounces included. The aim line and the shot use the same code, so a bubble lands where the line says.
+- **Bubbles.** Each theme has its own set: marbles for Dalliance, cut gems for Amethyst, paper lanterns for Ember, soap bubbles for Ocean, and blossoms for Sage. They're SVG symbols in `web/src/bubble-sets/`, and `index.ts` there swaps the set with the theme. In every set, the six colors also differ in shape or pattern, and the colors were adjusted to stay apart for the common kinds of color blindness. The drawings aren't covered by the MIT license: see [License](#license).
+- **Play.**
+  - Press or drag on the board to aim, and let go to shoot. Drag back below the line to call it off. With a mouse, the line follows the pointer, and a click shoots.
+  - The small bubble is the next one. Tap below the line, or Swap, to trade it for the one you're about to shoot.
+  - On Easy, a pale bubble shows where yours will land. On Medium and Hard there's only the line.
+  - A red line with a cross means there's no room for the bubble there.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app. The same shot always deals the same next bubble, so undo doesn't change your luck.
+  - Hint shows the shot that clears the most right now, then takes it if you ask. The cross, or Esc, dismisses it.
+  - Starting a new board by accident is fine: Restore last board brings the old one back.
+  - With reduced motion on, bubbles land, pop, and fall without the animation.
+- **Nothing is counted.** There's no timer, score, or shot count. Only the board you're on and your options are stored.
+- **Keyboard.** Left and right aim, Shift makes that finer, Space shoots, S swaps, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc dismisses the hint or the aim line.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, at the top of the home screen.
@@ -177,8 +198,8 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, and Signpost share.
-4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, and Windfall share.
+4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
@@ -191,9 +212,10 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 
 - **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
 - **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
+- **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back notice, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back and bubble notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

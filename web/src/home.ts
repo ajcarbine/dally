@@ -18,7 +18,7 @@ function loadPins(): Set<string> {
 
 /** Pinned games first, then the rest, each by name. */
 const sorted = (pins: Set<string>) =>
-  [...GAMES].sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
+  GAMES.filter((g) => !g.unlisted).sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
 
 const cardHtml = ({ id, name, about, art }: Game) => `
   <li class="game-card" data-game="${id}">

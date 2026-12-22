@@ -5,6 +5,7 @@ use dally_minesweeper as ms;
 use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
+use dally_windfall as wf;
 use wasm_bindgen::prelude::*;
 
 fn seed(hi: u32, lo: u32) -> u64 {
@@ -478,5 +479,135 @@ impl Signpost {
             out.extend(indices(s.crowded));
             out
         })
+    }
+}
+
+/// Cells are in reading order, 10 to a row. Odd rows are shifted right by half
+/// a bubble and leave their last cell out. Lengths are in bubbles.
+#[wasm_bindgen]
+pub struct Windfall {
+    game: wf::Game,
+}
+
+/// Where a shot goes, and what it does there.
+#[wasm_bindgen]
+pub struct WindfallShot {
+    path: Vec<(f64, f64)>,
+    cell: Option<usize>,
+    clears: usize,
+    popped: Vec<usize>,
+    dropped: Vec<usize>,
+}
+
+#[wasm_bindgen]
+impl WindfallShot {
+    /// x and y of the start, each bounce, and where it touches something.
+    #[wasm_bindgen(getter)]
+    pub fn path(&self) -> Vec<f64> {
+        self.path.iter().flat_map(|&(x, y)| [x, y]).collect()
+    }
+    /// Where it sticks, or -1 if there's no room.
+    #[wasm_bindgen(getter)]
+    pub fn cell(&self) -> i32 {
+        self.cell.map_or(-1, |c| c as i32)
+    }
+    /// How many bubbles go, the one shot included.
+    #[wasm_bindgen(getter)]
+    pub fn clears(&self) -> u32 {
+        self.clears as u32
+    }
+    /// The group it popped, nearest first. Empty for an aim.
+    #[wasm_bindgen(getter)]
+    pub fn popped(&self) -> Vec<u32> {
+        indices(self.popped.clone())
+    }
+    /// What fell with nothing to hang from. Empty for an aim.
+    #[wasm_bindgen(getter)]
+    pub fn dropped(&self) -> Vec<u32> {
+        indices(self.dropped.clone())
+    }
+}
+
+#[wasm_bindgen]
+impl Windfall {
+    /// `level` is 0 to 2, easiest first.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Windfall {
+        Windfall { game: wf::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Windfall> {
+        wf::Game::load(data).map(|game| Windfall { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    /// No shot fits above the last row.
+    #[wasm_bindgen(getter)]
+    pub fn stuck(&self) -> bool {
+        self.game.stuck()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Each cell's color, from 1. 0 is empty.
+    pub fn board(&self) -> Vec<u8> {
+        self.game.board().0.to_vec()
+    }
+    /// The bubble to shoot, then the one after it. 0 once the board is clear.
+    pub fn hand(&self) -> Vec<u8> {
+        self.game.hand().to_vec()
+    }
+
+    /// What `shoot` would do. Degrees are clockwise from straight up.
+    pub fn aim(&self, degrees: f64) -> WindfallShot {
+        let (wf::Trace { path, cell }, clears) = self.game.aim(degrees);
+        WindfallShot { path, cell, clears, popped: Vec::new(), dropped: Vec::new() }
+    }
+    /// Returns undefined, with nothing changed, if there's no room.
+    pub fn shoot(&mut self, degrees: f64) -> Option<WindfallShot> {
+        self.game.shoot(degrees).map(|wf::Outcome { path, cell, popped, dropped, .. }| WindfallShot {
+            path,
+            cell: Some(cell),
+            clears: popped.len() + dropped.len(),
+            popped,
+            dropped,
+        })
+    }
+    /// Trade the bubble to shoot for the next one. Returns whether they differ.
+    pub fn swap(&mut self) -> bool {
+        self.game.swap()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+
+    /// The best shot right now, as degrees, 1 to swap first, how many bubbles
+    /// it clears, and how many of its color it joins, itself included.
+    pub fn hint(&self) -> Option<Vec<f64>> {
+        self.game.hint().map(|h| vec![h.degrees, h.swap as u8 as f64, h.clears as f64, h.group as f64])
     }
 }

@@ -1,0 +1,60 @@
+.windfall {
+  --wf-line: color-mix(in srgb, var(--ink) 24%, var(--open));
+  --wf-aim: color-mix(in srgb, var(--ink) 68%, var(--open));
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. */
+.wf-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.wf-stage { container-type: size; display: grid; place-items: center; min-height: 0; touch-action: none; cursor: crosshair; }
+.wf-panel { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
+.wf-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.wf-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+.windfall .message { min-height: 44px; }
+@media (max-width: 520px) {
+  .wf-stage { margin-inline: -8px; place-items: end center; }
+  .windfall .topbar { gap: 4px; }
+}
+
+/* Wide: panel beside the board. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .wf-play {
+    --panel: 260px;
+    --stage: minmax(0, min(620px, (100dvh - 78px) * 0.79));
+    grid-template: minmax(0, 1fr) / var(--stage) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .wf-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .wf-tools { grid-template-columns: repeat(3, 1fr); }
+  .windfall.left .wf-play { grid-template-columns: var(--panel) var(--stage); }
+  .windfall.left .wf-panel { order: -1; }
+  .windfall .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Bubbles ---------- */
+/* Drawn in bubble-sets/. A few edges go darker on a light board, and lighter on a dark one. */
+:root { --bubble-shade: #000; --bubble-lift: 0%; }
+[data-mode="dark"] { --bubble-shade: #fff; --bubble-lift: 34%; }
+
+/* ---------- Board ---------- */
+.wf-board {
+  display: block; width: min(100cqw, 100cqh * 10 / 12.7); aspect-ratio: 10 / 12.7;
+  border-radius: 12px; background: var(--open); box-shadow: inset 0 0 0 1.5px var(--wf-line);
+  overflow: hidden;
+}
+.wf-board:focus-visible { outline-offset: -2px; }
+.wf-floor { stroke: var(--wf-line); stroke-width: 0.05; }
+.wf-tray { cursor: pointer; }
+.wf-tray rect { fill: transparent; }
+.wf-tray .arrows { fill: none; stroke: var(--ink-2); stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The line is dots. If it shows where the bubble will land, that's a pale one with a ring. */
+.wf-aim { pointer-events: none; }
+.wf-aim polyline { fill: none; stroke: var(--wf-aim); stroke-width: 0.13; stroke-linecap: round; stroke-dasharray: 0 0.42; }
+.wf-aim .bubble { opacity: 0.55; }
+.wf-aim .ring { fill: none; stroke: var(--wf-aim); stroke-width: 0.08; }
+.wf-aim .cross { fill: none; stroke: var(--danger); stroke-width: 0.16; stroke-linecap: round; }
+.wf-aim.none polyline { stroke: var(--danger); }
+.wf-aim.hinted polyline, .wf-aim.hinted .ring, .wf-tray .ring { stroke: var(--gold); }
+.wf-aim.hinted polyline { stroke-width: 0.18; }
+.wf-aim.hinted .ring, .wf-tray .ring { fill: none; stroke-width: 0.12; }

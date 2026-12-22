@@ -29,10 +29,11 @@
     "targets": "all",
     "shortDescription": "Minesweeper, Sudoku, Solitaire, and Signpost, with no ads",
     "copyright": "© 2026 We Deftly LLC",
-    "license": "MIT AND LicenseRef-Dally-Card-Backs",
+    "license": "MIT AND LicenseRef-Dally-Card-Backs AND LicenseRef-Dally-Bubbles",
     "resources": {
       "../LICENSE": "licenses/Dally.txt",
       "../web/src/card-backs/LICENSE": "licenses/Card-backs.txt",
+      "../web/src/bubble-sets/LICENSE": "licenses/Bubbles.txt",
       "../THIRD_PARTY_LICENSE-puzzles.txt": "licenses/Simon-Tatham-puzzles.txt"
     },
     "icon": [

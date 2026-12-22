@@ -1,0 +1,255 @@
+use dally_windfall::board::{center, exists, neighbors, row_len, CELLS, ROW_HEIGHT};
+use dally_windfall::{Board, Game, LIMIT, ROWS, WIDTH};
+use dally_rng::Rng;
+
+fn angles() -> impl Iterator<Item = f64> {
+    (-160..=160).map(|k| k as f64 / 160.0 * LIMIT)
+}
+
+fn board(rows: &[&str]) -> Board {
+    let mut b = Board([0; CELLS]);
+    for (r, row) in rows.iter().enumerate() {
+        for (c, k) in row.bytes().enumerate() {
+            b.0[r * WIDTH + c] = if k == b'.' { 0 } else { k - b'0' };
+        }
+    }
+    b
+}
+
+#[test]
+fn neighbors_are_one_bubble_away() {
+    for a in (0..CELLS).filter(|&c| exists(c)) {
+        for b in (0..CELLS).filter(|&c| exists(c) && c != a) {
+            let ((ax, ay), (bx, by)) = (center(a), center(b));
+            let touching = (ax - bx).hypot(ay - by) < 1.01;
+            assert_eq!(neighbors(a).any(|c| c == b), touching, "{a} and {b}");
+        }
+    }
+}
+
+#[test]
+fn an_empty_board_is_crossed_to_the_ceiling() {
+    let b = board(&[]);
+    let up = b.trace(0.0);
+    assert_eq!(up.path.len(), 2);
+    assert!(up.path[1].1 == 0.5 && up.cell.is_some_and(|c| c < WIDTH));
+    for d in angles() {
+        let t = b.trace(d);
+        assert!(t.path.iter().all(|p| (0.499..=9.501).contains(&p.0)), "{d}: left the board");
+        assert!(t.path.windows(2).all(|w| w[1].1 < w[0].1), "{d}: went back down");
+        // It bounces at the angle it came in, so the slope never changes.
+        let slope = |w: &[(f64, f64)]| ((w[1].0 - w[0].0) / (w[1].1 - w[0].1)).abs();
+        assert!(t.path.windows(2).all(|w| (slope(w) - d.to_radians().tan().abs()).abs() < 1e-6));
+    }
+    assert_eq!(b.trace(f64::NAN), up);
+    assert_eq!(b.trace(500.0), b.trace(LIMIT));
+}
+
+#[test]
+fn shots_land_beside_what_they_touch() {
+    for seed in 0..30 {
+        let g = Game::new((seed % 3) as u8, seed);
+        for d in angles() {
+            let t = g.board().trace(d);
+            let cell = t.cell.expect("a new board has room");
+            assert!(exists(cell) && g.board().0[cell] == 0);
+            assert!(cell < WIDTH || neighbors(cell).any(|c| g.board().0[c] != 0));
+            let ((x, y), (cx, cy)) = (*t.path.last().unwrap(), center(cell));
+            assert!((x - cx).hypot(y - cy) < 0.75, "seed {seed}, {d}: jumped");
+        }
+    }
+}
+
+#[test]
+fn three_pop_and_what_hung_from_them_falls() {
+    let mut b = board(&["1122......", ".13.......", "...4......"]);
+    // A pair only sticks.
+    let mut pair = board(&["1.2......."]);
+    assert_eq!(pair.place(1, 2), (vec![], vec![]));
+    assert_eq!(pair.0[1], 2);
+    // 3 still hangs from the 2s. 4 hangs from 3.
+    let (mut popped, dropped) = b.place(10, 1);
+    popped.sort();
+    assert_eq!((popped, dropped), (vec![0, 1, 10, 11], vec![]));
+    let (mut popped, mut dropped) = b.place(4, 2);
+    popped.sort();
+    dropped.sort();
+    assert_eq!((popped, dropped), (vec![2, 3, 4], vec![12, 23]));
+    assert!(b.is_empty());
+}
+
+#[test]
+fn there_is_no_room_past_the_last_row() {
+    // One tall column in the way of a straight shot.
+    let mut b = board(&[]);
+    for r in 0..ROWS {
+        b.0[r * WIDTH + 4] = 1 + (r % 2) as u8;
+    }
+    assert_eq!(b.trace(0.0).cell, None);
+    assert!(b.trace(-70.0).cell.is_some());
+}
+
+/// Playing the hints clears every board, and what each shot does is what the
+/// aim said. Undoing it all and playing again deals the same bubbles.
+fn clear_boards(level: u8) {
+    let mut shots = Vec::new();
+    for seed in 0..100 {
+        let mut g = Game::new(level, seed);
+        let mut played = Vec::new();
+        while !g.solved() {
+            assert!(played.len() < 250, "level {level}, seed {seed}: never cleared");
+            assert!(!g.stuck());
+            let h = g.hint().expect("a board with bubbles has a hint");
+            if h.swap {
+                g.swap();
+            }
+            assert!(g.hand().iter().all(|&k| k != 0 && g.board().has(k)));
+            let (trace, clears) = g.aim(h.degrees);
+            assert_eq!(clears, h.clears);
+            let hand = g.hand();
+            let out = g.shoot(h.degrees).expect("hints fit");
+            assert_eq!((Some(out.cell), out.color), (trace.cell, hand[0]));
+            assert_eq!((out.path, out.popped.len() + out.dropped.len()), (trace.path, clears));
+            assert!(g.board().loose().is_empty());
+            played.push((h, g.hand()));
+        }
+        assert_eq!((g.hand(), g.hint()), ([0, 0], None));
+        shots.push(played.len());
+
+        if seed < 10 {
+            let end = *g.board();
+            while g.undo() {}
+            let first = *g.board();
+            assert_eq!(first, *Game::new(level, seed).board());
+            while g.redo() {}
+            assert_eq!(*g.board(), end);
+            while g.undo() {}
+            // Undo kept the first shot's swap, if it had one.
+            for (i, (h, hand)) in played.into_iter().enumerate() {
+                if i > 0 && h.swap {
+                    g.swap();
+                }
+                g.shoot(h.degrees);
+                assert_eq!(g.hand(), hand);
+            }
+            assert!(g.solved());
+        }
+    }
+    shots.sort();
+    println!("level {level}: {} shots, 90% within {}", shots[50], shots[90]);
+}
+
+#[test]
+fn every_easy_board_can_be_cleared() {
+    clear_boards(0);
+}
+#[test]
+fn every_medium_board_can_be_cleared() {
+    clear_boards(1);
+}
+#[test]
+fn every_hard_board_can_be_cleared() {
+    clear_boards(2);
+}
+
+/// Someone who shoots anywhere a third of the time still rarely runs out of
+/// room, and can always undo when they do.
+#[test]
+fn careless_play_mostly_fits() {
+    let mut rng = Rng::new(7);
+    let mut ran_out = 0;
+    for seed in 0..150 {
+        let mut g = Game::new((seed % 3) as u8, seed);
+        for _ in 0..250 {
+            if g.solved() {
+                break;
+            }
+            if g.stuck() {
+                ran_out += 1;
+                assert!(g.undo() && !g.stuck());
+                break;
+            }
+            let h = g.hint().unwrap();
+            if rng.below(3) == 0 {
+                g.shoot(rng.below(160) as f64 - 80.0);
+            } else {
+                if h.swap {
+                    g.swap();
+                }
+                g.shoot(h.degrees);
+            }
+        }
+    }
+    println!("ran out of room in {ran_out} of 150");
+    assert!(ran_out <= 5);
+}
+
+#[test]
+fn a_shot_with_no_room_changes_nothing() {
+    let mut g = Game::new(2, 3);
+    let mut refused = false;
+    for _ in 0..200 {
+        let before = g.save();
+        if g.shoot(0.0).is_none() {
+            assert_eq!(g.save(), before);
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "shooting straight up fills the middle");
+}
+
+#[test]
+fn swap_restart_undo_and_redo() {
+    let mut g = Game::new(1, 11);
+    let [a, b] = g.hand();
+    assert_eq!(g.swap(), a != b);
+    assert_eq!(g.hand(), [b, a]);
+    assert!(!g.can_undo() && !g.undo() && !g.restart());
+    let dealt = *g.board();
+    g.shoot(12.0);
+    g.shoot(-30.0);
+    let later = g.clone();
+    assert!(g.undo() && g.can_redo() && g.redo());
+    assert_eq!(g.save(), later.save());
+    assert!(g.restart() && *g.board() == dealt && g.undo());
+    assert_eq!(g.board(), later.board());
+    // A new shot leaves nothing to redo.
+    g.undo();
+    g.shoot(5.0);
+    assert!(!g.can_redo());
+}
+
+#[test]
+fn saves_come_back_whole_and_damage_is_refused() {
+    let mut g = Game::new(2, 99);
+    for d in [-50.0, 0.0, 33.0, 61.5] {
+        g.shoot(d);
+    }
+    g.undo();
+    let data = g.save();
+    let mut back = Game::load(&data).expect("loads");
+    assert_eq!(back.save(), data);
+    back.shoot(20.0);
+    g.shoot(20.0);
+    assert_eq!(back.save(), g.save());
+
+    assert!((0..data.len()).all(|n| Game::load(&data[..n]).is_none()));
+    for at in 0..data.len() {
+        for value in [0, 1, 7, 255] {
+            let mut bad = data.clone();
+            bad[at] = value;
+            // Whatever loads has to be playable.
+            if let Some(mut g) = Game::load(&bad) {
+                g.hint();
+                g.shoot(10.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn rows_are_packed() {
+    assert_eq!((row_len(0), row_len(1)), (WIDTH, WIDTH - 1));
+    assert!((ROW_HEIGHT - 0.75f64.sqrt()).abs() < 1e-12);
+}
