@@ -1,6 +1,6 @@
 use dally_rng::Rng;
 use dally_signpost::solver::solve;
-use dally_signpost::{generate, Game, Position, Puzzle, Reason, Refusal, NONE};
+use dally_signpost::{generate, Conflict, Game, Position, Puzzle, Reason, Refusal, NONE};
 
 /// Brute-force count of paths, up to 2. Deliberately independent of the solver.
 fn count_solutions(p: &Puzzle) -> usize {
@@ -203,4 +203,42 @@ fn cut_takes_the_way_out_first() {
     assert!(game.cut(c));
     assert_eq!(game.position().prev[c], NONE);
     assert!(!game.cut(c));
+}
+
+/// A preview says what linking then does, and changes nothing itself.
+#[test]
+fn previews_match_what_linking_does() {
+    let mut seen = [0; 3];
+    for seed in 0..60 {
+        let mut game = Game::new(4 + seed as usize % 4, seed % 2 == 0, seed);
+        let n = game.puzzle().grid.len();
+        let mut rng = Rng::new(seed);
+        for _ in 0..80 {
+            let from = rng.below(n);
+            let targets = game.position().targets(from);
+            if targets.is_empty() {
+                assert!(game.preview(from, rng.below(n)).is_none());
+                game.cut(from);
+                continue;
+            }
+            let to = targets[rng.below(targets.len())];
+            let (saved, clashes, numbers) = (game.save(), game.clashes(), game.position().numbers);
+            let p = game.preview(from, to).unwrap();
+            assert_eq!(game.save(), saved);
+            seen[p.conflict as usize] += 1;
+            if p.conflict == Conflict::NoRoom {
+                assert_eq!(game.link(from, to), Err(Refusal::NoRoom));
+                assert_eq!(p.from.number + 1, p.to.number);
+                assert!(numbers[from] == p.from.number || numbers[to] == p.to.number);
+                continue;
+            }
+            game.link(from, to).unwrap();
+            for (c, label) in [(from, p.from), (to, p.to)] {
+                assert_eq!(label.number, game.position().numbers[c]);
+                assert_eq!((label.letter, label.place), (game.letters()[c], game.places()[c]));
+            }
+            assert_eq!(p.conflict == Conflict::Clash, game.clashes().iter().any(|c| !clashes.contains(c)));
+        }
+    }
+    assert!(seen.iter().all(|&k| k > 0), "{seen:?}");
 }

@@ -2,7 +2,7 @@
   --sp-line: color-mix(in srgb, var(--ink) 20%, var(--open));
   --sp-box: color-mix(in srgb, var(--ink) 62%, var(--open));
   --sp-own: color-mix(in srgb, var(--accent) 45%, var(--ink));
-  --sp-used: color-mix(in srgb, var(--ink) 72%, var(--open));
+  --sp-used: color-mix(in srgb, var(--ink) 70%, var(--open));
   --sp-ring: color-mix(in srgb, var(--accent) 75%, var(--ink));
   --sp-bad: color-mix(in srgb, var(--danger) 38%, var(--ink));
   --sp-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
@@ -64,9 +64,10 @@
 .sp .dot { position: absolute; left: 10cqw; bottom: 11cqh; width: 13cqw; height: 13cqh; }
 .dot { border-radius: 50%; background: var(--ink-2); }
 
-.arrow path, .star path { fill: var(--ink); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
-.arrow.used path { fill: none; stroke: var(--sp-used); stroke-width: 1.7; }
-.star path { fill: var(--gold); }
+/* Open and bold can still be used. Filled in and gray is done with. */
+.arrow path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.arrow.used path { fill: var(--sp-used); stroke: var(--sp-used); stroke-width: 1; }
+.star path { fill: var(--gold); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
 
 /* Chains: letters name them, and colors only help. */
 .sp.chain { background: color-mix(in srgb, var(--c) var(--sp-tint), var(--open)); }
@@ -87,7 +88,15 @@
 .sp.to::after { inset: 0; border: 2.5px solid var(--sp-ring); border-radius: 0; }
 /* Inverted: the marks take the board's color, and the square takes theirs. */
 .sp.sel { --ink: var(--open); --ink-2: var(--open); --sp-own: var(--open); --sp-used: var(--open); background: var(--sp-ring); }
+/* Backward: the way in stands out, not the arrow. */
+.sp.sel.back svg { opacity: 0.35; }
+.sp.sel.back .dot { width: 24cqw; height: 24cqh; }
 .sp.over { background: color-mix(in srgb, var(--accent) 55%, var(--open)); }
+/* What a square would say if the drag ended here. */
+.sp.ghost b { opacity: 0.6; }
+.sp.bad { background: color-mix(in srgb, var(--danger) 14%, var(--open)); }
+.sp.bad::after { border-color: var(--danger); }
+.sp.bad b { color: color-mix(in srgb, var(--danger) 72%, var(--ink)); opacity: 1; }
 .sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 
 .sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }
@@ -105,9 +114,13 @@
 .sp-board.solved .sp { background: color-mix(in srgb, var(--accent) 12%, var(--open)); transition: background 0.6s; }
 
 /* ---------- Dragging ---------- */
-.sp-line { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
+.sp-line { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; visibility: hidden;
+  /* A light edge, so it shows on the selected square too. */
+  filter: drop-shadow(0 0 1px var(--open)) drop-shadow(0 0 1px var(--open)) drop-shadow(0 0 1px var(--open));
+}
 .dragging .sp-line { visibility: visible; }
-.sp-line line { stroke: var(--sp-ring); stroke-width: 0.09; stroke-linecap: round; opacity: 0.85; }
+.sp-line line { stroke: var(--sp-ring); stroke-width: 0.06; stroke-linecap: round; }
+.sp-line path { fill: var(--sp-ring); }
 .sp-preview {
   position: fixed; z-index: 5; pointer-events: none;
   display: grid; grid-template-columns: 72px 72px; grid-auto-rows: 72px; gap: 6px; padding: 6px;
@@ -123,3 +136,4 @@
 .sp-legend li { display: flex; align-items: center; gap: 12px; }
 .sp-legend svg { width: 22px; height: 22px; }
 .sp-legend .dot { width: 9px; height: 9px; margin: 0 6.5px; }
+.sp-legend .dot.in { width: 16px; height: 16px; margin: 0 3px; }

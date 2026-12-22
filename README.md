@@ -145,17 +145,19 @@ Link every square into one path, from 1 to the last number, by following the arr
 - **Play.**
   - Tap a square, then tap the one its arrow leads to. The squares it can reach are outlined, and those that could lead to it are dashed. Tap it again to unselect it.
   - Or drag from one square to the next. On a touch screen, a preview above your finger shows both squares.
-  - An arrow is solid until it's used, then hollow. A dot marks a square that nothing leads to yet.
+  - While you drag, a square shows the number it would get, or the letter. It turns red if that number is taken or couldn't connect.
+  - Right-click a square, or hold it, to go backward: then pick or drag to the square that leads to it. Doing it again on the selected square turns round.
+  - An arrow is a bold outline until it's used, then solid gray. A dot marks a square that nothing leads to yet.
   - Chains without a number get a letter as well as a color: a, a+1, a+2.
   - Unlink takes away the link out of the selected square or, if it has none, the link into it.
   - Consecutive numbers link by themselves when a new link puts them in line.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint works in steps: where to look, then why, then it makes the link if you ask. The cross, or Esc, dismisses it.
   - Check says whether any link so far is wrong. Nothing is checked unless you ask, though consecutive numbers that can't connect are marked.
-  - Starting a new puzzle by accident is fine: Go back returns to the old one.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
   - Options cover those marks, whether the path runs from corner to corner, and which side the buttons sit on.
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
-- **Keyboard.** Arrow keys move, Space selects or links, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
+- **Keyboard.** Arrow keys move, Space selects or links, Shift+Space selects to link backward, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
 
 ## Themes
 

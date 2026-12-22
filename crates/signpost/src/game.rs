@@ -19,6 +19,32 @@ pub enum Refusal {
     NoRoom = 2,
 }
 
+/// What a square says: its number, or its chain's letter and its place there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Label {
+    pub number: u8,
+    pub letter: u8,
+    pub place: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Conflict {
+    None = 0,
+    /// It would leave consecutive numbers that can't connect.
+    Clash = 1,
+    /// The numbers have no room, so `link` would refuse it.
+    NoRoom = 2,
+}
+
+/// What the two squares of a link would say if it were made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Preview {
+    pub from: Label,
+    pub to: Label,
+    pub conflict: Conflict,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct State {
     /// The square each square leads to, or `NONE`.
@@ -118,6 +144,29 @@ impl Game {
         }
         self.commit(next);
         Ok(())
+    }
+
+    /// What `link` would do. `None` if the rules don't allow it.
+    pub fn preview(&self, from: usize, to: usize) -> Option<Preview> {
+        let n = self.puzzle.grid.len();
+        let position = self.position();
+        if from >= n || to >= n || !position.allows(from, to) {
+            return None;
+        }
+        let mut after = self.clone();
+        if after.link(from, to).is_err() {
+            // One end has a number, or there'd be room. The other counts on from it.
+            let (a, b) = (position.numbers[from], position.numbers[to]);
+            let (a, b) = if a != 0 { (a, a + 1) } else { (b - 1, b) };
+            let label = |number| Label { number, ..Label::default() };
+            return Some(Preview { from: label(a), to: label(b), conflict: Conflict::NoRoom });
+        }
+        let (numbers, places) = (after.position().numbers, after.places());
+        let label = |c: usize| Label { number: numbers[c], letter: after.letters()[c], place: places[c] };
+        let before = self.clashes();
+        let clash = after.clashes().iter().any(|c| !before.contains(c));
+        let conflict = if clash { Conflict::Clash } else { Conflict::None };
+        Some(Preview { from: label(from), to: label(to), conflict })
     }
 
     /// The link `cut` would take away, as the square it starts from: the one

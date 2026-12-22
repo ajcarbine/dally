@@ -143,8 +143,8 @@ button { font: inherit; color: inherit; }
 .art-signpost { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 60%; }
 .art-signpost i { position: relative; aspect-ratio: 1; border-radius: 6px; background: var(--open); font-style: normal; }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }
-.art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.7; stroke-linejoin: round; }
-.art-signpost svg.used { fill: none; }
+.art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; }
+.art-signpost svg.used { fill: var(--ink-3); stroke: var(--ink-3); stroke-width: 1; }
 .appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
 .swatches { display: flex; align-items: center; gap: 10px; }
 .swatch {

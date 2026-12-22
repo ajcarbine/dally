@@ -432,6 +432,15 @@ impl Signpost {
     pub fn link(&mut self, from: u32, to: u32) -> u8 {
         self.game.link(from as usize, to as usize).map_or_else(|why| why as u8, |()| 0)
     }
+    /// What the two squares would say if they were linked, or undefined if they
+    /// can't be. As the conflict (0 none, 1 leaves numbers that can't connect,
+    /// 2 no room), then number, letter, and place for `from`, and for `to`.
+    pub fn preview(&self, from: u32, to: u32) -> Option<Vec<u8>> {
+        self.game.preview(from as usize, to as usize).map(|p| {
+            let (a, b) = (p.from, p.to);
+            vec![p.conflict as u8, a.number, a.letter, a.place, b.number, b.letter, b.place]
+        })
+    }
     #[wasm_bindgen(js_name = canCut)]
     pub fn can_cut(&self, cell: u32) -> bool {
         self.game.cuttable(cell as usize).is_some()

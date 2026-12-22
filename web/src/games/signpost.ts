@@ -10,23 +10,27 @@ const SIZES = [4, 5, 6, 7];
 const SAVE_KEY = "dally.signpost.v1";
 const OPTIONS_KEY = "dally.signpost.options";
 const NONE = 255;
+const LONG_PRESS_MS = 340;
+/** Length of the drag arrow's head, in squares. */
+const HEAD = 0.24;
 
 const OPTIONS = {
-  sources: { label: "Mark squares that could lead to the selected one", on: true },
-  clashes: { label: "Mark numbers that can't connect", on: true },
-  corners: { label: "Start and finish in the corners (from the next puzzle)", on: true },
+  sources: { label: "Mark links both ways", on: true },
+  clashes: { label: "Mark conflicting numbers", on: true },
+  corners: { label: "Corner to corner (next puzzle)", on: true },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
 
 const KEYS = [
   ["Arrows", "Move"],
   ["Space", "Select or link"],
+  ["Shift+Space", "Link backward"],
   ["Backspace", "Unlink"],
   ["U / R", "Undo / redo"],
   ["H", "Hint"],
   ["C", "Check"],
   ["N", "New puzzle"],
-  ["Esc", "Clear the selection"],
+  ["Esc", "Deselect"],
 ];
 
 // Codes from the Rust core.
@@ -35,7 +39,7 @@ const NO_ROOM = 2;
 
 const DIRECTIONS = ["up", "up and right", "right", "down and right", "down", "down and left", "left", "up and left"];
 
-/** Filled until it's used, then only an outline. */
+/** A bold outline until it's used, then filled in gray. */
 const arrow = (dir: number, used: boolean) =>
   `<svg class="arrow${used ? " used" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${dir * 45} 12 12)" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg>`;
 const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9-6.2-3.4-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
@@ -50,22 +54,16 @@ interface Hint {
   explained: boolean;
 }
 
+/** Which square to think about, and which way. The board shows where. */
 function nudge(h: Hint): string {
-  if (h.reason === CONSECUTIVE) return "The number after this one is already on the board.";
-  const count = h.crowded.length ? " Count the numbers still missing." : "";
-  return (h.reason === ONE_WAY_OUT ? "This arrow has only one place to go." : "Only one arrow can lead here.") + count;
+  if (h.reason === CONSECUTIVE) return "Next number in reach";
+  return (h.reason === ONE_WAY_OUT ? "One way out" : "One way in") + (h.crowded.length ? ", by counting" : "");
 }
 
 function explain(h: Hint): string {
-  if (h.reason === CONSECUTIVE) return "These numbers are consecutive, and the first points at the second.";
-  if (h.reason === ONE_WAY_OUT) {
-    return h.crowded.length
-      ? "The numbers have no room for this arrow to lead to the crossed squares."
-      : "This is the only free square the arrow reaches.";
-  }
-  return h.crowded.length
-    ? "The numbers have no room for the crossed squares to lead here."
-    : "This is the only unused arrow that could lead here.";
+  if (h.reason === CONSECUTIVE) return "Consecutive numbers";
+  if (h.crowded.length) return "Too few numbers for the crossed squares";
+  return h.reason === ONE_WAY_OUT ? "Only free square in reach" : "Only free arrow in reach";
 }
 
 export function mountSignpost(root: HTMLElement): () => void {
@@ -99,14 +97,16 @@ export function mountSignpost(root: HTMLElement): () => void {
         </div>
       </div>
       <div class="sp-preview" aria-hidden="true" hidden></div>
+      <p class="sr-only announce" aria-live="polite"></p>
       ${optionsHtml(
         OPTIONS,
         `<button class="btn" data-act="restart">Start over</button>
          <ul class="sp-legend">
-           <li>${arrow(2, false)} Arrow not used yet</li>
-           <li>${arrow(2, true)} Arrow linked to the next square</li>
-           <li><i class="dot"></i> Nothing leads here yet</li>
-           <li>${star} The last square</li>
+           <li>${arrow(2, false)} Free arrow</li>
+           <li>${arrow(2, true)} Used arrow</li>
+           <li><i class="dot"></i> No way in yet</li>
+           <li>${star} End</li>
+           <li><i class="dot in"></i> Backward (right-click or hold)</li>
          </ul>`,
         KEYS,
       )}
@@ -117,9 +117,11 @@ export function mountSignpost(root: HTMLElement): () => void {
   const boardEl = $(".sp-board");
   const preview = $(".sp-preview");
   const say = messageStrip(root);
+  /** For screen readers: what the board otherwise only shows. */
+  const announce = (text: string) => ($(".announce").textContent = text);
   const dialog = $<HTMLDialogElement>(".options");
   const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
-  const [undoBtn, redoBtn, cutBtn, hintBtn, checkBtn] = ["undo", "redo", "cut", "hint", "check"].map(button);
+  const [undoBtn, redoBtn, cutBtn, hintBtn, checkBtn, newBtn] = ["undo", "redo", "cut", "hint", "check", "new"].map(button);
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Signpost;
@@ -127,7 +129,8 @@ export function mountSignpost(root: HTMLElement): () => void {
   let dirs: Uint8Array = new Uint8Array();
   let givens: Uint8Array = new Uint8Array();
   let selected = -1;
-  let targets: number[] = []; // squares the selected one could lead to
+  let back = false; // linking backward: the next square picked leads to the selected one
+  let targets: number[] = []; // squares that can be picked next
   let cursor = 0; // where the arrow keys are
   let keys = false; // show the cursor only while the keyboard is in use
   let hint: Hint | null = null;
@@ -145,7 +148,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return c;
     });
     boardEl.style.setProperty("--n", String(size));
-    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><line /></svg>`;
+    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><defs><marker id="sp-head" viewBox="0 0 10 10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0 0l10 5-10 5z"/></marker></defs><line marker-end="url(#sp-head)" /></svg>`;
     line = boardEl.querySelector("line")!;
     boardEl.append(
       ...Array.from({ length: size }, (_, r) => {
@@ -158,13 +161,12 @@ export function mountSignpost(root: HTMLElement): () => void {
   }
 
   /** What a square says: its number, or its chain's letter and how far along it is. */
+  const label = (number: number, letter: number, place: number) =>
+    number ? String(number) : letter ? String.fromCharCode(96 + letter) + (place ? `+${place}` : "") : "";
+
   function labels(): string[] {
     const numbers = game.numbers(), letters = game.letters(), places = game.places();
-    return Array.from(numbers, (n, i) => {
-      if (n) return String(n);
-      if (!letters[i]) return "";
-      return String.fromCharCode(96 + letters[i]) + (places[i] ? `+${places[i]}` : "");
-    });
+    return Array.from(numbers, (n, i) => label(n, letters[i], places[i]));
   }
 
   function paint() {
@@ -173,8 +175,10 @@ export function mountSignpost(root: HTMLElement): () => void {
     const solved = game.solved;
     const clashes = new Set(options.clashes ? game.clashes() : []);
     const explained = hint?.explained ? hint : null;
-    targets = selected >= 0 ? [...game.targets(selected)] : [];
-    const sources = selected >= 0 && options.sources ? [...game.sources(selected)] : [];
+    const after = selected >= 0 ? [...game.targets(selected)] : [];
+    const before = selected >= 0 ? [...game.sources(selected)] : [];
+    targets = back ? before : after;
+    const others = options.sources ? (back ? after : before) : [];
     // A nudge shows only the square to think about.
     const key = !hint ? [] : explained ? [hint.from, hint.to] : [hint.reason === CONSECUTIVE || hint.reason === ONE_WAY_OUT ? hint.from : hint.to];
     const last = size * size;
@@ -187,9 +191,9 @@ export function mountSignpost(root: HTMLElement): () => void {
       let cls = "sp";
       if (givens[i]) cls += " given";
       if (letters[i]) cls += ` chain c${(letters[i] - 1) % 8}`;
-      if (i === selected) cls += " sel";
+      if (i === selected) cls += back ? " sel back" : " sel";
       if (targets.includes(i)) cls += " to";
-      if (sources.includes(i)) cls += " from";
+      if (others.includes(i)) cls += " from";
       if (keys && i === cursor) cls += " cursor";
       if (clashes.has(i)) cls += " clash";
       if (wrong.has(i)) cls += " wrong";
@@ -204,9 +208,10 @@ export function mountSignpost(root: HTMLElement): () => void {
         end ? "the last square" : `points ${DIRECTIONS[dirs[i]]}, ${used ? "used" : "not used"}`,
       ];
       if (loose) says.push("nothing leads here yet");
-      if (targets.includes(i)) says.push("can come next");
-      if (sources.includes(i)) says.push("could lead to the selected square");
-      if (clashes.has(i)) says.push("can't connect");
+      if (after.includes(i)) says.push("can come next");
+      if (before.includes(i)) says.push("could lead to the selected square");
+      if (i === selected && back) says.push("linking backward");
+      if (clashes.has(i)) says.push("conflict");
       if (wrong.has(i)) says.push("linked to the wrong square");
       c.setAttribute("aria-label", says.join(", "));
       c.setAttribute("aria-selected", String(i === selected));
@@ -218,6 +223,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     redoBtn.disabled = !game.canRedo;
     cutBtn.disabled = selected < 0 || !game.canCut(selected);
     hintBtn.disabled = checkBtn.disabled = solved;
+    newBtn.classList.toggle("primary", solved);
     root.querySelectorAll<HTMLButtonElement>("[data-size]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.size) === size)),
     );
@@ -225,11 +231,15 @@ export function mountSignpost(root: HTMLElement): () => void {
   }
 
   function flash(list: Iterable<number>, name: "flash" | "deny") {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const i of list) {
       cells[i].getAnimations().forEach((a) => a.cancel());
       if (name === "flash") {
         cells[i].animate([{ backgroundColor: "var(--sp-flash)" }, {}], { duration: 500, easing: "ease-out" });
-      } else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      } else {
+        const ring = { outline: "4px solid var(--danger)", outlineOffset: "-4px", zIndex: 1 };
+        cells[i].animate([ring, ring, {}], { duration: 500 });
+        if (still) continue;
         cells[i].animate(
           [{ transform: "none" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "none" }],
           { duration: 180 },
@@ -259,7 +269,6 @@ export function mountSignpost(root: HTMLElement): () => void {
     endDrag();
     quiet();
     build();
-    if (!game.canUndo) say("Tap a square, then the one its arrow leads to. Link them all into one path.");
     paint();
     persist();
   }
@@ -269,8 +278,9 @@ export function mountSignpost(root: HTMLElement): () => void {
     const previous = game?.canUndo && !game.solved ? game.save() : null;
     open(new Signpost(of, options.corners, ...randomSeed()));
     if (previous) {
-      say("New puzzle started.", {
-        label: "Go back",
+      announce("New puzzle");
+      say("", {
+        label: "Restore last puzzle",
         run: () => {
           const old = Signpost.load(previous);
           if (old) open(old);
@@ -280,8 +290,9 @@ export function mountSignpost(root: HTMLElement): () => void {
   }
 
   /* ---------- Moves ---------- */
-  function select(i: number) {
+  function select(i: number, backward = false) {
     selected = i;
+    back = backward;
     if (i >= 0) cursor = i;
     paint();
   }
@@ -290,7 +301,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     quiet();
     if (game.solved) {
       selected = -1;
-      say("Solved!", { label: "New puzzle", run: () => newGame() });
+      say("Solved");
     }
     paint();
     persist();
@@ -301,11 +312,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     const refusal = game.link(from, to);
     if (refusal) {
       flash([to], "deny");
-      if (refusal === NO_ROOM) {
-        quiet();
-        say("Those don't fit together: too few numbers are free there.");
-        paint();
-      }
+      if (refusal === NO_ROOM) announce("Too few numbers");
       return;
     }
     selected = -1;
@@ -314,12 +321,32 @@ export function mountSignpost(root: HTMLElement): () => void {
     flash(new Set([...now.keys()].filter((i) => now[i] !== before[i]).flatMap((i) => [i, now[i]])), "flash");
   }
 
-  /** A tap: link to this square if the selected arrow can go there, else select it. */
+  /** Link the selected square to one of its targets, whichever way it's going. */
+  const linkTo = (i: number) => (back ? link(i, selected) : link(selected, i));
+
+  /** A tap: link to this square if the selected one can, else select it. */
   function tap(i: number) {
     if (game.solved) return;
     if (i === selected) return select(-1);
-    if (targets.includes(i)) return link(selected, i);
+    if (targets.includes(i)) return linkTo(i);
     select(i);
+  }
+
+  /** A right-click or a hold: link backward from this square, or turn round if it's selected. */
+  function reverse(i: number) {
+    if (game.solved) return;
+    if (hint || wrong.size) quiet();
+    select(i, i === selected ? !back : true);
+    if (targets.length) announce(back ? "Backward" : "Forward");
+    else stuck();
+  }
+
+  /** The selected square has nowhere to go. If a link is in the way, show its other end. */
+  function stuck() {
+    const other = (back ? game.prev() : game.next())[selected];
+    if (other !== NONE) flash([other], "flash");
+    flash([selected], "deny");
+    announce(other !== NONE ? "Already linked" : "No free squares");
   }
 
   function cut() {
@@ -345,11 +372,10 @@ export function mountSignpost(root: HTMLElement): () => void {
     selected = -1;
     wrong = new Set(game.mistakes());
     if (!wrong.size) {
-      say("Nothing wrong so far.");
+      say("No mistakes");
     } else {
-      const one = wrong.size === 1;
-      say(one ? "This arrow leads to the wrong square." : "These arrows lead to the wrong squares.", {
-        label: one ? "Unlink it" : "Unlink them",
+      say(wrong.size === 1 ? "1 wrong link" : `${wrong.size} wrong links`, {
+        label: "Unlink",
         run: () => {
           game.cutMistakes();
           changed();
@@ -382,12 +408,12 @@ export function mountSignpost(root: HTMLElement): () => void {
     const h = game.hint();
     if (!h) {
       // Nothing sound follows from a wrong link, so that comes first.
-      say("Something already linked isn't right.", { label: "Show me", run: check }, dismiss);
+      say("Wrong link on the board", { label: "Show", run: check }, dismiss);
       return paint();
     }
     const [from, to, reason, ...crowded] = h;
     hint = { from, to, reason, crowded, explained: false };
-    say(nudge(hint), { label: "Show me", run: nextHint }, dismiss);
+    say(nudge(hint), { label: "Show", run: nextHint }, dismiss);
     paint();
   }
 
@@ -400,13 +426,45 @@ export function mountSignpost(root: HTMLElement): () => void {
   };
 
   // A press that stays on its square is a tap. One that leaves it drags a link from there.
-  let drag: { id: number; from: number; over: number; moved: boolean } | null = null;
+  // Pressing the right button, or holding still first, makes it go backward.
+  let drag: { id: number; from: number; over: number; moved: boolean; turned: boolean } | null = null;
+  let hold: number | undefined;
+
+  // While a drag is over a square it could link to, both ends say what they'd become.
+  let ghost = -1;
+  function showGhost(over: number) {
+    if (over === ghost) return;
+    if (ghost >= 0) {
+      const text = labels();
+      for (const i of [ghost, selected]) {
+        const c = cells[i];
+        if (!c) continue;
+        c.classList.remove("over", "bad", "ghost");
+        c.querySelector("b")!.textContent = text[i];
+      }
+    }
+    ghost = over;
+    if (over < 0) return;
+    const ends = back ? [over, selected] : [selected, over];
+    const p = game.preview(ends[0], ends[1]);
+    if (!p) return;
+    ends.forEach((i, k) => {
+      const b = cells[i].querySelector("b")!;
+      const text = label(p[k * 3 + 1], p[k * 3 + 2], p[k * 3 + 3]);
+      cells[i].classList.toggle("ghost", text !== b.textContent);
+      b.textContent = text;
+    });
+    cells[over].classList.add("over");
+    // Room is one of the rules, but the other kind of clash is only shown if asked for.
+    cells[over].classList.toggle("bad", p[0] === NO_ROOM || (p[0] > 0 && options.clashes));
+  }
 
   function endDrag() {
+    showGhost(-1);
+    clearTimeout(hold);
     drag = null;
     preview.hidden = true;
     boardEl.classList.remove("dragging");
-    boardEl.querySelector(".sp.over")?.classList.remove("over");
   }
 
   function showDrag(e: PointerEvent) {
@@ -415,10 +473,16 @@ export function mountSignpost(root: HTMLElement): () => void {
     const r = boardEl.getBoundingClientRect();
     const locked = targets.includes(over);
     const middle = (i: number) => [(i % size) + 0.5, Math.floor(i / size) + 0.5];
-    const [x1, y1] = middle(from);
-    const [x2, y2] = locked ? middle(over) : [((e.clientX - r.left) / r.width) * size, ((e.clientY - r.top) / r.height) * size];
+    const near = middle(from);
+    const far = locked ? middle(over) : [((e.clientX - r.left) / r.width) * size, ((e.clientY - r.top) / r.height) * size];
+    // The line always runs the way the path does.
+    const [[x1, y1], [tipX, tipY]] = back ? [far, near] : [near, far];
+    // Stop the line short by the length of the head, so the tip lands on the spot.
+    const length = Math.hypot(tipX - x1, tipY - y1);
+    const keep = Math.max(0.01, length - HEAD) / Math.max(0.01, length);
+    const x2 = x1 + (tipX - x1) * keep, y2 = y1 + (tipY - y1) * keep;
     Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => line.setAttribute(k, String(v)));
-    cells.forEach((c, i) => c.classList.toggle("over", locked && i === over));
+    showGhost(locked ? over : -1);
 
     // A finger hides what's under it, so show both squares above it.
     if (e.pointerType === "mouse") return;
@@ -429,7 +493,8 @@ export function mountSignpost(root: HTMLElement): () => void {
     };
     const onto = document.createElement("div");
     onto.className = "sp none";
-    preview.replaceChildren(tile(from), locked ? tile(over) : onto);
+    const pair = [tile(from), locked ? tile(over) : onto];
+    preview.replaceChildren(...(back ? pair.reverse() : pair));
     preview.hidden = false;
     const w = preview.offsetWidth, h = preview.offsetHeight;
     const top = e.clientY - h - 56;
@@ -442,9 +507,22 @@ export function mountSignpost(root: HTMLElement): () => void {
 
   boardEl.addEventListener("pointerdown", (e) => {
     const i = cellAt(e);
-    if (i < 0 || e.button !== 0 || !e.isPrimary || game.solved) return;
+    if (drag || i < 0 || (e.button !== 0 && e.button !== 2) || !e.isPrimary || game.solved) return;
     boardEl.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, from: i, over: i, moved: false };
+    drag = { id: e.pointerId, from: i, over: i, moved: false, turned: false };
+    keys = false;
+    const turn = () => {
+      if (!drag) return;
+      drag.turned = true;
+      reverse(i);
+    };
+    if (e.button === 2) turn();
+    else {
+      hold = window.setTimeout(() => {
+        turn();
+        navigator.vibrate?.(8);
+      }, LONG_PRESS_MS);
+    }
   });
   boardEl.addEventListener("pointermove", (e) => {
     if (keys) {
@@ -456,24 +534,30 @@ export function mountSignpost(root: HTMLElement): () => void {
     if (!drag.moved) {
       if (drag.over === drag.from) return;
       drag.moved = true;
-      if (hint || wrong.size) quiet();
-      select(drag.from);
+      clearTimeout(hold);
+      if (!drag.turned) {
+        if (hint || wrong.size) quiet();
+        select(drag.from);
+        if (!targets.length) stuck();
+      }
       boardEl.classList.toggle("dragging", targets.length > 0);
     }
     if (targets.length) showDrag(e);
   });
   boardEl.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    const { from, moved } = drag;
+    const { from, moved, turned } = drag;
     const over = cellAt(e);
     endDrag();
     if (!moved) {
-      keys = false;
-      return tap(from);
+      if (!turned) tap(from);
+      return;
     }
     if (over < 0 || over === from) return select(-1);
-    if (targets.includes(over)) link(from, over);
-    else flash([from], "deny");
+    if (targets.includes(over)) return linkTo(over);
+    if (!targets.length) return stuck();
+    announce("Out of reach");
+    flash([over], "deny");
   });
   boardEl.addEventListener("pointercancel", () => {
     if (drag?.moved) select(-1);
@@ -549,7 +633,8 @@ export function mountSignpost(root: HTMLElement): () => void {
       case " ":
       case "Enter":
         keys = true;
-        tap(cursor);
+        if (e.shiftKey) reverse(cursor);
+        else tap(cursor);
         break;
       case "Backspace":
       case "Delete":
@@ -584,6 +669,7 @@ export function mountSignpost(root: HTMLElement): () => void {
   open(saved && !saved.solved ? saved : new Signpost(saved?.size ?? 4, options.corners, ...randomSeed()));
 
   return () => {
+    clearTimeout(hold);
     document.removeEventListener("keydown", onKey);
     game.free();
   };
