@@ -1,79 +1,97 @@
-import { bindUpdate, updateHtml } from "./update";
+import { GAMES, type Game } from "./games";
+import { icons } from "./icons";
 import { appearance, MODES, setAppearance, THEMES, type Mode, type ThemeName } from "./theme";
+import { store } from "./ui";
+import { bindUpdate, updateHtml } from "./update";
 
-const minesArt = () => {
-  // A tiny frozen game: opened area with numbers, glazed tiles around it.
-  const layout = [
-    "hhhhhh",
-    "h12hhh",
-    "h1o1hh",
-    "hoo11h",
-  ];
-  const nums: Record<string, number> = { "1": 1, "2": 2 };
-  return `<div class="art-mines">${layout
-    .join("")
-    .split("")
-    .map((c) =>
-      c === "h"
-        ? "<i></i>"
-        : c === "o"
-          ? `<i class="o"></i>`
-          : `<i class="o"><b class="n${nums[c]}">${c}</b></i>`,
-    )
-    .join("")}</div>`;
-};
+/* ---------- Pins ---------- */
+const PINS_KEY = "dally.pins";
 
-const sudokuArt = () =>
-  `<div class="art-sudoku">${[5, "", 3, "", 7, "", 1, "", 9].map((n) => `<i>${n}</i>`).join("")}</div>`;
+function loadPins(): Set<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+}
 
-const cardsArt = () =>
-  `<div class="art-cards"><i style="left:4%;transform:rotate(-10deg)">A</i><i style="left:30%;color:var(--danger)">♥</i><i style="left:56%;transform:rotate(10deg)">K</i></div>`;
+/** Pinned games first, then the rest, each by name. */
+const sorted = (pins: Set<string>) =>
+  [...GAMES].sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
 
-const signpostArt = () => {
-  // Turns are eighths, clockwise from up.
-  const layout: [string, number][] = [["1", 2], ["2", 3], ["", 4], ["", 1], ["", 6], ["3", 4]];
-  return `<div class="art-signpost">${layout
-    .map(([n, turn]) => `<i><b>${n}</b><svg viewBox="0 0 24 24" class="${n && n !== "3" ? "used" : ""}"><path transform="rotate(${turn * 45} 12 12) translate(0 ${turn % 2 ? -1.65 : 0})" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg></i>`)
-    .join("")}</div>`;
-};
+const cardHtml = ({ id, name, about, art }: Game) => `
+  <li class="game-card" data-game="${id}">
+    <div class="art" aria-hidden="true">${art()}</div>
+    <div class="caption">
+      <a href="#/${id}" draggable="false"><h2>${name}</h2><p>${about}</p></a>
+      <button class="pin" aria-label="Pin ${name}">${icons.pin}</button>
+    </div>
+  </li>`;
 
+function bindShelf(shelf: HTMLElement, pins: Set<string>) {
+  const cards = new Map([...shelf.querySelectorAll<HTMLElement>(".game-card")].map((c) => [c.dataset.game!, c]));
+  const paint = () =>
+    cards.forEach((card, id) => {
+      const pin = card.querySelector<HTMLElement>(".pin")!;
+      pin.setAttribute("aria-pressed", String(pins.has(id)));
+      pin.title = pins.has(id) ? "Unpin" : "Pin";
+    });
+  const arrange = () => {
+    const before = new Map([...cards.values()].map((c) => [c, c.getBoundingClientRect()]));
+    shelf.append(...sorted(pins).map((g) => cards.get(g.id)!));
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Slide each card from where it was, so it's clear where the pinned one went.
+    before.forEach((from, card) => {
+      card.getAnimations().forEach((a) => a.cancel()); // from a pin just before this one
+      const to = card.getBoundingClientRect();
+      const [x, y] = [from.left - to.left, from.top - to.top];
+      if (x || y) card.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 300, easing: "ease-out" });
+    });
+  };
+  cards.forEach((card, id) => {
+    const pin = card.querySelector<HTMLElement>(".pin")!;
+    pin.addEventListener("click", () => {
+      if (!pins.delete(id)) pins.add(id);
+      store(PINS_KEY, JSON.stringify([...pins]));
+      // Moving a card drops its focus. Only a keyboard needs the page to follow it.
+      const keyboard = pin.matches(":focus-visible");
+      paint();
+      arrange();
+      pin.focus({ preventScroll: !keyboard });
+    });
+  });
+  paint();
+}
+
+/* ---------- Screen ---------- */
 export function renderHome(root: HTMLElement) {
+  const pins = loadPins();
   root.innerHTML = `
     <main class="screen home">
       <header>
         <div class="wordmark"><img src="/icon.svg" alt="" />Dally</div>
-        ${updateHtml}
+        <div class="header-actions">
+          ${updateHtml}
+          <button class="btn ghost" data-act="appearance" aria-label="Appearance" title="Appearance">${icons.palette}</button>
+        </div>
       </header>
-      <section class="shelf" aria-label="Games">
-        <button class="game-card" data-go="minesweeper">
-          <div class="art">${minesArt()}</div>
-          <div><h2>Minesweeper</h2><p>Every board solvable by logic alone.</p></div>
-        </button>
-        <button class="game-card" data-go="sudoku">
-          <div class="art">${sudokuArt()}</div>
-          <div><h2>Sudoku</h2><p>Graded by the logic each puzzle needs.</p></div>
-        </button>
-        <button class="game-card" data-go="solitaire">
-          <div class="art">${cardsArt()}</div>
-          <div><h2>Solitaire</h2><p>Klondike and FreeCell. Every deal can be won.</p></div>
-        </button>
-        <button class="game-card" data-go="signpost">
-          <div class="art">${signpostArt()}</div>
-          <div><h2>Signpost</h2><p>Follow the arrows to link every square.</p></div>
-        </button>
-      </section>
-      <section class="appearance" aria-label="Appearance">
-        <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
-          .map(
-            (t) =>
-              `<button class="swatch" data-theme-pick="${t}" title="${THEMES[t].label}" aria-label="${THEMES[t].label}" style="--a:${THEMES[t].swatch[0]};--b:${THEMES[t].swatch[1]}"></button>`,
-          )
-          .join("")}<span class="theme-name"></span></div>
-        <div class="segmented" role="group" aria-label="Light or dark">${(Object.keys(MODES) as Mode[])
-          .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
-          .join("")}</div>
-      </section>
+      <ul class="shelf" role="list" aria-label="Games">${sorted(pins).map(cardHtml).join("")}</ul>
       <footer>Minesweeper and Signpost use Simon Tatham's puzzle generators from his Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
+      <dialog class="options" aria-label="Appearance">
+        <div class="options-sheet appearance">
+          <header><h2>Appearance</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
+          <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
+            .map(
+              (t) =>
+                `<button class="swatch" data-theme-pick="${t}" title="${THEMES[t].label}" aria-label="${THEMES[t].label}" style="--a:${THEMES[t].swatch[0]};--b:${THEMES[t].swatch[1]}"></button>`,
+            )
+            .join("")}<span class="theme-name"></span></div>
+          <div class="segmented" role="group" aria-label="Light or dark">${(Object.keys(MODES) as Mode[])
+            .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
+            .join("")}</div>
+        </div>
+      </dialog>
     </main>`;
   const syncAppearance = () => {
     const { theme, mode } = appearance();
@@ -99,7 +117,12 @@ export function renderHome(root: HTMLElement) {
   );
   syncAppearance();
   bindUpdate(root);
-  root.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) =>
-    b.addEventListener("click", () => (location.hash = `#/${b.dataset.go}`)),
-  );
+  bindShelf(root.querySelector<HTMLElement>(".shelf")!, pins);
+
+  const dialog = root.querySelector("dialog")!;
+  root.querySelector('[data-act="appearance"]')!.addEventListener("click", () => dialog.showModal());
+  dialog.addEventListener("click", (e) => {
+    // The dialog itself is only hit on its backdrop.
+    if (e.target === dialog || (e.target as Element).closest('[data-act="close"]')) dialog.close();
+  });
 }

@@ -1,9 +1,6 @@
 import "./style.css";
+import { GAMES } from "./games";
 import { renderHome } from "./home";
-import { mountMinesweeper } from "./games/minesweeper";
-import { mountSignpost } from "./games/signpost";
-import { mountSolitaire } from "./games/solitaire";
-import { mountSudoku } from "./games/sudoku";
 import { renderLicenses } from "./licenses";
 import { initWasm } from "./wasm";
 import { initTheme } from "./theme";
@@ -31,28 +28,14 @@ async function route() {
   unmount?.();
   unmount = null;
   app.replaceChildren();
-  switch (path()) {
-    case "minesweeper":
-      await initWasm();
-      unmount = mountMinesweeper(app);
-      break;
-    case "sudoku":
-      await initWasm();
-      unmount = mountSudoku(app);
-      break;
-    case "solitaire":
-      await initWasm();
-      unmount = mountSolitaire(app);
-      break;
-    case "signpost":
-      await initWasm();
-      unmount = mountSignpost(app);
-      break;
-    case "licenses":
-      renderLicenses(app);
-      break;
-    default:
-      renderHome(app);
+  const game = GAMES.find((g) => g.id === path());
+  if (game) {
+    await initWasm();
+    unmount = game.mount(app);
+  } else if (path() === "licenses") {
+    renderLicenses(app);
+  } else {
+    renderHome(app);
   }
 }
 

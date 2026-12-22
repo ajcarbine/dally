@@ -115,27 +115,59 @@ button { font: inherit; color: inherit; }
 
 /* ---------- Home ---------- */
 .home { max-width: 880px; width: 100%; margin: 0 auto; gap: 28px; }
-.home header { padding-top: 6vh; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home > header { padding-top: 6vh; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.header-actions { display: flex; align-items: center; gap: 4px; margin-right: -10px; }
 .update { display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 14px; }
 .update[hidden] { display: none; }
 .update.busy svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .wordmark { display: flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 800; letter-spacing: -0.03em; }
 .wordmark img { width: 44px; height: 44px; }
-.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.shelf { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .game-card {
-  position: relative; text-align: left;
+  position: relative;
   display: flex; flex-direction: column; gap: 14px;
-  padding: 16px; border: 0; border-radius: var(--radius);
+  padding: 16px; border-radius: var(--radius);
   background: var(--card); box-shadow: var(--shadow);
-  cursor: pointer;
   transition: transform 0.25s var(--spring), box-shadow 0.25s;
 }
 .game-card:hover { transform: translateY(-3px); }
-.game-card:active { transform: scale(0.98); }
+.game-card:has(a:active) { transform: scale(0.98); }
+.game-card:has(a:focus-visible) { outline: 2.5px solid var(--accent); outline-offset: 2px; }
 .game-card .art { aspect-ratio: 16 / 10; border-radius: 12px; background: var(--bg-2); overflow: hidden; display: grid; place-items: center; }
 .game-card h2 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
 .game-card p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+/* Only the name makes room for the pin; the description runs the full width. */
+.caption { display: flex; align-items: flex-start; }
+.caption h2 { padding-right: 32px; overflow-wrap: break-word; }
+.caption a { flex: 1; min-width: 0; color: inherit; text-decoration: none; outline: none; }
+/* The whole card is the link, apart from the pin. */
+.caption a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.pin {
+  flex: none; position: relative; z-index: 1;
+  width: 44px; height: 44px; margin: -10px -12px -10px -32px; padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 14px; background: none; color: var(--ink-3);
+  cursor: pointer; transition: color 0.2s, opacity 0.2s;
+}
+.pin svg { width: 19px; height: 19px; }
+.pin:hover { color: var(--ink); }
+.pin[aria-pressed="true"] { color: var(--accent); }
+.pin[aria-pressed="true"] svg { fill: currentColor; }
+/* With a mouse, only the pins in use show until the card is pointed at. */
+@media (hover: hover) and (pointer: fine) {
+  .game-card:not(:hover, :focus-within) .pin[aria-pressed="false"] { opacity: 0; }
+}
+@media (max-width: 520px) {
+  .home { gap: 20px; }
+  .home > header { padding-top: 2vh; }
+  .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .game-card { padding: 10px; gap: 4px; }
+  .game-card h2 { font-size: 15px; line-height: 1.2; }
+  .game-card p { display: none; }
+  .caption { align-items: center; min-height: 40px; }
+  .pin { margin: -4px -10px -6px -34px; }
+}
 .art-mines { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 74%; }
 .art-mines i { aspect-ratio: 1; border-radius: 22%; background: var(--tile-top); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 .art-mines i.o { background: var(--open); box-shadow: none; }
@@ -149,7 +181,9 @@ button { font: inherit; color: inherit; }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }
 .art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
 .art-signpost svg.used { opacity: 0.35; scale: 0.76; }
-.appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.options-sheet.appearance { gap: 16px; }
+.appearance .segmented { align-self: stretch; }
+.appearance .segmented button { flex: 1; }
 .swatches { display: flex; align-items: center; gap: 10px; }
 .swatch {
   width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
@@ -370,4 +404,5 @@ button { font: inherit; color: inherit; }
 }
 @media (max-width: 350px) {
   .minesweeper .topbar { gap: 4px; }
+  .game-card h2 { padding-right: 26px; font-size: 14px; }
 }
