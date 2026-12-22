@@ -32,7 +32,7 @@ const signpostArt = () => {
   // Turns are eighths, clockwise from up.
   const layout: [string, number][] = [["1", 2], ["2", 3], ["", 4], ["", 1], ["", 6], ["3", 4]];
   return `<div class="art-signpost">${layout
-    .map(([n, turn]) => `<i><b>${n}</b><svg viewBox="0 0 24 24" class="${n && n !== "3" ? "used" : ""}"><path transform="rotate(${turn * 45} 12 12)" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg></i>`)
+    .map(([n, turn]) => `<i><b>${n}</b><svg viewBox="0 0 24 24" class="${n && n !== "3" ? "used" : ""}"><path transform="rotate(${turn * 45} 12 12) translate(0 ${turn % 2 ? -1.65 : 0})" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg></i>`)
     .join("")}</div>`;
 };
 

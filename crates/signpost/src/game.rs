@@ -37,11 +37,20 @@ pub enum Conflict {
     NoRoom = 2,
 }
 
-/// What the two squares of a link would say if it were made.
+/// A square whose label a link would change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub cell: usize,
+    /// Blank if the numbers would run out before 1.
+    pub label: Label,
+    /// This square is part of the conflict.
+    pub bad: bool,
+}
+
+/// What the board would say if a link were made.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
-    pub from: Label,
-    pub to: Label,
+    pub changes: Vec<Change>,
     pub conflict: Conflict,
 }
 
@@ -155,18 +164,32 @@ impl Game {
         }
         let mut after = self.clone();
         if after.link(from, to).is_err() {
-            // One end has a number, or there'd be room. The other counts on from it.
-            let (a, b) = (position.numbers[from], position.numbers[to]);
-            let (a, b) = if a != 0 { (a, a + 1) } else { (b - 1, b) };
-            let label = |number| Label { number, ..Label::default() };
-            return Some(Preview { from: label(a), to: label(b), conflict: Conflict::NoRoom });
+            // One end has a number, or there'd be room. Count on through the other's chain.
+            let (a, b) = (position.numbers[from] as usize, position.numbers[to] as usize);
+            let chain = &position.chains[position.chain[if a != 0 { to } else { from }]];
+            let changes = chain.iter().enumerate().map(|(k, &cell)| {
+                let number = if a != 0 { a + 1 + k } else { (b + k).saturating_sub(chain.len()) };
+                let bad = number == 0 || number > n || position.find(number).is_some();
+                Change { cell, label: Label { number: number as u8, ..Label::default() }, bad }
+            });
+            return Some(Preview { changes: changes.collect(), conflict: Conflict::NoRoom });
         }
-        let (numbers, places) = (after.position().numbers, after.places());
-        let label = |c: usize| Label { number: numbers[c], letter: after.letters()[c], place: places[c] };
+        let (old, new) = (self.labels(), after.labels());
         let before = self.clashes();
-        let clash = after.clashes().iter().any(|c| !before.contains(c));
-        let conflict = if clash { Conflict::Clash } else { Conflict::None };
-        Some(Preview { from: label(from), to: label(to), conflict })
+        let clashes: Vec<usize> = after.clashes().into_iter().filter(|c| !before.contains(c)).collect();
+        let changes = (0..n)
+            .filter(|&c| old[c] != new[c] || clashes.contains(&c))
+            .map(|cell| Change { cell, label: new[cell], bad: clashes.contains(&cell) });
+        let conflict = if clashes.is_empty() { Conflict::None } else { Conflict::Clash };
+        Some(Preview { changes: changes.collect(), conflict })
+    }
+
+    /// What every square says.
+    pub fn labels(&self) -> Vec<Label> {
+        let (numbers, places) = (self.position().numbers, self.places());
+        (0..numbers.len())
+            .map(|c| Label { number: numbers[c], letter: self.state.letters[c], place: places[c] })
+            .collect()
     }
 
     /// The link `cut` would take away, as the square it starts from: the one

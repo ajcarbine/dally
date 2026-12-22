@@ -10,7 +10,7 @@ pub mod generator;
 pub mod grid;
 pub mod solver;
 
-pub use game::{Conflict, Game, Label, Preview, Refusal};
+pub use game::{Change, Conflict, Game, Label, Preview, Refusal};
 pub use generator::{generate, Puzzle};
 pub use grid::{Grid, NONE};
 pub use solver::{Position, Reason, Step};

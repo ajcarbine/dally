@@ -432,13 +432,16 @@ impl Signpost {
     pub fn link(&mut self, from: u32, to: u32) -> u8 {
         self.game.link(from as usize, to as usize).map_or_else(|why| why as u8, |()| 0)
     }
-    /// What the two squares would say if they were linked, or undefined if they
+    /// What the board would say if two squares were linked, or undefined if they
     /// can't be. As the conflict (0 none, 1 leaves numbers that can't connect,
-    /// 2 no room), then number, letter, and place for `from`, and for `to`.
+    /// 2 no room), then five numbers for each square that would change: the
+    /// square, its number, letter, and place, and 1 if it's part of the conflict.
     pub fn preview(&self, from: u32, to: u32) -> Option<Vec<u8>> {
         self.game.preview(from as usize, to as usize).map(|p| {
-            let (a, b) = (p.from, p.to);
-            vec![p.conflict as u8, a.number, a.letter, a.place, b.number, b.letter, b.place]
+            let changes = p.changes.iter().flat_map(|c| {
+                [c.cell as u8, c.label.number, c.label.letter, c.label.place, c.bad as u8]
+            });
+            std::iter::once(p.conflict as u8).chain(changes).collect()
         })
     }
     #[wasm_bindgen(js_name = canCut)]

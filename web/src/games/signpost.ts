@@ -39,9 +39,10 @@ const NO_ROOM = 2;
 
 const DIRECTIONS = ["up", "up and right", "right", "down and right", "down", "down and left", "left", "up and left"];
 
-/** Bold until it's used, then dim and smaller. */
+/** Bold until it's used, then dim and smaller. A diagonal one is nudged along, so that what
+    shows of it is centered: its tail reaches further from the pivot than its tip. */
 const arrow = (dir: number, used: boolean) =>
-  `<svg class="arrow${used ? " used" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${dir * 45} 12 12)" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg>`;
+  `<svg class="arrow${used ? " used" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${dir * 45} 12 12) translate(0 ${dir % 2 ? -1.65 : 0})" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg>`;
 const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9-6.2-3.4-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
 
 interface Hint {
@@ -191,6 +192,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       let cls = "sp";
       if (givens[i]) cls += " given";
       if (letters[i]) cls += ` chain c${letters[i] - 1}`;
+      if ((used || end) && !loose) cls += " done";
       if (i === selected) cls += back ? " sel back" : " sel";
       if (targets.includes(i)) cls += " to";
       if (others.includes(i)) cls += " from";
@@ -301,7 +303,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     quiet();
     if (game.solved) {
       selected = -1;
-      say("Solved");
+      say("Solved!");
     }
     paint();
     persist();
@@ -332,12 +334,13 @@ export function mountSignpost(root: HTMLElement): () => void {
     select(i);
   }
 
-  /** A right-click or a hold: link backward from this square, or turn round if it's selected. */
+  /** A right-click or a hold: link backward from this square, or unselect it if it already is. */
   function reverse(i: number) {
     if (game.solved) return;
     if (hint || wrong.size) quiet();
-    select(i, i === selected ? !back : true);
-    if (targets.length) announce(back ? "Backward" : "Forward");
+    if (i === selected && back) return select(-1);
+    select(i, true);
+    if (targets.length) announce("Backward");
     else stuck();
   }
 
@@ -427,16 +430,19 @@ export function mountSignpost(root: HTMLElement): () => void {
 
   // A press that stays on its square is a tap. One that leaves it drags a link from there.
   // Pressing the right button, or holding still first, makes it go backward.
-  let drag: { id: number; from: number; over: number; moved: boolean; turned: boolean } | null = null;
+  // `again`: it already was, so letting go without dragging unselects the square.
+  let drag: { id: number; from: number; over: number; moved: boolean; turned: boolean; again: boolean } | null = null;
   let hold: number | undefined;
 
-  // While a drag is over a square it could link to, both ends say what they'd become.
+  // While a drag is over a square it could link to, every square that would change
+  // says what it would become.
   let ghost = -1;
+  let ghosts: number[] = [];
   function showGhost(over: number) {
     if (over === ghost) return;
-    if (ghost >= 0) {
+    if (ghosts.length) {
       const text = labels();
-      for (const i of [ghost, selected]) {
+      for (const i of ghosts) {
         const c = cells[i];
         if (!c) continue;
         c.classList.remove("over", "bad", "ghost");
@@ -444,19 +450,24 @@ export function mountSignpost(root: HTMLElement): () => void {
       }
     }
     ghost = over;
+    ghosts = [];
     if (over < 0) return;
-    const ends = back ? [over, selected] : [selected, over];
-    const p = game.preview(ends[0], ends[1]);
+    const p = back ? game.preview(over, selected) : game.preview(selected, over);
     if (!p) return;
-    ends.forEach((i, k) => {
-      const b = cells[i].querySelector("b")!;
-      const text = label(p[k * 3 + 1], p[k * 3 + 2], p[k * 3 + 3]);
-      cells[i].classList.toggle("ghost", text !== b.textContent);
-      b.textContent = text;
-    });
-    cells[over].classList.add("over");
     // Room is one of the rules, but the other kind of clash is only shown if asked for.
-    cells[over].classList.toggle("bad", p[0] === NO_ROOM || (p[0] > 0 && options.clashes));
+    const conflict = p[0] === NO_ROOM || (p[0] > 0 && options.clashes);
+    for (let k = 1; k < p.length; k += 5) {
+      const [i, number, letter, place, bad] = p.subarray(k, k + 5);
+      const b = cells[i].querySelector("b")!;
+      const text = label(number, letter, place) || b.textContent!;
+      cells[i].classList.toggle("ghost", text !== b.textContent);
+      cells[i].classList.toggle("bad", conflict && bad > 0);
+      b.textContent = text;
+      ghosts.push(i);
+    }
+    cells[over].classList.add("over");
+    cells[over].classList.toggle("bad", conflict);
+    ghosts.push(over);
   }
 
   function endDrag() {
@@ -509,12 +520,13 @@ export function mountSignpost(root: HTMLElement): () => void {
     const i = cellAt(e);
     if (drag || i < 0 || (e.button !== 0 && e.button !== 2) || !e.isPrimary || game.solved) return;
     boardEl.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, from: i, over: i, moved: false, turned: false };
+    drag = { id: e.pointerId, from: i, over: i, moved: false, turned: false, again: false };
     keys = false;
     const turn = () => {
       if (!drag) return;
       drag.turned = true;
-      reverse(i);
+      drag.again = i === selected && back;
+      if (!drag.again) reverse(i);
     };
     if (e.button === 2) turn();
     else {
@@ -546,11 +558,12 @@ export function mountSignpost(root: HTMLElement): () => void {
   });
   boardEl.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    const { from, moved, turned } = drag;
+    const { from, moved, turned, again } = drag;
     const over = cellAt(e);
     endDrag();
     if (!moved) {
       if (!turned) tap(from);
+      else if (again) reverse(from);
       return;
     }
     if (over < 0 || over === from) return select(-1);

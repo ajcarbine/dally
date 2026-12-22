@@ -209,6 +209,7 @@ fn cut_takes_the_way_out_first() {
 #[test]
 fn previews_match_what_linking_does() {
     let mut seen = [0; 3];
+    let mut longest = 0;
     for seed in 0..60 {
         let mut game = Game::new(4 + seed as usize % 4, seed % 2 == 0, seed);
         let n = game.puzzle().grid.len();
@@ -222,23 +223,35 @@ fn previews_match_what_linking_does() {
                 continue;
             }
             let to = targets[rng.below(targets.len())];
-            let (saved, clashes, numbers) = (game.save(), game.clashes(), game.position().numbers);
+            let (saved, clashes, labels) = (game.save(), game.clashes(), game.labels());
+            let (chains, chain) = (game.position().chains, game.position().chain);
             let p = game.preview(from, to).unwrap();
             assert_eq!(game.save(), saved);
             seen[p.conflict as usize] += 1;
+            assert_eq!(p.conflict != Conflict::None, p.changes.iter().any(|c| c.bad));
             if p.conflict == Conflict::NoRoom {
                 assert_eq!(game.link(from, to), Err(Refusal::NoRoom));
-                assert_eq!(p.from.number + 1, p.to.number);
-                assert!(numbers[from] == p.from.number || numbers[to] == p.to.number);
+                // Every square of the chain without numbers counts on from the other.
+                let (a, b) = (labels[from].number as usize, labels[to].number as usize);
+                let cells = &chains[chain[if a != 0 { to } else { from }]];
+                assert_eq!(p.changes.iter().map(|c| c.cell).collect::<Vec<_>>(), *cells);
+                for (k, c) in p.changes.iter().enumerate() {
+                    let number = if a != 0 { a + 1 + k } else { (b + k).saturating_sub(cells.len()) };
+                    assert_eq!(c.label.number as usize, number);
+                    longest = longest.max(k + 1);
+                }
                 continue;
             }
             game.link(from, to).unwrap();
-            for (c, label) in [(from, p.from), (to, p.to)] {
-                assert_eq!(label.number, game.position().numbers[c]);
-                assert_eq!((label.letter, label.place), (game.letters()[c], game.places()[c]));
+            for (c, &label) in game.labels().iter().enumerate() {
+                match p.changes.iter().find(|x| x.cell == c) {
+                    Some(change) => assert_eq!(change.label, label),
+                    None => assert_eq!(labels[c], label),
+                }
             }
             assert_eq!(p.conflict == Conflict::Clash, game.clashes().iter().any(|c| !clashes.contains(c)));
         }
     }
+    assert!(longest > 2);
     assert!(seen.iter().all(|&k| k > 0), "{seen:?}");
 }

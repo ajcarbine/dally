@@ -55,6 +55,8 @@
 .sp b { position: absolute; left: 7cqw; top: 7cqh; font-size: 36cqh; font-weight: 600; letter-spacing: -0.03em; color: var(--sp-own); }
 .sp.given b { font-weight: 800; color: var(--ink); }
 .sp.chain b { font-size: 32cqh; color: var(--ink); }
+/* Linked at both ends, or the one end that 1 and the last square have. */
+.sp.done b { color: color-mix(in srgb, var(--ink) 67%, transparent); }
 .sp svg { position: absolute; right: 6cqw; bottom: 6cqh; width: 54cqw; height: 54cqh; overflow: visible; }
 .sp .dot { position: absolute; left: 10cqw; bottom: 11cqh; width: 13cqw; height: 13cqh; }
 .dot { border-radius: 50%; background: var(--ink-2); }
@@ -109,9 +111,10 @@
 .sp.over { background: color-mix(in srgb, var(--accent) 55%, var(--open)); }
 /* What a square would say if the drag ended here. */
 .sp.ghost b { opacity: 0.6; }
-.sp.bad { background: color-mix(in srgb, var(--danger) 14%, var(--open)); }
-.sp.bad::after { border-color: var(--danger); }
-.sp.bad b { color: color-mix(in srgb, var(--danger) 72%, var(--ink)); opacity: 1; }
+.sp.ghost.done b { opacity: 0.8; }
+.sp.bad:not(.sel) { background: color-mix(in srgb, var(--danger) 14%, var(--open)); }
+.sp.bad::after { inset: 0; border: 2.5px solid var(--danger); border-radius: 0; }
+.sp.bad:not(.sel) b { color: color-mix(in srgb, var(--danger) 72%, var(--ink)); opacity: 1; }
 .sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 
 .sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }
