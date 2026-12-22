@@ -123,3 +123,11 @@ fn chording_opens_neighbors() {
     assert!(!opened.is_empty());
     assert_ne!(g.status(), Status::Lost);
 }
+
+/// On phones, the web version reshapes Hard to suit the screen.
+#[test]
+fn reshaped_expert_boards_need_no_guessing() {
+    assert_no_guess(12, 40, 99, 0..10);
+    assert_no_guess(19, 25, 98, 0..10);
+    assert_no_guess(40, 12, 99, 0..10);
+}

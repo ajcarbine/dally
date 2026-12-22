@@ -88,6 +88,7 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 - **Play.**
   - Click or tap to reveal. Right-click or long-press to flag. Tapping a satisfied number opens its neighbors (chording).
   - Flag mode makes taps place flags.
+  - On small screens, Hard changes shape to give bigger squares. It keeps about the same number of squares and share of mines.
   - Undo works even after hitting a mine, as in Tatham's version.
   - Hint uses the solver to point at a square you can prove is safe.
   - Games are saved automatically and resume when you come back.

@@ -181,7 +181,6 @@ button { font: inherit; color: inherit; }
 }
 .segmented button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
-.statusbar { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .chip {
   display: inline-flex; align-items: center; gap: 8px;
   height: 38px; padding: 0 14px; border-radius: 12px;
@@ -194,8 +193,9 @@ button { font: inherit; color: inherit; }
 .stage { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; }
 
 .board {
+  /* minesweeper.ts sets both to fit the screen. */
   --cell: 32px;
-  --gap: max(2px, calc(var(--cell) * 0.08));
+  --gap: 2.56px;
   display: grid;
   grid-template-columns: repeat(var(--cols), var(--cell));
   grid-auto-rows: var(--cell);
@@ -242,6 +242,14 @@ button { font: inherit; color: inherit; }
   content: ""; position: absolute; inset: -3px; border-radius: 30%;
   box-shadow: 0 0 0 2.5px var(--ink); pointer-events: none;
 }
+
+/* Small squares: plain tiles, so a big board on a phone stays calm and its numbers stand out. */
+.board.flat { border-radius: 6px; }
+.board.flat .cell { border-radius: 12%; font-size: calc(var(--cell) * 0.7); }
+.board.flat .cell.h, .board.flat .cell.f { background: var(--tile-bot); box-shadow: none; transform: none; }
+.board.flat .cell.press { filter: brightness(0.85); }
+.board.flat .cell.o, .board.flat .cell.m, .board.flat .cell.w { box-shadow: none; }
+.board.flat .cell svg { width: 74%; height: 74%; }
 
 /* Opened square */
 .cell.o {
@@ -347,4 +355,10 @@ button { font: inherit; color: inherit; }
 @media (max-width: 520px) {
   .topbar h1 { display: none; }
   .topbar .segmented { margin-left: auto; }
+  .topbar .chip { padding: 0 4px; background: none; box-shadow: none; }
+  /* Let the games reach closer to the edges than the buttons do. */
+  .minesweeper .stage, .so-table { margin-inline: -8px; }
+}
+@media (max-width: 350px) {
+  .minesweeper .topbar { gap: 4px; }
 }
