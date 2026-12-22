@@ -165,7 +165,7 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
 
-Each theme has its own card back for Solitaire: a trellis of hearts for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
+Each theme has its own card back for Solitaire: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
 ## Adding a game
 
