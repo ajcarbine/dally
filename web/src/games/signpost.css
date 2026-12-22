@@ -1,0 +1,157 @@
+.signpost {
+  --sp-line: color-mix(in srgb, var(--ink) 20%, var(--open));
+  --sp-box: color-mix(in srgb, var(--ink) 62%, var(--open));
+  --sp-own: color-mix(in srgb, var(--accent) 45%, var(--ink));
+  --sp-ring: color-mix(in srgb, var(--accent) 75%, var(--ink));
+  --sp-bad: color-mix(in srgb, var(--danger) 38%, var(--ink));
+  --sp-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. */
+.sp-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.sp-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.sp-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.sp-tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.sp-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) {
+  .sp-stage { margin-inline: -8px; }
+  /* The board sits low, nearer the thumb. */
+  .sp-stage { place-items: end center; }
+  .signpost .topbar { gap: 4px; }
+}
+
+/* Wide: panel beside the board. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .sp-play {
+    --panel: 260px;
+    grid-template: minmax(0, 1fr) / minmax(0, min(620px, 100dvh - 78px)) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .sp-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .sp-tools { grid-template-columns: repeat(3, 1fr); }
+  .signpost.left .sp-play { grid-template-columns: var(--panel) minmax(0, min(620px, 100dvh - 78px)); }
+  .signpost.left .sp-panel { order: -1; }
+  .signpost .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+.sp-board {
+  position: relative;
+  width: min(100cqw, 100cqh); aspect-ratio: 1;
+  display: grid; grid-template: repeat(var(--n), minmax(0, 1fr)) / repeat(var(--n), minmax(0, 1fr));
+  gap: 1px;
+  border: 2px solid var(--sp-box); border-radius: 12px; overflow: hidden;
+  background: var(--sp-line);
+  touch-action: none; cursor: pointer;
+}
+.sp-board > div { display: contents; }
+.sp {
+  position: relative; container-type: size;
+  background: var(--open); color: var(--ink);
+  line-height: 1;
+}
+/* Number top left, arrow bottom right, so neither sits on the other. */
+.sp b { position: absolute; left: 7cqw; top: 7cqh; font-size: 36cqh; font-weight: 600; letter-spacing: -0.03em; color: var(--sp-own); }
+.sp.given b { font-weight: 800; color: var(--ink); }
+.sp.chain b { font-size: 32cqh; color: var(--ink); }
+/* Linked at both ends, or the one end that 1 and the last square have. */
+.sp.done b { color: color-mix(in srgb, var(--ink) 67%, transparent); }
+.sp svg { position: absolute; right: 6cqw; bottom: 6cqh; width: 54cqw; height: 54cqh; overflow: visible; }
+.sp .dot { position: absolute; left: 10cqw; bottom: 11cqh; width: 13cqw; height: 13cqh; }
+.dot { border-radius: 50%; background: var(--ink-2); }
+
+/* Bold can still be used. Dim and smaller is done with. */
+.arrow path { fill: var(--ink); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+.arrow.used { scale: 0.76; }
+.arrow.used path { fill: color-mix(in srgb, var(--ink) 30%, transparent); stroke: none; }
+.star path { fill: var(--gold); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+
+/* Chains: letters name them, and colors only help. The same in every theme. There are
+   enough for a 7×7 board full of pairs. Each is as far as it can be (in OKLab) from
+   those before it, so the first few letters differ most. Ink is at least 5:1 on all. */
+.sp.chain { background: var(--light); }
+[data-mode="dark"] .sp.chain { background: var(--dark); }
+.sp.c0 { --light: #f3c080; --dark: #7a4306; }
+.sp.c1 { --light: #65b8fe; --dark: #295ca5; }
+.sp.c2 { --light: #e490d0; --dark: #6c2768; }
+.sp.c3 { --light: #63c98e; --dark: #00580d; }
+.sp.c4 { --light: #52f0ff; --dark: #0e2b74; }
+.sp.c5 { --light: #b9f9a4; --dark: #035160; }
+.sp.c6 { --light: #cbc6e3; --dark: #69566b; }
+.sp.c7 { --light: #f8907f; --dark: #630029; }
+.sp.c8 { --light: #b3b396; --dark: #98374a; }
+.sp.c9 { --light: #a2d9bd; --dark: #6a499b; }
+.sp.c10 { --light: #bdc75e; --dark: #441866; }
+.sp.c11 { --light: #b6a0fb; --dark: #403f7b; }
+.sp.c12 { --light: #fee47a; --dark: #4a4930; }
+.sp.c13 { --light: #ffb0cf; --dark: #143e00; }
+.sp.c14 { --light: #57c4ce; --dark: #662609; }
+.sp.c15 { --light: #dea645; --dark: #893c79; }
+.sp.c16 { --light: #d0e8fe; --dark: #7d1e3d; }
+.sp.c17 { --light: #afaeca; --dark: #572d44; }
+.sp.c18 { --light: #efd0c1; --dark: #043753; }
+.sp.c19 { --light: #9afbdf; --dark: #245f4b; }
+.sp.c20 { --light: #e7ae9f; --dark: #4c5a09; }
+.sp.c21 { --light: #97d5eb; --dark: #580a4b; }
+.sp.c22 { --light: #a4bbff; --dark: #6a5b44; }
+.sp.c23 { --light: #40d9c1; --dark: #744244; }
+
+/* Marks differ in shape as well as color: inverted is selected, a solid ring can
+   come next, and dashes could lead here. */
+.sp::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.sp.from::after { inset: 2px; border: 2px dashed var(--sp-ring); border-radius: 5px; }
+.sp.to { background: color-mix(in srgb, var(--accent) 26%, var(--open)); }
+.sp.to::after { inset: 0; border: 2.5px solid var(--sp-ring); border-radius: 0; }
+/* Inverted: the marks take the board's color, and the square takes theirs. */
+.sp.sel { --ink: var(--open); --ink-2: var(--open); --sp-own: var(--open); background: var(--sp-ring); }
+/* Backward: the way in stands out, not the arrow. */
+.sp.sel.back svg { opacity: 0.35; }
+.sp.sel.back .dot { width: 24cqw; height: 24cqh; }
+.sp.over { background: color-mix(in srgb, var(--accent) 55%, var(--open)); }
+/* What a square would say if the drag ended here. */
+.sp.ghost b { opacity: 0.6; }
+.sp.ghost.done b { opacity: 0.8; }
+.sp.bad:not(.sel) { background: color-mix(in srgb, var(--danger) 14%, var(--open)); }
+.sp.bad::after { inset: 0; border: 2.5px solid var(--danger); border-radius: 0; }
+.sp.bad:not(.sel) b { color: color-mix(in srgb, var(--danger) 72%, var(--ink)); opacity: 1; }
+.sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
+
+.sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }
+.sp.wrong { background: color-mix(in srgb, var(--danger) 18%, var(--open)); }
+.sp.wrong::after { inset: 0; border: 3px solid var(--danger); }
+.sp.key { background: color-mix(in srgb, var(--gold) 26%, var(--open)); }
+.sp.key::after { inset: 0; border: 4px solid var(--gold); }
+.sp.out::after {
+  inset: 8%; opacity: 0.6;
+  background: linear-gradient(45deg, transparent 47%, var(--danger) 47% 53%, transparent 53%),
+              linear-gradient(-45deg, transparent 47%, var(--danger) 47% 53%, transparent 53%);
+}
+
+.sp-board.solved { cursor: default; }
+.sp-board.solved .sp { background: color-mix(in srgb, var(--accent) 12%, var(--open)); transition: background 0.6s; }
+
+/* ---------- Dragging ---------- */
+.sp-line { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; visibility: hidden;
+  /* A light edge, so it shows on the selected square too. */
+  filter: drop-shadow(0 0 1px var(--open)) drop-shadow(0 0 1px var(--open)) drop-shadow(0 0 1px var(--open));
+}
+.dragging .sp-line { visibility: visible; }
+.sp-line line { stroke: var(--sp-ring); stroke-width: 0.06; stroke-linecap: round; }
+.sp-line path { fill: var(--sp-ring); }
+.sp-preview {
+  position: fixed; z-index: 5; pointer-events: none;
+  display: grid; grid-template-columns: 72px 72px; grid-auto-rows: 72px; gap: 6px; padding: 6px;
+  border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1.5px var(--sp-box), var(--shadow);
+}
+.sp-preview[hidden] { display: none; }
+.sp-preview .sp { border-radius: 8px; overflow: hidden; }
+.sp-preview .sp::after { content: none; }
+.sp-preview .sp.none { background: none; border: 2px dashed var(--sp-line); }
+
+/* ---------- Legend ---------- */
+.sp-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.sp-legend li { display: flex; align-items: center; gap: 12px; }
+.sp-legend svg { width: 22px; height: 22px; }
+.sp-legend .dot { width: 9px; height: 9px; margin: 0 6.5px; }
+.sp-legend .dot.in { width: 16px; height: 16px; margin: 0 3px; }

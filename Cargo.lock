@@ -481,6 +481,13 @@ name = "dally-rng"
 version = "0.1.0"
 
 [[package]]
+name = "dally-signpost"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-solitaire"
 version = "0.1.0"
 dependencies = [
@@ -499,6 +506,7 @@ name = "dally-wasm"
 version = "0.1.0"
 dependencies = [
  "dally-minesweeper",
+ "dally-signpost",
  "dally-solitaire",
  "dally-sudoku",
  "wasm-bindgen",

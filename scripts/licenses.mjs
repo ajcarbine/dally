@@ -85,7 +85,7 @@ const section = (title, text) => `${rule}\n${title}\n${rule}\n\n${text.trim()}\n
 const out = [
   section("Dally", read("LICENSE")),
   section("Dally's card backs", read("web/src/card-backs/LICENSE")),
-  section("Simon Tatham's Portable Puzzle Collection (Minesweeper's generator and solver)", read("THIRD_PARTY_LICENSE-puzzles.txt")),
+  section("Simon Tatham's Portable Puzzle Collection (Minesweeper's and Signpost's generators and solvers)", read("THIRD_PARTY_LICENSE-puzzles.txt")),
   ...[...groups].map(([text, names]) => section(names.join("\n"), text)),
 ].join("\n");
 

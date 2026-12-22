@@ -1,0 +1,10 @@
+[package]
+name = "dally-signpost"
+description = "Signpost core: Simon Tatham's generator and solver, ported to Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

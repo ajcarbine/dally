@@ -28,6 +28,14 @@ const sudokuArt = () =>
 const cardsArt = () =>
   `<div class="art-cards"><i style="left:4%;transform:rotate(-10deg)">A</i><i style="left:30%;color:var(--danger)">♥</i><i style="left:56%;transform:rotate(10deg)">K</i></div>`;
 
+const signpostArt = () => {
+  // Turns are eighths, clockwise from up.
+  const layout: [string, number][] = [["1", 2], ["2", 3], ["", 4], ["", 1], ["", 6], ["3", 4]];
+  return `<div class="art-signpost">${layout
+    .map(([n, turn]) => `<i><b>${n}</b><svg viewBox="0 0 24 24" class="${n && n !== "3" ? "used" : ""}"><path transform="rotate(${turn * 45} 12 12) translate(0 ${turn % 2 ? -1.65 : 0})" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg></i>`)
+    .join("")}</div>`;
+};
+
 export function renderHome(root: HTMLElement) {
   root.innerHTML = `
     <main class="screen home">
@@ -47,6 +55,10 @@ export function renderHome(root: HTMLElement) {
           <div class="art">${cardsArt()}</div>
           <div><h2>Solitaire</h2><p>Klondike and FreeCell. Every deal can be won.</p></div>
         </button>
+        <button class="game-card" data-go="signpost">
+          <div class="art">${signpostArt()}</div>
+          <div><h2>Signpost</h2><p>Follow the arrows to link every square.</p></div>
+        </button>
       </section>
       <section class="appearance" aria-label="Appearance">
         <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
@@ -59,7 +71,7 @@ export function renderHome(root: HTMLElement) {
           .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
           .join("")}</div>
       </section>
-      <footer>Minesweeper generation uses Simon Tatham's no-guess algorithm from his Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
+      <footer>Minesweeper and Signpost use Simon Tatham's puzzle generators from his Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
     </main>`;
   const syncAppearance = () => {
     const { theme, mode } = appearance();

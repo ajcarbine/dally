@@ -2,6 +2,7 @@
 //! wrapper here; the UI talks only to these.
 
 use dally_minesweeper as ms;
+use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
 use wasm_bindgen::prelude::*;
@@ -338,5 +339,144 @@ impl Solitaire {
     /// Undefined if no way can be found.
     pub fn hint(&mut self) -> Option<Vec<u8>> {
         self.game.hint().map(|m| vec![m.from, m.to, m.count])
+    }
+}
+
+/// Squares are in reading order. A link leads from one square to the next.
+#[wasm_bindgen]
+pub struct Signpost {
+    game: sp::Game,
+}
+
+#[wasm_bindgen]
+impl Signpost {
+    /// A `size` × `size` puzzle, 4 to 7. With `corners`, the path runs from the
+    /// top left to the bottom right.
+    #[wasm_bindgen(constructor)]
+    pub fn new(size: u8, corners: bool, seed_hi: u32, seed_lo: u32) -> Signpost {
+        Signpost { game: sp::Game::new(size as usize, corners, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Signpost> {
+        sp::Game::load(data).map(|game| Signpost { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> u8 {
+        self.game.puzzle().grid.w as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Which way each arrow points: 0–7, clockwise from up.
+    pub fn directions(&self) -> Vec<u8> {
+        self.game.puzzle().grid.dirs.clone()
+    }
+    pub fn givens(&self) -> Vec<u8> {
+        self.game.puzzle().givens.clone()
+    }
+    /// Known numbers, printed ones included. 0 elsewhere.
+    pub fn numbers(&self) -> Vec<u8> {
+        self.game.position().numbers
+    }
+    /// The letter of each chain without a number, from 1. 0 elsewhere.
+    pub fn letters(&self) -> Vec<u8> {
+        self.game.letters().to_vec()
+    }
+    /// How far along its chain each square is, from 0.
+    pub fn places(&self) -> Vec<u8> {
+        self.game.places()
+    }
+    /// The square each one leads to, 255 for none.
+    pub fn next(&self) -> Vec<u8> {
+        self.game.next().to_vec()
+    }
+    /// The square that leads to each one, 255 for none.
+    pub fn prev(&self) -> Vec<u8> {
+        self.game.position().prev
+    }
+
+    /// Squares this one's arrow could be linked to.
+    pub fn targets(&self, cell: u32) -> Vec<u32> {
+        indices(self.game.position().targets(cell as usize))
+    }
+    /// Squares whose arrow could be linked to this one.
+    pub fn sources(&self, cell: u32) -> Vec<u32> {
+        indices(self.game.position().sources(cell as usize))
+    }
+    /// Consecutive numbers where the first doesn't point at the second.
+    pub fn clashes(&self) -> Vec<u32> {
+        indices(self.game.clashes())
+    }
+    /// Squares whose link isn't the solution's.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// 0 linked, 1 not allowed, 2 the numbers have no room for it.
+    pub fn link(&mut self, from: u32, to: u32) -> u8 {
+        self.game.link(from as usize, to as usize).map_or_else(|why| why as u8, |()| 0)
+    }
+    /// What the board would say if two squares were linked, or undefined if they
+    /// can't be. As the conflict (0 none, 1 leaves numbers that can't connect,
+    /// 2 no room), then five numbers for each square that would change: the
+    /// square, its number, letter, and place, and 1 if it's part of the conflict.
+    pub fn preview(&self, from: u32, to: u32) -> Option<Vec<u8>> {
+        self.game.preview(from as usize, to as usize).map(|p| {
+            let changes = p.changes.iter().flat_map(|c| {
+                [c.cell as u8, c.label.number, c.label.letter, c.label.place, c.bad as u8]
+            });
+            std::iter::once(p.conflict as u8).chain(changes).collect()
+        })
+    }
+    #[wasm_bindgen(js_name = canCut)]
+    pub fn can_cut(&self, cell: u32) -> bool {
+        self.game.cuttable(cell as usize).is_some()
+    }
+    /// Take away the link out of a square, or if it has none, the one into it.
+    pub fn cut(&mut self, cell: u32) -> bool {
+        self.game.cut(cell as usize)
+    }
+    #[wasm_bindgen(js_name = cutMistakes)]
+    pub fn cut_mistakes(&mut self) -> bool {
+        self.game.cut_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares whose links changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares whose links changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next link, or undefined if solved or a link is wrong. As
+    /// from, to, reason, then the squares ruled out only by counting.
+    /// Reasons: 0 consecutive numbers, 1 `from` has one way out, 2 `to` has one
+    /// way in.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|s| {
+            let mut out = vec![s.from as u32, s.to as u32, s.reason as u32];
+            out.extend(indices(s.crowded));
+            out
+        })
     }
 }

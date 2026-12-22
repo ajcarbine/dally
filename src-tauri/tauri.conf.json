@@ -27,7 +27,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "Minesweeper, Sudoku, and Solitaire, with no ads",
+    "shortDescription": "Minesweeper, Sudoku, Solitaire, and Signpost, with no ads",
     "copyright": "© 2026 We Deftly LLC",
     "license": "MIT AND LicenseRef-Dally-Card-Backs",
     "resources": {
