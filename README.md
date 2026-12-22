@@ -79,7 +79,7 @@ Setting up deploys, once:
 3. On GitHub, under Settings → Environments, add an environment named `production`. Set its deployment branches to selected branches, and add `main`. Then add the token and the account ID to it as the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Kept there, rather than as repository secrets, only a run on `main` can read them.
 4. In the Cloudflare dashboard, open Workers & Pages → dally → Custom domains, and add `dally.wedeftly.com`.
 
-The deploy job pins Wrangler to an exact version, so a new release never runs with the token before someone has chosen it. To update it, change the version in `.github/workflows/ci.yml`, in `.claude/launch.json`, and here.
+The deploy job pins Wrangler to an exact version, so a new release never runs with the token before someone has chosen it. To update it, change the version in `.github/workflows/ci.yml` and here.
 
 ## Home screen
 

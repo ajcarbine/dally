@@ -5,3 +5,5 @@ web/src/wasm/pkg/
 web/public/licenses.txt
 .DS_Store
 .wrangler/
+.claude/
+CLAUDE.md
