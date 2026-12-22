@@ -16,9 +16,11 @@ const DIFFS: Record<Diff, { label: string; long: number; short: number; mines: n
 const SAVE_KEY = "dally.minesweeper.v1";
 const LONG_PRESS_MS = 340;
 const MIN_CELL = 12, MAX_CELL = 48;
-const FLAT_BELOW = 24; // smaller squares than this are drawn plainly, with thinner gaps
+const RESHAPE_BELOW = 24; // Hard changes shape rather than have smaller squares than this
+// Phones, upright or sideways, get flat tiles and thin gaps. It goes by screen, not square, so every difficulty looks alike.
+const phone = matchMedia("(max-width: 520px), (max-height: 480px)");
 
-const gapFor = (cell: number) => (cell < FLAT_BELOW ? 1 : Math.max(2, cell * 0.08));
+const gapFor = (cell: number) => (phone.matches ? 1 : Math.max(2, cell * 0.08));
 
 /** The largest square, in pixels, that fits a whole board in the space. */
 function cellFor(w: number, h: number, W: number, H: number) {
@@ -117,7 +119,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     const area = w * h;
     let best: [number, number] = [w, h];
     let size = cellFor(w, h, W, H);
-    if (size >= FLAT_BELOW) return [w, h, mines];
+    if (size >= RESHAPE_BELOW) return [w, h, mines];
     for (let cols = 12; cols <= 40; cols++) {
       const rows = Math.round(area / cols);
       const next = cellFor(cols, rows, W, H);
@@ -159,7 +161,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     const cell = cellFor(game.width, game.height, stage.clientWidth, stage.clientHeight);
     boardEl.style.setProperty("--cell", `${cell}px`);
     boardEl.style.setProperty("--gap", `${gapFor(cell)}px`);
-    boardEl.classList.toggle("flat", cell < FLAT_BELOW);
+    boardEl.classList.toggle("flat", phone.matches);
   }
 
   /* ---------- Rendering ---------- */

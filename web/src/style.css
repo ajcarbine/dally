@@ -243,7 +243,7 @@ button { font: inherit; color: inherit; }
   box-shadow: 0 0 0 2.5px var(--ink); pointer-events: none;
 }
 
-/* Small squares: plain tiles, so a big board on a phone stays calm and its numbers stand out. */
+/* Phones: plain tiles, so a big board stays calm and its numbers stand out. */
 .board.flat { border-radius: 6px; }
 .board.flat .cell { border-radius: 12%; font-size: calc(var(--cell) * 0.7); }
 .board.flat .cell.h, .board.flat .cell.f { background: var(--tile-bot); box-shadow: none; transform: none; }
