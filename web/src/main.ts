@@ -7,6 +7,7 @@ import { mountSudoku } from "./games/sudoku";
 import { renderLicenses } from "./licenses";
 import { initWasm } from "./wasm";
 import { initTheme } from "./theme";
+import { isStale, startUpdates } from "./update";
 
 initTheme();
 
@@ -22,12 +23,15 @@ type Unmount = () => void;
 const app = document.getElementById("app")!;
 let unmount: Unmount | null = null;
 
+const path = () => location.hash.replace(/^#\/?/, "");
+
 async function route() {
+  // Another tab moved to a newer version while a game was open here.
+  if (isStale()) return location.reload();
   unmount?.();
   unmount = null;
   app.replaceChildren();
-  const path = location.hash.replace(/^#\/?/, "");
-  switch (path) {
+  switch (path()) {
     case "minesweeper":
       await initWasm();
       unmount = mountMinesweeper(app);
@@ -58,10 +62,5 @@ window.addEventListener("hashchange", route);
 route();
 
 // The web version keeps its files on the device so it plays offline
-// (web/service-worker.js). The native apps ship with theirs, so only browsers ask.
-// Browsers allow this only over https or on localhost; elsewhere it quietly fails.
-if (import.meta.env.PROD && "serviceWorker" in navigator && !("__TAURI_INTERNALS__" in window)) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
-}
+// (web/service-worker.js).
+window.addEventListener("load", () => startUpdates(() => path() === ""));

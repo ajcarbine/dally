@@ -13,7 +13,7 @@ export const icons = {
   options: svg(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`),
   close: svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
   hint: svg(`<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>`),
-  refresh: svg(`<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>`),
+  refresh: svg(`<path d="M19.5 14.8A8 8 0 1117.7 6.3L20 8.7"/><path d="M20 4v4.7h-4.7"/>`),
   flagOutline: svg(`<path d="M6 21V4"/><path d="M6 4.5l12 4.5-12 4.5"/>`),
   // Solid glyphs for the board.
   flag: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21.5V3.5" style="stroke:var(--pole)" stroke-width="2.4" stroke-linecap="round"/><path d="M8 3.6l11.5 4.9L8 13.4z" style="fill:var(--danger)"/><ellipse cx="7" cy="21.4" rx="4" ry="1.3" style="fill:var(--pole)" opacity=".3"/></svg>`,
