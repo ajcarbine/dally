@@ -147,8 +147,8 @@ Link every square into one path, from 1 to the last number, by following the arr
   - Or drag from one square to the next. On a touch screen, a preview above your finger shows both squares.
   - While you drag, a square shows the number it would get, or the letter. It turns red if that number is taken or couldn't connect.
   - Right-click a square, or hold it, to go backward: then pick or drag to the square that leads to it. Doing it again on the selected square turns round.
-  - An arrow is a bold outline until it's used, then solid gray. A dot marks a square that nothing leads to yet.
-  - Chains without a number get a letter as well as a color: a, a+1, a+2.
+  - An arrow is bold until it's used, then dim and smaller. A dot marks a square that nothing leads to yet.
+  - Chains without a number get a letter as well as a color: a, a+1, a+2. There are 24 colors, enough for every chain to have its own.
   - Unlink takes away the link out of the selected square or, if it has none, the link into it.
   - Consecutive numbers link by themselves when a new link puts them in line.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.

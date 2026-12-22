@@ -2,15 +2,10 @@
   --sp-line: color-mix(in srgb, var(--ink) 20%, var(--open));
   --sp-box: color-mix(in srgb, var(--ink) 62%, var(--open));
   --sp-own: color-mix(in srgb, var(--accent) 45%, var(--ink));
-  --sp-used: color-mix(in srgb, var(--ink) 70%, var(--open));
   --sp-ring: color-mix(in srgb, var(--accent) 75%, var(--ink));
   --sp-bad: color-mix(in srgb, var(--danger) 38%, var(--ink));
   --sp-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
-  /* How much of a chain's color goes in its squares: enough to tell chains apart,
-     little enough that ink reads clearly on all of them. */
-  --sp-tint: 26%;
 }
-[data-mode="dark"] .signpost { --sp-tint: 34%; }
 
 /* ---------- Layout ---------- */
 /* Narrow: board above, buttons in reach of the thumb. */
@@ -64,21 +59,41 @@
 .sp .dot { position: absolute; left: 10cqw; bottom: 11cqh; width: 13cqw; height: 13cqh; }
 .dot { border-radius: 50%; background: var(--ink-2); }
 
-/* Open and bold can still be used. Filled in and gray is done with. */
-.arrow path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
-.arrow.used path { fill: var(--sp-used); stroke: var(--sp-used); stroke-width: 1; }
+/* Bold can still be used. Dim and smaller is done with. */
+.arrow path { fill: var(--ink); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+.arrow.used { scale: 0.76; }
+.arrow.used path { fill: color-mix(in srgb, var(--ink) 30%, transparent); stroke: none; }
 .star path { fill: var(--gold); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
 
-/* Chains: letters name them, and colors only help. */
-.sp.chain { background: color-mix(in srgb, var(--c) var(--sp-tint), var(--open)); }
-.sp.c0 { --c: #e07b00; }
-.sp.c1 { --c: #0d8bd9; }
-.sp.c2 { --c: #2f9e44; }
-.sp.c3 { --c: #d6336c; }
-.sp.c4 { --c: #b59a00; }
-.sp.c5 { --c: #7c4dff; }
-.sp.c6 { --c: #00a39b; }
-.sp.c7 { --c: #a0623a; }
+/* Chains: letters name them, and colors only help. The same in every theme. There are
+   enough for a 7×7 board full of pairs. Each is as far as it can be (in OKLab) from
+   those before it, so the first few letters differ most. Ink is at least 5:1 on all. */
+.sp.chain { background: var(--light); }
+[data-mode="dark"] .sp.chain { background: var(--dark); }
+.sp.c0 { --light: #f3c080; --dark: #7a4306; }
+.sp.c1 { --light: #65b8fe; --dark: #295ca5; }
+.sp.c2 { --light: #e490d0; --dark: #6c2768; }
+.sp.c3 { --light: #63c98e; --dark: #00580d; }
+.sp.c4 { --light: #52f0ff; --dark: #0e2b74; }
+.sp.c5 { --light: #b9f9a4; --dark: #035160; }
+.sp.c6 { --light: #cbc6e3; --dark: #69566b; }
+.sp.c7 { --light: #f8907f; --dark: #630029; }
+.sp.c8 { --light: #b3b396; --dark: #98374a; }
+.sp.c9 { --light: #a2d9bd; --dark: #6a499b; }
+.sp.c10 { --light: #bdc75e; --dark: #441866; }
+.sp.c11 { --light: #b6a0fb; --dark: #403f7b; }
+.sp.c12 { --light: #fee47a; --dark: #4a4930; }
+.sp.c13 { --light: #ffb0cf; --dark: #143e00; }
+.sp.c14 { --light: #57c4ce; --dark: #662609; }
+.sp.c15 { --light: #dea645; --dark: #893c79; }
+.sp.c16 { --light: #d0e8fe; --dark: #7d1e3d; }
+.sp.c17 { --light: #afaeca; --dark: #572d44; }
+.sp.c18 { --light: #efd0c1; --dark: #043753; }
+.sp.c19 { --light: #9afbdf; --dark: #245f4b; }
+.sp.c20 { --light: #e7ae9f; --dark: #4c5a09; }
+.sp.c21 { --light: #97d5eb; --dark: #580a4b; }
+.sp.c22 { --light: #a4bbff; --dark: #6a5b44; }
+.sp.c23 { --light: #40d9c1; --dark: #744244; }
 
 /* Marks differ in shape as well as color: inverted is selected, a solid ring can
    come next, and dashes could lead here. */
@@ -87,7 +102,7 @@
 .sp.to { background: color-mix(in srgb, var(--accent) 26%, var(--open)); }
 .sp.to::after { inset: 0; border: 2.5px solid var(--sp-ring); border-radius: 0; }
 /* Inverted: the marks take the board's color, and the square takes theirs. */
-.sp.sel { --ink: var(--open); --ink-2: var(--open); --sp-own: var(--open); --sp-used: var(--open); background: var(--sp-ring); }
+.sp.sel { --ink: var(--open); --ink-2: var(--open); --sp-own: var(--open); background: var(--sp-ring); }
 /* Backward: the way in stands out, not the arrow. */
 .sp.sel.back svg { opacity: 0.35; }
 .sp.sel.back .dot { width: 24cqw; height: 24cqh; }

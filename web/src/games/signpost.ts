@@ -39,7 +39,7 @@ const NO_ROOM = 2;
 
 const DIRECTIONS = ["up", "up and right", "right", "down and right", "down", "down and left", "left", "up and left"];
 
-/** A bold outline until it's used, then filled in gray. */
+/** Bold until it's used, then dim and smaller. */
 const arrow = (dir: number, used: boolean) =>
   `<svg class="arrow${used ? " used" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${dir * 45} 12 12)" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg>`;
 const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9-6.2-3.4-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
@@ -190,7 +190,7 @@ export function mountSignpost(root: HTMLElement): () => void {
 
       let cls = "sp";
       if (givens[i]) cls += " given";
-      if (letters[i]) cls += ` chain c${(letters[i] - 1) % 8}`;
+      if (letters[i]) cls += ` chain c${letters[i] - 1}`;
       if (i === selected) cls += back ? " sel back" : " sel";
       if (targets.includes(i)) cls += " to";
       if (others.includes(i)) cls += " from";
