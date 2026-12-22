@@ -183,6 +183,9 @@ export function mountSudoku(root: HTMLElement): () => void {
   );
   const shown: string[] = new Array(81).fill("");
 
+  /** One digit can't belong in several squares picked together, so there it's always a note. */
+  const noting = () => noteMode || selection.size > 1;
+
   function paint() {
     values = game.values();
     const notes = game.notes();
@@ -243,9 +246,9 @@ export function mountSudoku(root: HTMLElement): () => void {
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
     hintBtn.disabled = checkBtn.disabled = solved;
-    notesBtn.classList.toggle("on", noteMode);
-    notesBtn.setAttribute("aria-pressed", String(noteMode));
-    padEl.classList.toggle("notes", noteMode || selection.size > 1);
+    notesBtn.classList.toggle("on", noting());
+    notesBtn.setAttribute("aria-pressed", String(noting()));
+    padEl.classList.toggle("notes", noting());
     digitBtns.forEach((b, k) => {
       b.classList.toggle("done", values.filter((v) => v === k + 1).length >= 9);
       b.setAttribute("aria-pressed", String(armed === k + 1));
@@ -349,8 +352,7 @@ export function mountSudoku(root: HTMLElement): () => void {
   function digit(d: number, asNote = false) {
     if (game.solved) return;
     if (!selection.size) return arm(d);
-    // One digit can't belong in several squares picked together, so there it's always a note.
-    enter([...selection], d, asNote || noteMode || selection.size > 1);
+    enter([...selection], d, asNote || noting());
   }
 
   function erase() {
@@ -372,6 +374,11 @@ export function mountSudoku(root: HTMLElement): () => void {
   const redo = () => step(() => game.redo());
 
   function toggleNotes() {
+    if (selection.size > 1) {
+      // Several squares only take notes, so turning notes off goes back to one.
+      noteMode = false;
+      return select([cursor]);
+    }
     noteMode = !noteMode;
     paint();
   }
@@ -438,6 +445,7 @@ export function mountSudoku(root: HTMLElement): () => void {
   }
 
   /* ---------- Pointer ---------- */
+  const DRAG_START = 1 / 3; // of a square, past its edge
   const cellAt = (e: PointerEvent) => {
     const r = boardEl.getBoundingClientRect();
     const x = Math.floor(((e.clientX - r.left) / r.width) * 9);
@@ -445,9 +453,18 @@ export function mountSudoku(root: HTMLElement): () => void {
     return x >= 0 && x < 9 && y >= 0 && y < 9 ? y * 9 + x : -1;
   };
 
+  /** How far the pointer is outside a square, in squares. */
+  const outside = (e: PointerEvent, i: number) => {
+    const r = boardEl.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 9 - (i % 9);
+    const y = ((e.clientY - r.top) / r.height) * 9 - Math.floor(i / 9);
+    return Math.max(-x, x - 1, -y, y - 1);
+  };
+
   // Clicks on one square go: select it, switch notes on or off, then unselect it with notes off.
   // `again`: the press began on the square already selected.
-  let drag: { id: number; last: number; again: boolean } | null = null;
+  // `moved`: the pointer has gone far enough to be a drag, not a tap that slipped over the line.
+  let drag: { id: number; last: number; again: boolean; moved: boolean } | null = null;
 
   boardEl.addEventListener("pointerdown", (e) => {
     const i = cellAt(e);
@@ -460,7 +477,7 @@ export function mountSudoku(root: HTMLElement): () => void {
     }
     boardEl.setPointerCapture(e.pointerId);
     const adding = e.shiftKey || e.ctrlKey || e.metaKey;
-    drag = { id: e.pointerId, last: i, again: !adding && selection.size === 1 && selection.has(i) };
+    drag = { id: e.pointerId, last: i, again: !adding && selection.size === 1 && selection.has(i), moved: false };
     if (drag.again) return;
     if (adding && selection.has(i)) select([...selection].filter((c) => c !== i));
     else select(adding ? [...selection, i] : [i]);
@@ -469,6 +486,8 @@ export function mountSudoku(root: HTMLElement): () => void {
     if (!drag || e.pointerId !== drag.id) return;
     const i = cellAt(e);
     if (i < 0 || i === drag.last) return;
+    if (!drag.moved && outside(e, drag.last) < DRAG_START) return;
+    drag.moved = true;
     drag.last = i;
     drag.again = false;
     if (!selection.has(i)) select([...selection, i]);

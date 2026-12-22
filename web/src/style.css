@@ -115,7 +115,11 @@ button { font: inherit; color: inherit; }
 
 /* ---------- Home ---------- */
 .home { max-width: 880px; width: 100%; margin: 0 auto; gap: 28px; }
-.home header { padding-top: 6vh; }
+.home header { padding-top: 6vh; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.update { display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 14px; }
+.update[hidden] { display: none; }
+.update.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .wordmark { display: flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 800; letter-spacing: -0.03em; }
 .wordmark img { width: 44px; height: 44px; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }

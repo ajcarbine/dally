@@ -1,3 +1,4 @@
+import { bindUpdate, updateHtml } from "./update";
 import { appearance, MODES, setAppearance, THEMES, type Mode, type ThemeName } from "./theme";
 
 const minesArt = () => {
@@ -41,6 +42,7 @@ export function renderHome(root: HTMLElement) {
     <main class="screen home">
       <header>
         <div class="wordmark"><img src="/icon.svg" alt="" />Dally</div>
+        ${updateHtml}
       </header>
       <section class="shelf" aria-label="Games">
         <button class="game-card" data-go="minesweeper">
@@ -96,6 +98,7 @@ export function renderHome(root: HTMLElement) {
     }),
   );
   syncAppearance();
+  bindUpdate(root);
   root.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) =>
     b.addEventListener("click", () => (location.hash = `#/${b.dataset.go}`)),
   );

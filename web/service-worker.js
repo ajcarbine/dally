@@ -13,8 +13,12 @@ self.addEventListener("install", (event) => {
       // Skip the browser's own cache, so every file comes from this build.
       .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: "reload" })))),
   );
-  // No skipWaiting(): a newer build waits until no page is using this one, so an
-  // open game never mixes files from two builds.
+  // No skipWaiting() here: a newer build waits until no page is using this one, or
+  // until someone asks for it on the home screen (web/src/update.ts).
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "update") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

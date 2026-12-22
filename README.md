@@ -59,7 +59,9 @@ npm run tauri ios dev
 
 The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloudflare Pages. Each push to `main` deploys there once the tests and the web build pass (`.github/workflows/ci.yml`). To run that again with no new commit, for example after a failed deploy, open Actions → CI → Run workflow, and pick `main`. `wrangler.toml` names the Pages project, and `web/public/_headers` sets its headers.
 
-- **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files (`vite.config.ts`). A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you. This only works over https or on `localhost`, so not on the dev server reached over Wi-Fi.
+- **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files (`vite.config.ts`). A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you.
+- **Updating.** Dally looks for a new deploy each time it's opened or brought back to the front. Once one has downloaded, the home screen shows an Update button that switches to it right away. Until then, the button there checks for one, then downloads it and switches. A game open in another tab stays as it is until you leave it. Saved games and options are kept (`web/src/update.ts`).
+- **Https.** Offline play and updates only work over https or on `localhost`, so not on the dev server reached over Wi-Fi.
 - **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` come from `src-tauri/icons`.
 - **Trying a build the way Cloudflare serves it,** headers and offline play included:
 
@@ -107,7 +109,7 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 - **Play.**
   - Pick a square, then a digit. Or pick the digit first (with no square selected, or by holding it down), then tap each square it goes in. There's no mode to switch.
   - Click the selected square to switch notes on or off, and once more to unselect it and leave notes off. Esc or a click outside the board also clears the selection.
-  - Drag across squares, or use Shift with the arrow keys, to select several. Digits then go in as notes.
+  - Drag across squares, or use Shift with the arrow keys, to select several. Notes switches on while they're selected, since one digit can't go in them all. Switching it off goes back to one square. A tap that slips just over the line still selects one square.
   - Placing a digit clears it from the notes it rules out. Erasing a digit brings back the notes that were under it.
   - Undo and redo are unlimited, cover every action including Start over, and survive closing the app.
   - Hint works in steps: where to look, then why, then it makes the move if you ask. The cross, or Esc, dismisses it and changes nothing else. It points out a wrong digit before anything else.
