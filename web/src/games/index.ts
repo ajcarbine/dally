@@ -1,9 +1,11 @@
 // Every game Dally has. The home screen and the routes both come from this list, so a new
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
+import { bubble } from "../bubble-sets";
 import { mountMinesweeper } from "./minesweeper";
 import { mountSignpost } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSudoku } from "./sudoku";
+import { mountWindfall } from "./windfall";
 
 export interface Game {
   /** Its address (`#/id`), and how a pin is saved, so it can't change later. */
@@ -15,6 +17,8 @@ export interface Game {
   art: () => string;
   /** Shows the game, and returns what takes it down again. */
   mount: (root: HTMLElement) => () => void;
+  /** Being tried out: its address works, but it isn't on the home screen. */
+  unlisted?: boolean;
 }
 
 const minesArt = () => {
@@ -53,9 +57,17 @@ const signpostArt = () => {
     .join("")}</div>`;
 };
 
+const windfallArt = () => {
+  // Colors by row, hanging from the top, with one on its way up.
+  const rows = [[1, 1, 3, 3, 2], [4, 1, 3, 2], [4, 4, 0, 2, 2]];
+  const hung = rows.flatMap((row, r) => row.map((k, c) => bubble(k, c + 0.5 + (r % 2) / 2, r * 0.866 + 0.5)));
+  return `<svg class="art-windfall" viewBox="0 0 5 4.4" aria-hidden="true">${hung.join("")}${bubble(3, 2.5, 3.8)}</svg>`;
+};
+
 export const GAMES: Game[] = [
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },
+  { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall },
 ];

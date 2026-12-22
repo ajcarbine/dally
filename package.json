@@ -2,7 +2,7 @@
   "name": "dally",
   "private": true,
   "version": "0.1.0",
-  "license": "MIT",
+  "license": "MIT AND LicenseRef-Dally-Card-Backs AND LicenseRef-Dally-Bubbles",
   "author": "We Deftly LLC",
   "type": "module",
   "scripts": {

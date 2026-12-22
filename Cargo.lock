@@ -509,7 +509,15 @@ dependencies = [
  "dally-signpost",
  "dally-solitaire",
  "dally-sudoku",
+ "dally-windfall",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "dally-windfall"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
 ]
 
 [[package]]

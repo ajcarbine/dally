@@ -15,4 +15,5 @@ dally-minesweeper = { path = "../minesweeper" }
 dally-signpost = { path = "../signpost" }
 dally-solitaire = { path = "../solitaire" }
 dally-sudoku = { path = "../sudoku" }
+dally-windfall = { path = "../windfall" }
 wasm-bindgen = "=0.2.130"
