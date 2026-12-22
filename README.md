@@ -13,7 +13,7 @@ crates/
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
-  src/games/     One module per game screen
+  src/games/     One module per game screen, and the list of games
 src-tauri/       Native shell (bundles web/dist into a desktop/mobile app)
 ```
 
@@ -80,6 +80,12 @@ Setting up deploys, once:
 4. In the Cloudflare dashboard, open Workers & Pages → dally → Custom domains, and add `dally.wedeftly.com`.
 
 The deploy job pins Wrangler to an exact version, so a new release never runs with the token before someone has chosen it. To update it, change the version in `.github/workflows/ci.yml`, in `.claude/launch.json`, and here.
+
+## Home screen
+
+- Games are in alphabetical order. Pin a game to keep it at the top, in alphabetical order with any others you've pinned.
+- On phones, cards are two to a row and leave out the descriptions.
+- Only the pins are stored. Dally doesn't track what you play, so the order never changes on its own.
 
 ## Minesweeper
 
@@ -163,7 +169,7 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 ## Themes
 
-Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
+Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, at the top of the home screen.
 
 Each theme has its own card back for Solitaire: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
@@ -172,7 +178,8 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
 3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, and Signpost share.
-4. Add a route in `web/src/main.ts` and a card in `web/src/home.ts`.
+4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address.
+5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
