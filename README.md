@@ -10,6 +10,7 @@ crates/
   minesweeper/   Pure-Rust game core: Tatham's no-guess generator + solver, game state, tests
   sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
   solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
+  signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen
@@ -132,6 +133,30 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 - **Nothing is counted.** There's no timer, score, move count, or record of wins. Only the games you're on and your options are stored.
 - **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows, Space picks up, puts down, or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
 
+## Signpost
+
+Link every square into one path, from 1 to the last number, by following the arrows.
+
+- **Generation.** `crates/signpost/src/{solver,generator}.rs` is a port of `solve_single`, `new_game_fill`, and `new_game_strip` from Simon Tatham's Portable Puzzle Collection (`signpost.c`). A path is laid at random, then numbers are printed until the solver can finish, and any it doesn't need are taken away again. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of the smaller boards by brute force.
+- **Changes from the original.**
+  - The solver makes one link at a time, easiest first, so hints can explain each one.
+  - A link that the numbers have no room for is refused, rather than made and marked as an error.
+  - The RNG is xoshiro256** instead of SHA-1, so game IDs aren't interchangeable with Tatham's.
+- **Play.**
+  - Tap a square, then tap the one its arrow leads to. The squares it can reach are outlined, and those that could lead to it are dashed. Tap it again to unselect it.
+  - Or drag from one square to the next. On a touch screen, a preview above your finger shows both squares.
+  - An arrow is solid until it's used, then hollow. A dot marks a square that nothing leads to yet.
+  - Chains without a number get a letter as well as a color: a, a+1, a+2.
+  - Unlink takes away the link out of the selected square or, if it has none, the link into it.
+  - Consecutive numbers link by themselves when a new link puts them in line.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it makes the link if you ask. The cross, or Esc, dismisses it.
+  - Check says whether any link so far is wrong. Nothing is checked unless you ask, though consecutive numbers that can't connect are marked.
+  - Starting a new puzzle by accident is fine: Go back returns to the old one.
+  - Options cover those marks, whether the path runs from corner to corner, and which side the buttons sit on.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space selects or links, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it on the home screen.
@@ -142,12 +167,12 @@ Each theme has its own card back for Solitaire: a trellis of hearts for Dallianc
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku and Solitaire share.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, and Signpost share.
 4. Add a route in `web/src/main.ts` and a card in `web/src/home.ts`.
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 
