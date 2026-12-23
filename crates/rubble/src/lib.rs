@@ -4,8 +4,13 @@
 //! taken in small steps of one size, so a slow screen plays the same game as a
 //! fast one. There's no score.
 
+pub mod brick;
 pub mod game;
 pub mod layouts;
 
-pub use game::{Game, Hit, CELLS, HEIGHT, LIMIT, LINE, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
+pub use brick::{Brick, Kind, Power};
+pub use game::{
+    Drop, Event, Game, CELLS, DROP, HEIGHT, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, SLOW_FOR,
+    WIDE_FOR, WIDTH,
+};
 pub use layouts::LAYOUTS;

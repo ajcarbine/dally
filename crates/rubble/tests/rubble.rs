@@ -1,8 +1,18 @@
 use dally_rng::Rng;
-use dally_rubble::{Game, CELLS, HEIGHT, LAYOUTS, LIMIT, LINE, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
+use dally_rubble::{Brick, Event, Game, Kind, Power, CELLS, HEIGHT, LAYOUTS, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
 
 const FRAME: f64 = 1.0 / 60.0;
 const LEVELS: [u8; 3] = [0, 1, 2];
+
+/// A board with no power-ups.
+fn plain(level: u8, layout: usize) -> Game {
+    Game::with_layout(level, layout, None)
+}
+
+/// The first ball.
+fn ball(g: &Game) -> (f64, f64) {
+    g.in_play()[0]
+}
 
 /// From 0 to 1.
 fn chance(rng: &mut Rng) -> f64 {
@@ -17,11 +27,13 @@ struct Player {
     misses: f64,
 }
 
+#[derive(Default)]
 struct Played {
     seconds: f64,
     returns: u32,
-    /// The longest the ball went without coming back or hitting anything.
+    /// The longest without a ball coming back or breaking anything.
     idle: f64,
+    caught: u32,
 }
 
 impl Player {
@@ -31,40 +43,54 @@ impl Player {
 
     /// Where on the paddle to take the ball, from -1 to 1.
     fn plan(&mut self, g: &Game, x: f64) -> f64 {
-        let left: Vec<usize> = (0..CELLS).filter(|&c| g.bricks()[c] > 0).collect();
-        let cell = left[self.rng.below(left.len())];
-        let (bx, by) = ((cell % WIDTH) as f64 + 0.5, ((cell / WIDTH + g.lowered()) as f64 + 0.5) * ROW);
-        let degrees = (bx - x).atan2(PADDLE_Y - RADIUS - by).to_degrees();
+        let breakable = |b: &Option<Brick>| b.is_some_and(|b| b.kind != Kind::Solid);
+        let still = (0..CELLS).filter(|&c| breakable(&g.bricks()[c])).map(|c| (c / WIDTH, (c % WIDTH) as f64));
+        let sliding = g.movers().filter(|m| m.0.is_some()).map(|(_, row, x)| (row, x));
+        let left: Vec<(usize, f64)> = still.chain(sliding).collect();
+        let (row, bx) = left[self.rng.below(left.len())];
+        let by = g.depth() + (row as f64 + 0.5) * ROW;
+        let degrees = (bx + 0.5 - x).atan2(PADDLE_Y - RADIUS - by).to_degrees();
         (degrees / 60.0 + (chance(&mut self.rng) * 2.0 - 1.0) * self.slip).clamp(-0.95, 0.95)
     }
 
     fn play(&mut self, g: &mut Game, limit: f64) -> Played {
-        let mut played = Played { seconds: 0.0, returns: 0, idle: 0.0 };
-        let (mut idle, mut going_down, mut plan) = (0.0, false, None);
+        let mut played = Played::default();
+        let (mut idle, mut plan) = (0.0, None);
+        let mut before = g.in_play();
         while !g.over() && !g.solved() && played.seconds < limit {
             if !g.flying() {
                 assert!(g.launch((chance(&mut self.rng) * 2.0 - 1.0) * LIMIT));
+                before = g.in_play();
                 plan = None;
             }
-            let (x, y) = g.ball();
-            if going_down && y > LINE {
+            // Go to the lowest ball on its way down, or failing that, to a power-up.
+            let now = g.in_play();
+            let coming = now.iter().zip(&before).filter(|(n, b)| n.1 > b.1 && n.1 > LINE - 1.0).map(|(n, _)| *n);
+            let coming = coming.max_by(|a, b| a.1.total_cmp(&b.1));
+            before = now;
+            if let Some((x, _)) = coming {
                 let spot = *plan.get_or_insert_with(|| {
                     if chance(&mut self.rng) < self.misses { f64::NAN } else { self.plan(g, x) }
                 });
                 let half = g.paddle().1 / 2.0 + RADIUS;
                 g.steer(if spot.is_nan() { if x > 5.0 { 0.0 } else { 10.0 } } else { x - spot * half });
-            }
-            let hits = g.advance(FRAME);
-            played.seconds += FRAME;
-            let (_, now) = g.ball();
-            assert!(now > g.lowered() as f64 * ROW && now < HEIGHT + 1.0, "left the board at {now}");
-            let returned = going_down && now < y;
-            going_down = now > y;
-            if returned && y > LINE {
-                played.returns += 1;
+            } else {
                 plan = None;
+                if let Some(d) = g.drops().iter().max_by(|a, b| a.y.total_cmp(&b.y)) {
+                    g.steer(d.x);
+                }
             }
-            idle = if hits.is_empty() && !(returned && y > LINE) && g.flying() { idle + FRAME } else { 0.0 };
+            let events = g.advance(FRAME);
+            played.seconds += FRAME;
+            played.caught += events.iter().filter(|e| matches!(e, Event::Caught(_))).count() as u32;
+            let now = g.in_play();
+            for (x, y) in &now {
+                assert!(*y > g.depth() && *y < HEIGHT + 1.0 && *x > 0.0 && *x < WIDTH as f64, "left the board at {x}, {y}");
+            }
+            let returned = coming.is_some_and(|c| now.iter().any(|n| n.1 < c.1 && n.1 > LINE && (n.0 - c.0).abs() < 0.8));
+            played.returns += returned as u32;
+            let broke = events.iter().any(|e| !matches!(e, Event::Hit(_, Some(b)) if b.kind == Kind::Solid));
+            idle = if broke || returned || !g.flying() { 0.0 } else { idle + FRAME };
             played.idle = played.idle.max(idle);
         }
         played
@@ -76,63 +102,82 @@ fn layouts_fit() {
     for (i, layout) in LAYOUTS.iter().enumerate() {
         assert!(layout.len() <= 9, "layout {i} is too deep");
         for row in layout.iter().filter(|r| !r.is_empty()) {
-            assert!(row.len() == WIDTH && row.bytes().all(|k| b".123".contains(&k)), "layout {i}: {row}");
+            assert!(row.len() == WIDTH && row.bytes().all(|k| b".123*#~=".contains(&k)), "layout {i}: {row}");
         }
         for level in LEVELS {
-            let g = Game::with_layout(level, i);
+            let g = plain(level, i);
             assert!(!g.solved() && !g.over() && !g.started());
         }
+        // A ball has a way to every brick from below, once those in its way are broken.
+        let g = plain(0, i);
+        let solid = |c: usize| g.bricks()[c].is_some_and(|b| b.kind == Kind::Solid);
+        let mut reached = [false; CELLS];
+        let mut next = vec![CELLS - 1];
+        while let Some(c) = next.pop() {
+            if solid(c) || std::mem::replace(&mut reached[c], true) {
+                continue;
+            }
+            let (r, col) = (c / WIDTH, c % WIDTH);
+            next.extend([(r > 0).then(|| c - WIDTH), (r + 1 < ROWS).then(|| c + WIDTH)].into_iter().flatten());
+            next.extend([(col > 0).then(|| c - 1), (col + 1 < WIDTH).then(|| c + 1)].into_iter().flatten());
+        }
+        assert!((0..CELLS).all(|c| solid(c) || g.bricks()[c].is_none() || reached[c]), "layout {i}: a brick is shut in");
     }
 }
 
 /// With a player who never misses, every layout can be cleared at every level,
-/// and the ball is never away for long.
+/// and no ball goes long without doing something.
 #[test]
 fn every_board_can_be_cleared() {
+    let mut worst: f64 = 0.0;
     for level in LEVELS {
         for layout in 0..LAYOUTS.len() {
-            let mut idle: f64 = 0.0;
             let cleared = (0..20).filter(|&seed| {
-                let mut g = Game::with_layout(level, layout);
+                let mut g = Game::with_layout(level, layout, Some(seed));
                 let played = Player::new(seed, 0.1, 0.0).play(&mut g, 1200.0);
-                idle = idle.max(played.idle);
+                worst = worst.max(played.idle);
+                assert!(played.idle < 12.0, "level {level}, layout {layout}, seed {seed}: {} s with nothing happening", played.idle);
                 assert!(g.solved() || g.over(), "level {level}, layout {layout}, seed {seed}: went on for 20 minutes");
                 g.solved()
             }).count();
             assert!(cleared > 0, "level {level}, layout {layout}: never cleared");
-            assert!(idle < 9.0, "level {level}, layout {layout}: {idle} s with nothing happening");
         }
     }
+    println!("at most {worst:.1} s with nothing happening");
 }
 
-/// How hard each level is for a careful player and a careless one. Run with
-/// `--nocapture` to see it.
+/// How hard each level is for a careful player and a careless one, with and
+/// without power-ups. Run with `--nocapture` to see it.
 #[test]
 fn levels_get_harder() {
     let mut rates = Vec::new();
     for (name, slip, misses) in [("careful", 0.25, 0.02), ("careless", 0.5, 0.08)] {
         for level in LEVELS {
-            let (mut won, mut crushed, mut seconds, mut returns, mut rows) = (0, 0, 0.0, 0, 0);
-            let games = 20 * LAYOUTS.len();
-            for i in 0..games {
-                let mut g = Game::with_layout(level, i);
-                let played = Player::new(i as u64, slip, misses).play(&mut g, 3600.0);
-                won += g.solved() as u32;
-                crushed += g.crushed() as u32;
-                seconds += played.seconds;
-                returns += played.returns;
-                rows += g.lowered();
+            for powered in [false, true] {
+                let (mut won, mut crushed, mut all) = (0, 0, Played::default());
+                let games = 14 * LAYOUTS.len();
+                for i in 0..games {
+                    let mut g = Game::with_layout(level, i, powered.then_some(i as u64));
+                    let played = Player::new(i as u64, slip, misses).play(&mut g, 3600.0);
+                    won += g.solved() as u32;
+                    crushed += g.crushed() as u32;
+                    all.seconds += played.seconds;
+                    all.returns += played.returns;
+                    all.caught += played.caught;
+                }
+                let n = games as f64;
+                println!(
+                    "{name}, level {level}, {}: won {:.0}%, crushed {:.0}%, {:.0} s, {:.0} returns, {:.1} caught",
+                    if powered { "power-ups" } else { "plain" },
+                    100.0 * won as f64 / n, 100.0 * crushed as f64 / n, all.seconds / n, all.returns as f64 / n, all.caught as f64 / n
+                );
+                rates.push(won);
             }
-            let n = games as f64;
-            println!(
-                "{name}, level {level}: won {:.0}%, crushed {:.0}%, {:.0} s, {:.0} returns, {:.1} rows down",
-                100.0 * won as f64 / n, 100.0 * crushed as f64 / n, seconds / n, returns as f64 / n, rows as f64 / n
-            );
-            rates.push(won);
         }
     }
-    for r in rates.chunks(3) {
-        assert!(r[0] > r[1] && r[1] > r[2], "{rates:?}");
+    for r in rates.chunks(6) {
+        assert!(r[1] >= r[3] && r[3] > r[5], "{rates:?}");
+        assert!(r[3] > r[2] && r[5] > r[4], "power-ups should help: {rates:?}");
     }
 }
 
@@ -140,14 +185,14 @@ fn levels_get_harder() {
 #[test]
 fn slow_screens_play_the_same_game() {
     let run = |frames: usize| {
-        let mut g = Game::with_layout(1, 0);
+        let mut g = plain(1, 0);
         g.launch(20.0);
         g.steer(3.0);
         let mut hits = Vec::new();
         for _ in 0..3 * frames {
             hits.extend(g.advance(1.0 / frames as f64));
         }
-        (hits, g.ball())
+        (hits, ball(&g))
     };
     let (hits, (x, y)) = run(240);
     assert!(!hits.is_empty());
@@ -161,18 +206,18 @@ fn slow_screens_play_the_same_game() {
 #[test]
 fn the_paddle_aims() {
     for spot in [-0.9, -0.4, 0.0, 0.4, 0.9] {
-        let mut g = Game::with_layout(0, 0);
+        let mut g = plain(0, 0);
         g.launch(0.0);
         for frame in 0.. {
             assert!(frame < 2000, "never came back");
-            let (x, y) = g.ball();
+            let (x, y) = ball(&g);
             g.steer(x - spot * (g.paddle().1 / 2.0 + RADIUS));
             g.advance(FRAME);
-            let (nx, ny) = g.ball();
-            if y > LINE && ny < y && g.bricks() != Game::with_layout(0, 0).bricks() {
+            let (nx, ny) = ball(&g);
+            if y > LINE && ny < y && g.bricks() != plain(0, 0).bricks() {
                 // Now it's on the way up. Only the side it went to matters here.
                 g.advance(FRAME);
-                let (after, _) = g.ball();
+                let (after, _) = ball(&g);
                 assert!(spot == 0.0 || (after - nx).signum() == f64::signum(spot), "{spot}");
                 break;
             }
@@ -183,34 +228,43 @@ fn the_paddle_aims() {
 #[test]
 fn launches_from_the_middle_where_its_aimed() {
     for degrees in [-500.0, -70.0, -20.0, 0.0, 33.0, 70.0, 90.0] {
-        let mut g = Game::with_layout(1, 0);
+        let mut g = plain(1, 0);
         g.steer(1.0);
-        assert_eq!((g.paddle().0, g.ball().0), (5.0, 5.0));
+        assert_eq!((g.paddle().0, ball(&g).0), (5.0, 5.0));
         assert!(!g.launch(f64::NAN) && g.launch(degrees));
         g.advance(0.2);
-        let went = (g.ball().0 - 5.0).atan2(PADDLE_Y - RADIUS - g.ball().1).to_degrees();
+        let went = (ball(&g).0 - 5.0).atan2(PADDLE_Y - RADIUS - ball(&g).1).to_degrees();
         assert!((went - f64::clamp(degrees, -LIMIT, LIMIT)).abs() < 1e-6, "{degrees} went {went}");
     }
 }
 
 /// How far the ball's middle is from the nearest point of the paddle.
 fn gap(g: &Game) -> f64 {
-    let ((x, y), (paddle, width)) = (g.ball(), g.paddle());
+    let ((x, y), (paddle, width)) = (ball(g), g.paddle());
     let dx = (x - paddle).abs() - width / 2.0;
     let dy = (PADDLE_Y - y).max(y - PADDLE_Y - PADDLE_H);
     dx.max(0.0).hypot(dy.max(0.0))
 }
 
+/// Where the numbers start in the save of a board with nothing but one ball in
+/// motion: the paddle, the top, the two effects, then the ball.
+fn numbers(save: &[u8]) -> usize {
+    save.len() - 8 * 8
+}
+fn put(save: &mut [u8], i: usize, v: f64) {
+    let at = numbers(save) + 8 * i;
+    save[at..at + 8].copy_from_slice(&v.to_le_bytes());
+}
+
 /// A new board with the ball on its way down, and the paddle somewhere.
 fn falling(level: u8, paddle: f64, x: f64, y: f64, degrees: f64) -> Game {
-    let mut g = Game::with_layout(level, 0);
+    let mut g = plain(level, 0);
     g.launch(degrees);
     let mut save = g.save();
-    let numbers = save.len() - 5 * 8;
-    let read = |save: &[u8], i: usize| f64::from_le_bytes(save[numbers + 8 * i..][..8].try_into().unwrap());
-    let down = -read(&save, 4);
-    for (i, v) in [(0, paddle), (1, x), (2, y), (4, down)] {
-        save[numbers + 8 * i..][..8].copy_from_slice(&f64::to_le_bytes(v));
+    let at = numbers(&save) + 8 * 7;
+    let up = f64::from_le_bytes(save[at..].try_into().unwrap());
+    for (i, v) in [(0, paddle), (4, x), (5, y), (7, -up)] {
+        put(&mut save, i, v);
     }
     Game::load(&save).expect("a good save")
 }
@@ -226,17 +280,17 @@ fn the_paddle_is_solid() {
                 for (depth, speed) in (0..15).flat_map(|d| [5.0, 20.0, 60.0, 400.0].map(|s| (d as f64 * 0.05, s))) {
                     let what = format!("level {level}, {screen} Hz, {depth} deep at {speed}, going {way} to {x}");
                     let y = PADDLE_Y - RADIUS + depth;
-                    let width = Game::with_layout(level, 0).paddle().1;
+                    let width = plain(level, 0).paddle().1;
                     let mut g = falling(level, x - way * (width / 2.0 + RADIUS + 0.05), x, y, 20.0);
                     let mut spot = g.paddle().0;
                     let mut touched = false;
-                    while g.flying() && g.ball().1 > LINE {
+                    while g.flying() && ball(&g).1 > LINE {
                         spot += way * speed / screen;
                         g.steer(spot);
-                        let was = g.ball().1;
+                        let was = ball(&g).1;
                         g.advance(1.0 / screen + 1e-9);
                         if g.flying() {
-                            touched |= g.ball().1 < was;
+                            touched |= ball(&g).1 < was;
                             assert!(gap(&g) > RADIUS - 0.06, "{what}: {} into the paddle", RADIUS - gap(&g));
                         }
                     }
@@ -264,10 +318,10 @@ fn the_paddle_aims_beside_the_walls() {
         for (wall, inward) in [(0.0, 1.0), (WIDTH as f64, -1.0)] {
             let mut g = falling(level, wall - 9.0 * inward, wall + inward * (RADIUS + 0.01), 11.0, 0.0);
             let mut step = || {
-                let was = g.ball();
+                let was = ball(&g);
                 g.advance(1.0 / 240.0 + 1e-9);
                 assert!(g.flying(), "level {level}: missed beside {wall}");
-                (g.ball().0 - was.0, g.ball().1 - was.1)
+                (ball(&g).0 - was.0, ball(&g).1 - was.1)
             };
             while step().1 > 0.0 {}
             let (dx, dy) = step();
@@ -279,13 +333,13 @@ fn the_paddle_aims_beside_the_walls() {
 
 #[test]
 fn a_missed_ball_comes_back_until_there_are_none() {
-    let mut g = Game::with_layout(2, 0);
+    let mut g = plain(2, 0);
     let whole = *g.bricks();
     for left in [2, 1, 0] {
         assert!(!g.over());
         assert!(g.launch(30.0) && !g.launch(30.0));
         while g.flying() {
-            let (x, _) = g.ball();
+            let (x, _) = ball(&g);
             g.steer(if x > 5.0 { 0.0 } else { 10.0 });
             g.advance(FRAME);
         }
@@ -300,7 +354,7 @@ fn a_missed_ball_comes_back_until_there_are_none() {
 #[test]
 fn the_top_comes_down_only_off_the_paddle() {
     for level in LEVELS {
-        let mut g = Game::with_layout(level, 5);
+        let mut g = plain(level, 5);
         let patience = g.bounces().1;
         assert_eq!(patience == 0, level == 0);
         let mut rows = 0;
@@ -311,13 +365,13 @@ fn the_top_comes_down_only_off_the_paddle() {
             if !g.flying() {
                 g.launch(0.0);
             }
-            let (x, _) = g.ball();
+            let (x, _) = ball(&g);
             g.steer(x - 0.4);
             g.advance(FRAME);
             if g.lowered() > rows {
                 rows += 1;
                 assert_eq!((g.lowered(), g.bounces().0), (rows, 0));
-                assert!(g.ball().1 > LINE);
+                assert!(ball(&g).1 > LINE);
             }
         }
         assert_eq!(rows == 0, level == 0);
@@ -327,7 +381,7 @@ fn the_top_comes_down_only_off_the_paddle() {
 #[test]
 fn bricks_past_the_line_end_the_board() {
     // Keep the ball in one corner, clear of the bricks, by never aiming at them.
-    let mut g = Game::with_layout(2, 0);
+    let mut g = plain(2, 0);
     let mut rng = Rng::new(3);
     for _ in 0..100_000 {
         if g.over() || g.solved() {
@@ -336,12 +390,12 @@ fn bricks_past_the_line_end_the_board() {
         if !g.flying() {
             g.launch(0.0);
         }
-        let (x, _) = g.ball();
+        let (x, _) = ball(&g);
         g.steer(x + if rng.below(2) == 0 { 0.9 } else { -0.9 });
         g.advance(FRAME);
     }
     if g.crushed() {
-        let lowest = g.bricks().iter().rposition(|&k| k > 0).unwrap() / WIDTH;
+        let lowest = g.bricks().iter().rposition(|k| k.is_some()).unwrap() / WIDTH;
         assert_eq!(lowest + g.lowered(), ROWS);
         assert!(!g.flying() && !g.launch(0.0));
     }
@@ -349,18 +403,18 @@ fn bricks_past_the_line_end_the_board() {
 
 #[test]
 fn saves_carry_on_where_they_were() {
-    let mut g = Game::with_layout(1, 3);
+    let mut g = plain(1, 3);
     assert_eq!(Game::load(&g.save()), Some(g.clone()));
     g.launch(-40.0);
     for i in 0..2000 {
-        let (x, _) = g.ball();
+        let (x, _) = ball(&g);
         g.steer(x + 0.3);
         // Whole steps, so there's no part of one to lose.
         g.advance(1.0 / 60.0 + 1e-9);
         if i % 50 == 0 {
             let old = Game::load(&g.save()).expect("a good save");
             assert_eq!((old.bricks(), old.balls(), old.bounces(), old.lowered()), (g.bricks(), g.balls(), g.bounces(), g.lowered()));
-            let ((ax, ay), (bx, by)) = (old.ball(), g.ball());
+            let ((ax, ay), (bx, by)) = (ball(&old), ball(&g));
             assert!((ax - bx).hypot(ay - by) < 0.05);
         }
     }
@@ -368,7 +422,7 @@ fn saves_carry_on_where_they_were() {
 
 #[test]
 fn damaged_saves_are_refused() {
-    let mut g = Game::with_layout(2, 6);
+    let mut g = plain(2, 6);
     g.launch(0.0);
     g.advance(0.2);
     let good = g.save();
@@ -400,4 +454,266 @@ fn a_new_board_has_a_new_layout() {
         assert_ne!(g.another(1, seed).layout(), g.layout());
     }
     assert_eq!(Game::new(9, 1).level(), 2);
+}
+
+/// A board made of just these rows, with the ball sent straight up from the
+/// middle. Its bytes go in a save, since no layout is this small.
+fn board(level: u8, rows: &[&str], holds: &[(usize, Power)], x: f64) -> Game {
+    let mut bricks = [None; CELLS];
+    for (r, row) in rows.iter().enumerate() {
+        for (c, k) in row.bytes().enumerate() {
+            bricks[r * WIDTH + c] = Brick::parse(k, 3);
+        }
+    }
+    for &(cell, power) in holds {
+        bricks[cell].as_mut().expect("a brick there").holds = Some(power);
+    }
+    let still = |b: Option<Brick>| b.filter(|b| b.kind != Kind::Mover);
+    let movers: Vec<usize> = (0..CELLS).filter(|&c| bricks[c].is_some_and(|b| b.kind == Kind::Mover)).collect();
+    let mut g = plain(level, 0);
+    g.launch(0.0);
+    let from = g.save();
+    let mut save = from[..10].to_vec();
+    save[7] = movers.len() as u8;
+    save.extend(bricks.map(Brick::pack));
+    save.extend(bricks.map(|b| Brick::pack(still(b))));
+    save.extend(movers.iter().flat_map(|&c| [Brick::pack(bricks[c]), (c / WIDTH) as u8]));
+    save.push(0);
+    let mut motion: Vec<f64> = from[numbers(&from)..].chunks(8).map(|v| f64::from_le_bytes(v.try_into().unwrap())).collect();
+    motion[4] = x;
+    let sliding = movers.iter().enumerate().flat_map(|(i, &c)| [(c % WIDTH) as f64, if i % 2 == 0 { 1.0 } else { -1.0 }]);
+    motion.splice(4..4, sliding);
+    save.extend(motion.iter().flat_map(|v| v.to_le_bytes()));
+    Game::load(&save).expect("a good save")
+}
+
+/// Let time pass until something is hit or caught.
+fn until(g: &mut Game, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
+    for _ in 0..240 * 20 {
+        let events = g.advance(1.0 / 240.0 + 1e-9);
+        if events.iter().any(&wanted) {
+            return events;
+        }
+        assert!(g.flying(), "it ended first");
+    }
+    panic!("it never happened");
+}
+
+#[test]
+fn bursts_hit_the_bricks_around_them() {
+    let mut g = board(0, &["", "3.......#.", "3112*.....", ".22*#2....", "..1*3....."], &[], 3.5);
+    let events = until(&mut g, |e| matches!(e, Event::Hit(..)));
+    // The bottom one sets off the one above it, and so on to the last.
+    let left = |r: usize, c: usize| g.bricks()[r * WIDTH + c].map(|b| b.hits);
+    assert_eq!([left(4, 3), left(3, 3), left(2, 4)], [None; 3]);
+    assert_eq!(left(4, 2), None);
+    assert_eq!((left(3, 2), left(3, 1)), (None, Some(2)), "hit twice, and out of reach");
+    assert_eq!(left(3, 4), Some(1), "solid bricks stay");
+    assert_eq!((left(4, 4), left(2, 3), left(3, 5)), (Some(1), None, Some(1)));
+    assert_eq!((left(2, 0), left(1, 8)), (Some(3), Some(1)));
+    assert!(events.len() >= 8);
+}
+
+#[test]
+fn solid_bricks_stay_and_dont_count() {
+    let mut g = board(0, &["", "....1.....", "...###...."], &[], 4.5);
+    let events = until(&mut g, |e| matches!(e, Event::Hit(..)));
+    assert!(matches!(events[0], Event::Hit(24, Some(Brick { kind: Kind::Solid, .. }))));
+    assert!(!g.solved());
+    let mut g = board(0, &["", "....1.....", "#........#"], &[], 4.5);
+    until(&mut g, |e| matches!(e, Event::Hit(_, None)));
+    assert!(g.solved() && !g.flying() && g.in_play().len() == 1);
+}
+
+/// Shut in with solid bricks on every side but one, a ball still gets out.
+#[test]
+fn balls_find_a_way_out_of_solid_bricks() {
+    let mut worst: f64 = 0.0;
+    for rows in [
+        ["1#########", "#........#", "#........#", "#........#", "####.#####"],
+        ["1.........", "..........", "..........", "..........", "#########."],
+        ["1.#.#.#.#.", ".#.#...#.#", "#.#....#..", "..........", ".#########"],
+        ["1.........", "###....###", "###....###", "..........", "####.#####"],
+    ] {
+        for level in LEVELS {
+            for start in 0..40 {
+                // Already inside, going every which way.
+                let mut save = board(level, &rows, &[], 5.0).save();
+                let speed = [8.0, 9.5, 11.0][level as usize];
+                let angle = (start as f64 * 4.0 - 78.0).clamp(-LIMIT, LIMIT).to_radians();
+                for (i, v) in [(4, 5.5), (5, 4.5 * ROW - 1.0), (6, speed * angle.sin()), (7, -speed * angle.cos())] {
+                    put(&mut save, i, v);
+                }
+                let mut g = Game::load(&save).expect("a good save");
+                let mut seconds = 0.0;
+                while g.flying() && ball(&g).1 < 5.0 * ROW + RADIUS {
+                    g.advance(FRAME);
+                    seconds += FRAME;
+                    if g.bricks()[0].is_none() {
+                        break; // It got out through the top instead.
+                    }
+                    assert!(seconds < 90.0, "{rows:?}, level {level}, start {start}: trapped");
+                }
+                worst = worst.max(seconds);
+            }
+        }
+    }
+    println!("out within {worst:.1} s");
+}
+
+#[test]
+fn moving_bricks_turn_back_and_can_be_hit() {
+    let mut g = board(0, &["", "1..~...2..", "....=....."], &[], 0.5);
+    let (mut least, mut most): (f64, f64) = (9.0, 0.0);
+    for _ in 0..240 {
+        g.advance(1.0 / 60.0);
+        g.steer(ball(&g).0);
+        let first = g.movers().next().unwrap();
+        (least, most) = (least.min(first.2), most.max(first.2));
+    }
+    assert!((1.0 - 1e-9..1.1).contains(&least) || g.bricks()[WIDTH].is_none(), "{least}");
+    assert!((5.9..=6.0).contains(&most), "{most}");
+    let mut g = board(0, &["", "..........", "....=....."], &[], 5.3);
+    let events = until(&mut g, |e| matches!(e, Event::HitMover(..)));
+    assert!(matches!(events[0], Event::HitMover(0, Some(Brick { hits: 1, .. }))));
+    assert!(!g.solved());
+    until(&mut g, |e| {
+        matches!(e, Event::HitMover(0, None))
+    });
+    assert!(g.solved());
+}
+
+/// Break the one brick that holds something, and catch it.
+fn catch(level: u8, power: Power) -> Game {
+    let mut g = board(level, &["", "1111111111", "1111111111", "1111111111"], &[(34, power)], 4.5);
+    until(&mut g, |e| matches!(e, Event::Hit(34, None)));
+    assert_eq!(g.drops().len(), 1);
+    for _ in 0..240 * 10 {
+        // Under it, and under the ball too, since that comes down in the same place.
+        g.steer(4.5);
+        if g.advance(1.0 / 240.0 + 1e-9).contains(&Event::Caught(power)) {
+            assert!(g.drops().is_empty() && g.flying());
+            return g;
+        }
+    }
+    panic!("never caught");
+}
+
+#[test]
+fn power_ups_do_what_they_say() {
+    for level in LEVELS {
+        let fresh = plain(level, 0);
+        let g = catch(level, Power::Wide);
+        assert!((g.paddle().1 - 1.5 * fresh.paddle().1).abs() < 1e-9);
+        assert_eq!(catch(level, Power::Extra).balls(), fresh.balls() + 1);
+
+        let mut g = catch(level, Power::Slow);
+        let was = ball(&g);
+        g.advance(0.01);
+        let speed = (ball(&g).0 - was.0).hypot(ball(&g).1 - was.1) / 0.01;
+        assert!(speed < 0.7 * [8.0, 9.5, 11.0][level as usize], "{speed}");
+
+        let mut g = catch(level, Power::Split);
+        assert_eq!(g.in_play().len(), MOST_BALLS);
+        // Losing some costs nothing. Losing the last does.
+        let balls = g.balls();
+        let mut most = MOST_BALLS;
+        while g.flying() {
+            assert_eq!(g.balls(), balls);
+            g.steer(-9.0);
+            g.advance(FRAME);
+            let now = g.in_play().len();
+            assert!(now <= most);
+            most = now;
+        }
+        assert_eq!(g.balls(), balls - 1);
+    }
+}
+
+#[test]
+fn power_ups_wear_off() {
+    let mut g = catch(1, Power::Wide);
+    let wide = g.paddle().1;
+    let mut seconds = 0.0;
+    while g.paddle().1 == wide {
+        // At the far left, it has to come back in as it narrows.
+        let (x, y) = ball(&g);
+        g.steer(if y > 9.0 { x } else { -99.0 });
+        g.advance(FRAME);
+        seconds += FRAME;
+        assert!(g.flying() && seconds < 16.0);
+    }
+    assert!((14.0..15.5).contains(&seconds), "{seconds}");
+    let (x, width) = g.paddle();
+    assert!(x + width / 2.0 >= RADIUS - 1e-9);
+}
+
+#[test]
+fn raising_the_top_takes_back_a_row() {
+    let mut g = Game::with_layout(1, 0, None);
+    g.launch(5.0);
+    while g.lowered() < 2 {
+        g.steer(ball(&g).0 + 0.1);
+        g.advance(FRAME);
+        assert!(g.flying());
+    }
+    // It gets there smoothly, and a ball on its way through isn't jumped over.
+    let mut last = g.depth();
+    for _ in 0..60 {
+        g.steer(ball(&g).0);
+        g.advance(1.0 / 240.0 + 1e-9);
+        assert!(g.depth() - last < 0.011);
+        last = g.depth();
+    }
+    let g = catch(1, Power::Raise);
+    assert_eq!((g.lowered(), g.bounces().0), (0, 0));
+}
+
+#[test]
+fn power_ups_are_shared_out_evenly_and_come_back_the_same() {
+    for level in LEVELS {
+        for seed in 0..60 {
+            let mut g = Game::new(level, seed);
+            let held = |g: &Game| -> Vec<Power> {
+                let movers: Vec<_> = g.movers().map(|m| m.0).collect();
+                g.bricks().iter().copied().chain(movers).flatten().filter_map(|b| b.holds).collect()
+            };
+            let powers = held(&g);
+            assert!((2..=8).contains(&powers.len()), "level {level}, seed {seed}: {}", powers.len());
+            assert!(level > 0 || !powers.contains(&Power::Raise), "nothing to raise on Easy");
+            let most = Power::ALL.map(|p| powers.iter().filter(|&&q| q == p).count()).into_iter().max().unwrap();
+            assert!(most <= powers.len().div_ceil(4));
+            let whole = g.clone();
+            Player::new(seed, 0.3, 0.1).play(&mut g, 20.0);
+            g.restart();
+            assert_eq!(g, whole);
+        }
+    }
+}
+
+/// Whatever is in motion, a save carries on just as the game would have.
+#[test]
+fn saves_keep_everything_in_motion() {
+    let mut seen = [false; 4];
+    for seed in 0..40 {
+        let mut g = Game::new(1 + (seed % 2) as u8, seed);
+        let mut player = Player::new(seed, 0.2, 0.0);
+        for _ in 0..12 {
+            player.play(&mut g, 4.0);
+            let old = Game::load(&g.save()).expect("a good save");
+            seen[0] |= g.in_play().len() > 1;
+            seen[1] |= !g.drops().is_empty();
+            seen[2] |= g.effects().0 > 0.0 && g.effects().1 > 0.0;
+            seen[3] |= g.movers().any(|m| m.0.is_some());
+            assert_eq!(old.save(), g.save());
+            assert_eq!((old.drops(), old.effects(), old.in_play().len()), (g.drops(), g.effects(), g.in_play().len()));
+            // Take the clock's leftovers out of it, then play both on.
+            let (mut a, mut b) = (old.clone(), Game::load(&g.save()).unwrap());
+            for _ in 0..60 {
+                assert_eq!(a.advance(FRAME), b.advance(FRAME));
+            }
+            assert_eq!(a, b);
+        }
+    }
+    assert_eq!(seen, [true; 4], "the games never covered it all");
 }

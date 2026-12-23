@@ -69,16 +69,39 @@
 
 .rb-brick {
   position: absolute; width: 9.4cqw; height: 5.4cqw; margin: 0.3cqw; border-radius: 1.1cqw;
-  display: grid; place-items: center; font-size: 4.1cqw; font-weight: 800; line-height: 1;
+  display: flex; align-items: center; justify-content: center; gap: 0.7cqw;
+  font-size: 4.1cqw; font-weight: 800; line-height: 1;
   background: var(--brick-1); color: var(--open);
 }
 .rb-brick.k2 { background: var(--brick-2); }
 .rb-brick.k3 { background: var(--brick-3); }
+/* Each kind has a shape of its own, not just a color. */
+.rb-brick.burst { background: var(--danger); }
+.rb-brick.burst svg { height: 82%; }
+.rb-brick.solid {
+  border-radius: 0; border: 0.6cqw solid var(--ink-2);
+  background: repeating-linear-gradient(135deg, var(--rb-line) 0 1cqw, var(--open) 1cqw 2cqw);
+}
+.rb-brick.mover { border-radius: 2.7cqw; }
+.rb-brick.mover::before, .rb-brick.mover::after { content: ""; border: 1.1cqw solid transparent; border-right-color: currentColor; border-left: 0; }
+.rb-brick.mover::after { border-right: 0; border-left: 1.1cqw solid currentColor; }
+.rb-brick.mover { justify-content: space-between; padding: 0 1cqw; }
+/* What it holds looks like what will fall. */
+.rb-held, .rb-pill { display: grid; place-items: center; background: var(--open); color: var(--ink); }
+.rb-held { width: 5cqw; height: 4.2cqw; border-radius: 2.1cqw; }
+.rb-held svg { width: 3.4cqw; height: 3.4cqw; }
+.rb-pill { position: absolute; width: 8.4cqw; height: 5.2cqw; margin: -2.6cqw -4.2cqw; border-radius: 2.6cqw; box-shadow: inset 0 0 0 0.6cqw var(--ink); }
+.rb-pill svg { width: 3.8cqw; height: 3.8cqw; }
+.rb-boom { position: absolute; width: 30cqw; height: 18cqw; border-radius: 3cqw; border: 1.2cqw solid var(--danger); }
 .rb-bit { position: absolute; width: 2.6cqw; height: 2.2cqw; border-radius: 0.5cqw; }
 
-.rb-paddle, .rb-ball { background: var(--ink); will-change: transform; }
-.rb-paddle { height: 3.4cqw; border-radius: 1.7cqw; }
-.rb-ball { width: 4.4cqw; height: 4.4cqw; margin: -2.2cqw; border-radius: 50%; }
+/* The outer element moves, and the inner one is free for effects. */
+.rb-paddle, .rb-ball { will-change: transform; }
+.rb-paddle i, .rb-ball i { display: block; height: 100%; background: var(--ink); }
+.rb-paddle { height: 3.4cqw; }
+.rb-paddle i { border-radius: 1.7cqw; }
+.rb-ball { position: absolute; width: 4.4cqw; height: 4.4cqw; margin: -2.2cqw; }
+.rb-ball i { border-radius: 50%; }
 .rb-board.done .rb-ball { visibility: hidden; }
 /* Where a resting ball would go. */
 .rb-aim {
@@ -88,6 +111,18 @@
 
 .rb-field > .rb-spares { top: auto; bottom: 2.6cqw; left: 3cqw; display: flex; gap: 1.6cqw; }
 .rb-spares i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--ink-2); }
+
+/* What's still active, and how much of it is left. */
+.rb-field > .rb-effects { left: auto; top: auto; right: 3cqw; bottom: 1.8cqw; display: flex; gap: 2.4cqw; }
+.rb-effects span:not([hidden]) { display: flex; align-items: center; gap: 1cqw; color: var(--ink-2); }
+.rb-effects svg { width: 4cqw; height: 4cqw; }
+.rb-effects b { width: 9cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--rb-line); overflow: hidden; }
+.rb-effects i { display: block; height: 100%; background: var(--ink-2); transform-origin: 0 50%; }
+
+/* In Options, sized as on a phone's board. */
+.rb-legend { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; padding: 0; list-style: none; container-type: inline-size; font-size: 14px; }
+.rb-legend li { display: flex; align-items: center; gap: 10px; }
+.rb-legend :is(.rb-pill, .rb-brick) { position: static; flex: none; margin: 0; }
 
 .rb-veil { position: absolute; inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--open) 55%, transparent); }
 .rb-board.paused .rb-veil { display: grid; }

@@ -8,6 +8,53 @@ import { randomSeed, Rubble } from "../wasm";
 
 const LEVELS = ["Easy", "Medium", "Hard"];
 const SAVE_KEY = "dally.rubble.v1";
+
+const glyph = (body: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const dot = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
+
+/** By number, as in the Rust core. */
+const POWERS: Record<number, { name: string; icon: string }> = {
+  1: { name: "Wider paddle", icon: glyph(`<path d="M3 12h18M7 7.5L2.5 12 7 16.5M17 7.5l4.5 4.5-4.5 4.5"/>`) },
+  2: { name: "Slower ball", icon: glyph(`<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l4 2.5"/>`) },
+  3: { name: "Extra ball", icon: glyph(`${dot(7.5, 12, 6)}<path d="M19 7.5v9M14.8 12h8.4"/>`) },
+  4: { name: "Three balls", icon: glyph(dot(12, 6, 4.6) + dot(5.5, 17, 4.6) + dot(18.5, 17, 4.6)) },
+  5: { name: "Top raised", icon: glyph(`<path d="M3 3h18M12 21V9M6.5 14L12 8.5l5.5 5.5"/>`) },
+};
+const BURST = 1;
+const SOLID = 2;
+const MOVER = 3;
+const KINDS: Record<number, { name: string; css: string; icon: string }> = {
+  0: { name: "", css: "", icon: "" },
+  [BURST]: {
+    name: "Bursts",
+    css: " burst",
+    icon: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0l2.700 7.200 7-3.200-3.200 7L24 12l-5.500 2.900 3.200 6.800-7-3.200L12 24l-2.700-5.500-7 3.200 3.200-6.800L0 12l5.500-1L2.300 4l7 3.200z"/></svg>`,
+  },
+  [SOLID]: { name: "Can't be broken", css: " solid", icon: "" },
+  [MOVER]: { name: "Slides", css: " mover", icon: "" },
+};
+
+/** What a brick looks like, from the core's byte for it. */
+function brickFace(byte: number) {
+  const hits = byte & 3;
+  const kind = (byte >> 2) & 3;
+  const power = POWERS[byte >> 4];
+  return {
+    css: `rb-brick k${hits}${KINDS[kind].css}`,
+    html: `${KINDS[kind].icon}${power ? `<span class="rb-held">${power.icon}</span>` : ""}${hits > 1 ? hits : ""}`,
+  };
+}
+
+/** What everything is, for the Options sheet. */
+const legend = () => {
+  const powers = Object.values(POWERS).map(({ name, icon }) => [`<span class="rb-pill">${icon}</span>`, name]);
+  const bricks = [BURST, SOLID, MOVER].map((kind) => {
+    const { css, html } = brickFace(1 | (kind << 2));
+    return [`<span class="${css}">${html}</span>`, KINDS[kind].name];
+  });
+  return `<ul class="rb-legend" role="list">${[...powers, ...bricks].map(([icon, name]) => `<li>${icon}${name}</li>`).join("")}</ul>`;
+};
 const OPTIONS_KEY = "dally.rubble.options";
 
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
@@ -74,10 +121,14 @@ export function mountRubble(root: HTMLElement): () => void {
               <div class="rb-line" style="top:${u(LINE)}"></div>
               <div class="rb-overhead"><div class="rb-top"></div><div class="rb-bricks"></div></div>
               <div class="rb-spares" role="img"></div>
+              <div class="rb-effects">
+                <span hidden>${POWERS[2].icon}<b><i></i></b></span>
+                <span hidden>${POWERS[1].icon}<b><i></i></b></span>
+              </div>
               <div class="rb-bits"></div>
               <div class="rb-aim"></div>
-              <div class="rb-paddle"></div>
-              <div class="rb-ball"></div>
+              <div class="rb-paddle"><i></i></div>
+              <div class="rb-balls">${`<div class="rb-ball" hidden><i></i></div>`.repeat(3)}</div>
             </div>
             <div class="rb-veil"><span>${icons.play}</span></div>
           </div>
@@ -92,16 +143,18 @@ export function mountRubble(root: HTMLElement): () => void {
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
-      ${optionsHtml(OPTIONS, "", KEYS)}
+      ${optionsHtml(OPTIONS, legend(), KEYS)}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const screen = $(".rubble");
   const stage = $(".rb-stage");
   const boardEl = $(".rb-board");
-  const [overhead, top, wall, spares, bits, aimEl, paddleEl, ballEl] = [
-    ".rb-overhead", ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle", ".rb-ball",
+  const [overhead, top, wall, spares, bits, aimEl, paddleEl] = [
+    ".rb-overhead", ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle",
   ].map((sel) => $(sel));
+  const ballEls = [...root.querySelectorAll<HTMLElement>(".rb-ball")];
+  const [slowEl, wideEl] = root.querySelectorAll<HTMLElement>(".rb-effects > span");
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
@@ -116,46 +169,60 @@ export function mountRubble(root: HTMLElement): () => void {
   /** Where the next ball will go, in degrees right of straight up. Null while the pointer is too low to say. */
   let aim: number | null = 0;
   let bricks: (HTMLElement | null)[] = [];
+  let movers: (HTMLElement | null)[] = [];
+  /** Falling power-ups, by the core's number for each. */
+  const falling = new Map<number, HTMLElement>();
 
   const done = () => game.solved || game.over;
   const live = () => game.flying && !paused;
 
   /* ---------- Board ---------- */
+  function brickEl(byte: number) {
+    if (!byte) return null;
+    const el = document.createElement("div");
+    face(el, byte);
+    wall.append(el);
+    return el;
+  }
+  function face(el: HTMLElement, byte: number) {
+    const { css, html } = brickFace(byte);
+    el.className = css;
+    el.innerHTML = html;
+  }
   function drawBricks() {
     wall.replaceChildren();
-    bricks = Array.from(game.bricks(), (hits, cell) => {
-      if (!hits) return null;
-      const el = document.createElement("div");
-      el.style.left = u(cell % WIDTH);
-      el.style.top = u(Math.floor(cell / WIDTH) * ROW);
-      face(el, hits);
-      wall.append(el);
+    bricks = Array.from(game.bricks(), (byte, cell) => {
+      const el = brickEl(byte);
+      if (el) el.style.transform = `translate(${u(cell % WIDTH)}, ${u(Math.floor(cell / WIDTH) * ROW)})`;
       return el;
     });
-  }
-  function face(el: HTMLElement, hits: number) {
-    el.className = `rb-brick k${hits}`;
-    el.textContent = hits > 1 ? String(hits) : "";
+    const now = game.movers();
+    movers = Array.from({ length: now.length / 3 }, (_, i) => brickEl(now[3 * i]));
   }
 
-  function hit(cell: number, left: number) {
-    const el = bricks[cell];
+  /** A ball or a burst hit this one, and this is what's left of it. */
+  function hit(set: (HTMLElement | null)[], i: number, left: number) {
+    const el = set[i];
     if (!el) return;
     if (left) {
       face(el, left);
-      if (!reducedMotion()) el.animate([{ transform: "translateY(-.5cqw) scale(1.05)" }, { transform: "none" }], { duration: 140, easing: "ease-out" });
+      if (!reducedMotion()) el.animate([{ filter: "brightness(1.35)" }, { filter: "none" }], { duration: 160, easing: "ease-out" });
       return;
     }
+    const now = game.movers();
+    const x = set === bricks ? i % WIDTH : now[3 * i + 2];
+    const y = game.depth + (set === bricks ? Math.floor(i / WIDTH) : now[3 * i + 1]) * ROW;
     const color = getComputedStyle(el).backgroundColor;
+    const burst = el.classList.contains("burst");
     el.remove();
-    bricks[cell] = null;
-    if (!reducedMotion()) crumble(cell, color);
+    set[i] = null;
+    if (reducedMotion()) return;
+    crumble(x, y, color);
+    if (burst) boom(x + 0.5, y + ROW / 2);
   }
 
   /** What's left of a brick falls away. */
-  function crumble(cell: number, color: string) {
-    const x = cell % WIDTH;
-    const y = (Math.floor(cell / WIDTH) + game.lowered) * ROW;
+  function crumble(x: number, y: number, color: string) {
     for (let i = 0; i < 6; i++) {
       const bit = document.createElement("div");
       bit.className = "rb-bit";
@@ -174,27 +241,67 @@ export function mountRubble(root: HTMLElement): () => void {
       ).onfinish = () => bit.remove();
     }
   }
+  /** How far a burst reaches. */
+  function boom(x: number, y: number) {
+    const ring = document.createElement("div");
+    ring.className = "rb-boom";
+    ring.style.cssText = `left:${u(x - 1.5)};top:${u(y - 0.9)}`;
+    bits.append(ring);
+    ring.animate([{ transform: "scale(.2)", opacity: 0.9 }, { transform: "none", opacity: 0 }], { duration: 320, easing: "ease-out" }).onfinish = () => ring.remove();
+  }
 
   function drawTop() {
     const { patience, bounces } = game;
     top.innerHTML = Array.from({ length: patience }, (_, i) => `<i${i < bounces ? ` class="on"` : ""}></i>`).join("");
     top.classList.toggle("last", patience > 0 && bounces === patience - 1);
-    overhead.style.transform = `translateY(${u(game.lowered * ROW)})`;
   }
 
-  function lower(from: number) {
-    if (reducedMotion()) return;
-    const at = (rows: number) => ({ transform: `translateY(${u(rows * ROW)})` });
-    overhead.animate([at(from), at(game.lowered)], { duration: 200, easing: "cubic-bezier(.4, 0, .6, 1)" });
-  }
+  const move = (el: HTMLElement, x: number, y: number, more = "") => (el.style.transform = `translate(${u(x)}, ${u(y)})${more}`);
 
   /** Only what moves, so it can run every frame. */
   function place() {
-    const { paddle, ballX, ballY } = game;
-    paddleEl.style.transform = `translate(${u(paddle - game.width / 2)}, ${u(PADDLE_Y)})`;
-    ballEl.style.transform = `translate(${u(ballX)}, ${u(ballY)})`;
+    move(overhead, 0, game.depth);
+    move(paddleEl, game.paddle - game.width / 2, PADDLE_Y);
+    paddleEl.style.width = u(game.width);
+
+    const balls = game.inPlay();
+    ballEls.forEach((el, i) => {
+      el.hidden = 2 * i >= balls.length;
+      if (!el.hidden) move(el, balls[2 * i], balls[2 * i + 1]);
+    });
     aimEl.hidden = game.flying || done() || aim === null;
-    if (!aimEl.hidden) aimEl.style.transform = `translate(${u(ballX)}, ${u(ballY)}) rotate(${aim}deg)`;
+    if (!aimEl.hidden) move(aimEl, balls[0], balls[1], ` rotate(${aim}deg)`);
+
+    if (movers.length) {
+      const now = game.movers();
+      movers.forEach((el, i) => el && move(el, now[3 * i + 2], now[3 * i + 1] * ROW));
+    }
+
+    const drops = game.drops();
+    const ids = new Set<number>();
+    for (let i = 0; i < drops.length; i += 4) {
+      const [id, power, x, y] = drops.subarray(i, i + 4);
+      ids.add(id);
+      let el = falling.get(id);
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "rb-pill";
+        el.innerHTML = POWERS[power].icon;
+        bits.append(el);
+        falling.set(id, el);
+      }
+      move(el, x, y);
+    }
+    falling.forEach((el, id) => {
+      if (ids.has(id)) return;
+      el.remove();
+      falling.delete(id);
+    });
+
+    for (const [el, left] of [[slowEl, game.slow], [wideEl, game.wide]] as const) {
+      el.hidden = !left;
+      el.querySelector("i")!.style.transform = `scaleX(${left})`;
+    }
   }
 
   /** Everything but the bricks. */
@@ -204,7 +311,6 @@ export function mountRubble(root: HTMLElement): () => void {
     boardEl.classList.toggle("crushed", game.crushed);
     boardEl.classList.toggle("live", live());
     boardEl.classList.toggle("paused", paused);
-    paddleEl.style.width = u(game.width);
     const spare = Math.max(0, game.balls - 1);
     spares.innerHTML = "<i></i>".repeat(spare);
     spares.setAttribute("aria-label", `${spare} spare`);
@@ -245,6 +351,7 @@ export function mountRubble(root: HTMLElement): () => void {
     aim = 0;
     press = null;
     bits.replaceChildren();
+    falling.clear();
     report();
     drawBricks();
     paint();
@@ -301,19 +408,35 @@ export function mountRubble(root: HTMLElement): () => void {
     if (live()) {
       const { lowered, bounces, paddle } = game;
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
-      const hits = game.advance(seconds * ease * (options.slow ? SLOW : 1));
-      for (let i = 0; i < hits.length; i += 2) hit(hits[i], hits[i + 1]);
+      const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
+      for (let i = 0; i < events.length; i += 3) {
+        const [what, which, left] = events.subarray(i, i + 3);
+        if (what === 2) caught(which);
+        else hit(what ? movers : bricks, which, left);
+      }
       if (!game.flying) stopped(paddle);
       else if (game.bounces !== bounces) drawTop();
-      if (game.lowered !== lowered) {
-        lower(lowered);
-        if (!done()) announce("The top came down");
-      }
+      if (game.lowered > lowered && !done()) announce("The top came down");
       if (now - savedAt > SAVE_EVERY) persist();
     }
     place();
     wake();
   }
+
+  /** Say what it was, for long enough to learn the symbols. */
+  function caught(power: number) {
+    const { name } = POWERS[power];
+    say(name);
+    clearTimeout(naming);
+    naming = window.setTimeout(() => {
+      if ($(".message p").textContent === name) say("");
+    }, 2000);
+    paint();
+    if (reducedMotion()) return;
+    const from = power === 1 ? "scaleX(.67)" : "scaleY(1.6)";
+    paddleEl.firstElementChild!.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "ease-out" });
+  }
+  let naming = 0;
 
   /** The ball was lost, or the board is finished. `from` is where the paddle was. */
   function stopped(from: number) {
@@ -328,7 +451,7 @@ export function mountRubble(root: HTMLElement): () => void {
         const at = (x: number) => ({ transform: `translate(${u(x - game.width / 2)}, ${u(PADDLE_Y)})` });
         paddleEl.animate([at(from), at(game.paddle)], { duration: 200, easing: "ease-out" });
       }
-      if (!reducedMotion()) ballEl.animate([{ scale: 0 }, { scale: 1 }], { duration: 220, easing: "cubic-bezier(.34, 1.56, .64, 1)" });
+      if (!reducedMotion()) ballEls[0].firstElementChild!.animate([{ transform: "scale(0)" }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.34, 1.56, .64, 1)" });
     }
     paint();
     persist();
@@ -367,8 +490,9 @@ export function mountRubble(root: HTMLElement): () => void {
   function follow(e: PointerEvent) {
     const r = boardEl.getBoundingClientRect();
     if (!game.flying) {
-      const x = ((e.clientX - r.left) / r.width) * WIDTH - game.ballX;
-      const y = ((e.clientY - r.top) / r.width) * WIDTH - TOP - game.ballY;
+      const [ballX, ballY] = game.inPlay();
+      const x = ((e.clientX - r.left) / r.width) * WIDTH - ballX;
+      const y = ((e.clientY - r.top) / r.width) * WIDTH - TOP - ballY;
       if (y < 0) turn((Math.atan2(x, -y) * 180) / Math.PI);
       else aim = null;
     } else if (e.pointerType === "mouse") game.steer(((e.clientX - r.left) / r.width) * WIDTH);
@@ -496,6 +620,7 @@ export function mountRubble(root: HTMLElement): () => void {
 
   return () => {
     persist();
+    clearTimeout(naming);
     cancelAnimationFrame(frameId);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("keyup", onKeyUp);

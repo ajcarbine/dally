@@ -197,14 +197,23 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
 
 - **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
 
-  | | Balls | Top comes down | Toughest brick |
-  |---|---|---|---|
-  | Easy | 5 | Never | 2 hits |
-  | Medium | 4 | Every 6 bounces off the paddle | 3 hits |
-  | Hard | 3 | Every 6 bounces off the paddle | 3 hits |
+  | | Balls | Top comes down | Toughest brick | Bricks with a power-up |
+  |---|---|---|---|---|
+  | Easy | 5 | Never | 2 hits | About 1 in 8 |
+  | Medium | 4 | Every 6 bounces off the paddle | 3 hits | About 1 in 9 |
+  | Hard | 3 | Every 6 bounces off the paddle | 3 hits | About 1 in 10 |
 
 - **The top.** Marks on it fill with each bounce off the paddle, and turn red when the next one brings it down a row, bricks and all. A brick pushed past the line ends the board, and so does losing the last ball. The top only moves as the ball leaves the paddle, so bricks never land on it.
-- **Bricks.** A number is how many hits a brick still takes. One without a number takes one. The more hits, the more it stands out from the board.
+- **Bricks.** A number is how many hits a brick still takes. One without a number takes one. The more hits, the more it stands out from the board. Some do more:
+  - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.
+  - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
+  - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
+- **Power-ups.** A brick shows the one it holds. Break it, and catch the power-up with the paddle. They all help. Options lists the symbols.
+  - Wider paddle lasts 15 seconds, and Slower ball lasts 10. Bars in the corner show how much is left.
+  - Extra ball gives you one more to lose.
+  - Three balls puts three in play. You only lose one when the last of them is gone, and the top stays put until then.
+  - Top raised takes the top back up a row and clears its marks. It isn't on Easy, where the top never comes down.
+  - They're dealt at random with each new board. Start over brings back the same ones.
 - **Layouts.** They're text in `crates/rubble/src/layouts.rs`, so a new one takes no new code. The tests check that each fits, and clear each one at every level with a simulated player.
 - **Motion.** `crates/rubble/src/game.rs` moves the ball in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. After every bounce, some of the ball's speed goes up or down, so it can't get stuck between the walls.
 - **Play.**

@@ -1,10 +1,11 @@
-//! Playable game state: the ball, the paddle, the bricks, and the top that
-//! comes down.
+//! Playable game state: the balls, the paddle, the bricks, the power-ups, and
+//! the top that comes down.
 
+use crate::brick::{Brick, Kind, Power};
 use crate::layouts::LAYOUTS;
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 1;
+const SAVE_VERSION: u8 = 2;
 
 /// Lengths are in bricks' widths. The top starts at 0, and down is positive.
 pub const WIDTH: usize = 10;
@@ -24,20 +25,46 @@ pub const PADDLE_H: f64 = 0.34;
 pub const LIMIT: f64 = 70.0;
 pub const RADIUS: f64 = 0.22;
 
-/// Seconds. The ball moves much less than its own size in one.
+/// Seconds. A ball moves much less than its own size in one.
 const STEP: f64 = 1.0 / 240.0;
 /// Seconds that one call can catch up on.
 const CATCH_UP: f64 = 0.25;
 /// Where the paddle waits for each launch.
 const MIDDLE: f64 = WIDTH as f64 / 2.0;
-/// How far from straight up the paddle's ends send the ball, in degrees.
+/// How far from straight up the paddle's ends send a ball, in degrees.
 const SPREAD: f64 = 60.0;
-/// The least of the ball's speed that goes up or down. It keeps the ball from
+/// The least of a ball's speed that goes up or down. It keeps a ball from
 /// bouncing between the side walls without ever coming back.
 const MIN_RISE: f64 = 0.3;
+/// Bounces off solid bricks, with nothing else in between, before a ball is
+/// sent on a new path, and how far that can be from straight off the brick.
+const PATIENCE: u8 = 6;
+/// After this many, the brick gives way. New angles nearly always get a ball out
+/// long before. This makes sure of it, whatever the layout.
+const GIVES_WAY: u8 = 30;
+const MOST_LEAN: f64 = 65.0;
+
+/// How fast the top moves, a moving brick, and a falling power-up.
+const TOP_SPEED: f64 = 2.4;
+const MOVER_SPEED: f64 = 1.5;
+const FALL_SPEED: f64 = 3.2;
+/// Half as wide, and half as tall, as a falling power-up.
+pub const DROP: (f64, f64) = (0.42, 0.26);
+
+/// How many balls can be in play at once.
+pub const MOST_BALLS: usize = 3;
+/// How many can be left, however many are caught.
+const MOST_LEFT: u8 = 9;
+/// Degrees between the ball that splits and the new ones.
+const SPLIT: f64 = 22.0;
+/// How long these last, in seconds, and how much they change.
+pub const WIDE_FOR: f64 = 15.0;
+const WIDE: f64 = 1.5;
+pub const SLOW_FOR: f64 = 10.0;
+const SLOW: f64 = 0.65;
 
 struct Level {
-    /// How far the ball goes in a second.
+    /// How far a ball goes in a second.
     speed: f64,
     /// How wide the paddle is.
     paddle: f64,
@@ -47,24 +74,28 @@ struct Level {
     patience: u8,
     /// The most hits a brick can take. Tougher ones in a layout take this many.
     tough: u8,
+    /// One brick in this many holds a power-up.
+    scarcity: usize,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { speed: 8.0, paddle: 2.4, balls: 5, patience: 0, tough: 2 },
-    Level { speed: 9.5, paddle: 2.0, balls: 4, patience: 6, tough: 3 },
-    Level { speed: 11.0, paddle: 1.7, balls: 3, patience: 6, tough: 3 },
+    Level { speed: 8.0, paddle: 2.4, balls: 5, patience: 0, tough: 2, scarcity: 8 },
+    Level { speed: 9.5, paddle: 2.0, balls: 4, patience: 6, tough: 3, scarcity: 9 },
+    Level { speed: 11.0, paddle: 1.7, balls: 3, patience: 6, tough: 3, scarcity: 10 },
 ];
 
-/// The hits each brick still takes, by row and then column. Rows count from the
-/// top, wherever it is.
-type Bricks = [u8; CELLS];
+/// By row and then column. Rows count from the top, wherever it is.
+type Bricks = [Option<Brick>; CELLS];
 
-/// The ball hit a brick.
+/// What happened as time passed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Hit {
-    pub cell: usize,
-    /// Hits it still takes. At 0 it's gone.
-    pub left: u8,
+pub enum Event {
+    /// A ball, or a burst, hit the brick in a cell. This is what's left of it.
+    Hit(usize, Option<Brick>),
+    /// The same for a moving brick, by its number.
+    HitMover(usize, Option<Brick>),
+    /// The paddle caught a power-up.
+    Caught(Power),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,27 +104,67 @@ struct Ball {
     y: f64,
     vx: f64,
     vy: f64,
+    /// Bounces off solid bricks since it last did anything else.
+    dull: u8,
+}
+
+/// A brick that slides along its row, turning back at whatever is in the way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Mover {
+    /// `None` once it's gone, so the rest keep their numbers.
+    brick: Option<Brick>,
+    row: u8,
+    /// Its left side.
+    x: f64,
+    /// Which way it's going: 1 or -1.
+    way: f64,
+}
+
+/// A power-up on its way down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    /// Tells it apart from any others falling.
+    pub id: u8,
+    pub power: Power,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Which brick a ball ran into.
+#[derive(Clone, Copy)]
+enum Target {
+    Cell(usize),
+    Mover(usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Game {
     level: u8,
     layout: u8,
+    /// Moving bricks are in here too, where they start.
     start: Bricks,
     bricks: Bricks,
+    movers: Vec<Mover>,
     /// The middle of the paddle.
     paddle: f64,
     /// Where it's going. It gets there evenly as time passes, so it can't jump
-    /// over the ball.
+    /// over a ball.
     goal: f64,
-    /// `None` while it rests on the paddle.
-    ball: Option<Ball>,
-    /// Including the one in play.
+    /// The ones in play. Empty while one rests on the paddle.
+    flying: Vec<Ball>,
+    drops: Vec<Drop>,
+    /// Drops so far.
+    dropped: u8,
+    /// Balls left. However many are in play, they count as one.
     balls: u8,
     /// Off the paddle, since the top last came down.
     bounces: u8,
-    /// Rows the top has come down.
+    /// Rows the top has come down, and how far it has got.
     lowered: u8,
+    depth: f64,
+    /// Seconds left of each.
+    wide: f64,
+    slow: f64,
     /// Time passed that doesn't fill a step yet.
     owed: f64,
 }
@@ -101,39 +172,59 @@ pub struct Game {
 impl Game {
     /// `level` is 0 to 2, easiest first.
     pub fn new(level: u8, seed: u64) -> Self {
-        Game::with_layout(level, Rng::new(seed).below(LAYOUTS.len()))
+        Game::with_layout(level, Rng::new(seed).below(LAYOUTS.len()), Some(seed))
     }
 
     /// A new board with a different layout from this one.
     pub fn another(&self, level: u8, seed: u64) -> Self {
         let step = 1 + Rng::new(seed).below(LAYOUTS.len() - 1);
-        Game::with_layout(level, (self.layout as usize + step) % LAYOUTS.len())
+        Game::with_layout(level, (self.layout as usize + step) % LAYOUTS.len(), Some(seed))
     }
 
-    pub fn with_layout(level: u8, layout: usize) -> Self {
+    /// The seed decides which bricks hold power-ups. With `None`, none do.
+    pub fn with_layout(level: u8, layout: usize, seed: Option<u64>) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
+        let rules = &LEVELS[level as usize];
         let layout = layout % LAYOUTS.len();
-        let mut start = [0; CELLS];
+        let mut start = [None; CELLS];
         for (r, row) in LAYOUTS[layout].iter().enumerate() {
-            for (c, k) in row.bytes().enumerate().filter(|&(_, k)| k != b'.') {
-                start[r * WIDTH + c] = (k - b'0').min(LEVELS[level as usize].tough);
+            for (c, k) in row.bytes().enumerate() {
+                start[r * WIDTH + c] = Brick::parse(k, rules.tough);
             }
+        }
+        if let Some(seed) = seed {
+            // Not the numbers that picked the layout.
+            fill(&mut start, rules, &mut Rng::new(seed ^ 0x5275_6262_6c65));
         }
         Game::begin(level, layout as u8, start)
     }
 
     fn begin(level: u8, layout: u8, start: Bricks) -> Self {
+        let mut bricks = start;
+        let mut movers = Vec::new();
+        for (cell, slot) in bricks.iter_mut().enumerate() {
+            if slot.is_some_and(|b| b.kind == Kind::Mover) {
+                let way = if movers.len() % 2 == 0 { 1.0 } else { -1.0 };
+                movers.push(Mover { brick: slot.take(), row: (cell / WIDTH) as u8, x: (cell % WIDTH) as f64, way });
+            }
+        }
         Game {
             level,
             layout,
             start,
-            bricks: start,
+            bricks,
+            movers,
             paddle: MIDDLE,
             goal: MIDDLE,
-            ball: None,
+            flying: Vec::new(),
+            drops: Vec::new(),
+            dropped: 0,
             balls: LEVELS[level as usize].balls,
             bounces: 0,
             lowered: 0,
+            depth: 0.0,
+            wide: 0.0,
+            slow: 0.0,
             owed: 0.0,
         }
     }
@@ -152,16 +243,28 @@ impl Game {
     pub fn layout(&self) -> usize {
         self.layout as usize
     }
-    pub fn bricks(&self) -> &[u8; CELLS] {
+    /// The bricks that stay in their cells.
+    pub fn bricks(&self) -> &[Option<Brick>; CELLS] {
         &self.bricks
     }
-    /// Balls left, including the one in play.
+    /// The ones that don't: what's left of each, its row, and its left side.
+    pub fn movers(&self) -> impl Iterator<Item = (Option<Brick>, usize, f64)> {
+        self.movers.iter().map(|m| (m.brick, m.row as usize, m.x))
+    }
+    pub fn drops(&self) -> &[Drop] {
+        &self.drops
+    }
+    /// Balls left. However many are in play, they count as one.
     pub fn balls(&self) -> u8 {
         self.balls
     }
     /// Rows the top has come down.
     pub fn lowered(&self) -> usize {
         self.lowered as usize
+    }
+    /// Where the top is right now, on its way there.
+    pub fn depth(&self) -> f64 {
+        self.depth
     }
     /// Bounces off the paddle since the top last came down, and how many it
     /// takes. The second is 0 if it never does.
@@ -170,39 +273,58 @@ impl Game {
     }
     /// The paddle's middle, and how wide it is.
     pub fn paddle(&self) -> (f64, f64) {
-        (self.goal, self.rules().paddle)
+        (self.goal, self.width())
     }
-    /// The middle of the ball right now.
-    pub fn ball(&self) -> (f64, f64) {
-        self.ball.map_or((MIDDLE, PADDLE_Y - RADIUS), |b| (b.x + b.vx * self.owed, b.y + b.vy * self.owed))
+    fn width(&self) -> f64 {
+        self.rules().paddle * if self.wide > 0.0 { WIDE } else { 1.0 }
+    }
+    /// Seconds left of the wider paddle, and of the slower ball.
+    pub fn effects(&self) -> (f64, f64) {
+        (self.wide, self.slow)
+    }
+    fn pace(&self) -> f64 {
+        if self.slow > 0.0 { SLOW } else { 1.0 }
+    }
+    /// The middle of each ball right now. There's always one, unless the board
+    /// is finished: at rest, it's on the paddle.
+    pub fn in_play(&self) -> Vec<(f64, f64)> {
+        if self.flying.is_empty() {
+            return vec![(MIDDLE, PADDLE_Y - RADIUS)];
+        }
+        let owed = self.owed * self.pace();
+        self.flying.iter().map(|b| (b.x + b.vx * owed, b.y + b.vy * owed)).collect()
     }
 
+    /// Only solid bricks are left, if any.
     pub fn solved(&self) -> bool {
-        self.bricks.iter().all(|&k| k == 0)
+        let gone = |b: &Option<Brick>| b.is_none_or(|b| b.kind == Kind::Solid);
+        self.bricks.iter().all(gone) && self.movers.iter().all(|m| m.brick.is_none())
     }
     /// A brick is past the line.
     pub fn crushed(&self) -> bool {
-        self.bricks[(ROWS - self.lowered()) * WIDTH..].iter().any(|&k| k != 0)
+        let last = ROWS - self.lowered();
+        self.bricks[last * WIDTH..].iter().any(|b| b.is_some())
+            || self.movers.iter().any(|m| m.brick.is_some() && m.row as usize >= last)
     }
     /// Lost: out of balls, or a brick is past the line.
     pub fn over(&self) -> bool {
         self.balls == 0 || self.crushed()
     }
-    /// The ball is in motion.
+    /// A ball is in motion.
     pub fn flying(&self) -> bool {
-        self.ball.is_some()
+        !self.flying.is_empty()
     }
     /// Something has happened that a new board would lose.
     pub fn started(&self) -> bool {
-        self.flying() || self.bricks != self.start || self.balls != self.rules().balls || self.lowered > 0 || self.bounces > 0
+        *self != Game::begin(self.level, self.layout, self.start)
     }
 
     /// Put the middle of the paddle here, or as near as it can go. It can slide
     /// past a wall until only its end is left, so a ball that comes down beside
-    /// the wall can land on any part of it. It waits in the middle until the
-    /// ball is launched.
+    /// the wall can land on any part of it. It waits in the middle until a ball
+    /// is launched.
     pub fn steer(&mut self, x: f64) {
-        let past = self.rules().paddle / 2.0 - RADIUS;
+        let past = self.width() / 2.0 - RADIUS;
         if x.is_finite() && self.flying() {
             self.goal = x.clamp(-past, WIDTH as f64 + past);
         }
@@ -213,8 +335,7 @@ impl Game {
         if !degrees.is_finite() || self.flying() || self.over() || self.solved() {
             return false;
         }
-        let (x, y) = self.ball();
-        self.ball = Some(self.sent(x, y, degrees.clamp(-LIMIT, LIMIT)));
+        self.flying = vec![self.sent(MIDDLE, PADDLE_Y - RADIUS, degrees.clamp(-LIMIT, LIMIT))];
         self.owed = 0.0;
         true
     }
@@ -222,14 +343,14 @@ impl Game {
     fn sent(&self, x: f64, y: f64, degrees: f64) -> Ball {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let speed = self.rules().speed;
-        Ball { x, y, vx: speed * sin, vy: -speed * cos }
+        Ball { x, y, vx: speed * sin, vy: -speed * cos, dull: 0 }
     }
 
-    /// Let this many seconds pass, and say which bricks were hit.
-    pub fn advance(&mut self, seconds: f64) -> Vec<Hit> {
-        let mut hits = Vec::new();
+    /// Let this many seconds pass, and say what happened.
+    pub fn advance(&mut self, seconds: f64) -> Vec<Event> {
+        let mut events = Vec::new();
         if !self.flying() || seconds.is_nan() {
-            return hits;
+            return events;
         }
         self.owed += seconds.clamp(0.0, CATCH_UP);
         let steps = (self.owed / STEP) as usize;
@@ -237,20 +358,86 @@ impl Game {
         for left in (1..=steps).rev() {
             let from = self.paddle;
             self.paddle += (self.goal - from) / left as f64;
-            hits.extend(self.step(from));
+            self.step(from, &mut events);
             if !self.flying() {
-                self.owed = 0.0;
                 break;
             }
         }
-        hits
+        events
     }
 
     /// `from` is where the paddle was a step ago.
-    fn step(&mut self, from: f64) -> Option<Hit> {
-        let mut b = self.ball?;
-        b.x += b.vx * STEP;
-        b.y += b.vy * STEP;
+    fn step(&mut self, from: f64, events: &mut Vec<Event>) {
+        self.move_bricks();
+        let pace = self.pace();
+        let mut balls = std::mem::take(&mut self.flying);
+        let alone = balls.len() == 1;
+        for b in &mut balls {
+            self.travel(b, pace);
+            self.strike(b, events);
+            if self.meets_paddle(b, from) {
+                let landed = b.vy > 0.0;
+                *b = self.returned(*b, from);
+                if landed && alone {
+                    self.bounce();
+                }
+            }
+        }
+        balls.retain(|b| b.y - RADIUS <= HEIGHT);
+        if self.solved() || self.crushed() {
+            self.rest();
+        } else if balls.is_empty() {
+            self.balls -= 1;
+            self.rest();
+        } else {
+            self.flying = balls;
+            self.catch(from, events);
+            self.wear_off();
+        }
+    }
+
+    /// Nothing is in motion any more, and nothing caught carries over.
+    fn rest(&mut self) {
+        self.flying.clear();
+        self.drops.clear();
+        (self.paddle, self.goal) = (MIDDLE, MIDDLE);
+        (self.wide, self.slow, self.owed) = (0.0, 0.0, 0.0);
+        self.depth = self.lowered as f64 * ROW;
+    }
+
+    /// The top on its way up or down, and the bricks that slide.
+    fn move_bricks(&mut self) {
+        let gap = self.lowered as f64 * ROW - self.depth;
+        self.depth += gap.clamp(-TOP_SPEED * STEP, TOP_SPEED * STEP);
+        for i in 0..self.movers.len() {
+            let m = self.movers[i];
+            if m.brick.is_none() {
+                continue;
+            }
+            let (mut left, mut right) = (0.0, WIDTH as f64 - 1.0);
+            let still = (0..WIDTH).filter(|c| self.bricks[m.row as usize * WIDTH + c].is_some()).map(|c| c as f64);
+            let sliding = self.movers.iter().enumerate().filter(|&(j, o)| j != i && o.row == m.row && o.brick.is_some());
+            for x in still.chain(sliding.map(|(_, o)| o.x)) {
+                if x < m.x {
+                    left = f64::max(left, x + 1.0);
+                } else {
+                    right = f64::min(right, x - 1.0);
+                }
+            }
+            let to = m.x + m.way * MOVER_SPEED * STEP;
+            let m = &mut self.movers[i];
+            if to < left || to > right {
+                m.way = -m.way;
+            } else {
+                m.x = to;
+            }
+        }
+    }
+
+    /// One step along its way, bouncing off the walls and the top.
+    fn travel(&self, b: &mut Ball, pace: f64) {
+        b.x += b.vx * STEP * pace;
+        b.y += b.vy * STEP * pace;
         let right = WIDTH as f64 - RADIUS;
         if b.x < RADIUS {
             b.x = 2.0 * RADIUS - b.x;
@@ -259,36 +446,125 @@ impl Game {
             b.x = 2.0 * right - b.x;
             b.vx = -b.vx.abs();
         }
-        let top = self.lowered as f64 * ROW + RADIUS;
+        let top = self.depth + RADIUS;
         if b.y < top {
             b.y = 2.0 * top - b.y;
             b.vy = b.vy.abs();
         }
+    }
 
-        let hit = self.strike(&mut b);
-        self.ball = Some(b);
-        if self.solved() {
-            self.ball = None;
-            return hit;
-        }
-
-        if self.meets_paddle(&b, from) {
-            self.ball = Some(self.returned(b, from));
-            if b.vy > 0.0 {
-                self.bounce();
+    /// Bounce off the nearest brick the ball touches, if any.
+    fn strike(&mut self, b: &mut Ball, events: &mut Vec<Event>) {
+        let y = b.y - self.depth;
+        let reach = |v: f64, size: f64, most: usize| {
+            let at = |v: f64| ((v / size).floor().max(0.0) as usize).min(most - 1);
+            at(v - RADIUS)..=at(v + RADIUS)
+        };
+        let cells = reach(y, ROW, ROWS).flat_map(|r| reach(b.x, 1.0, WIDTH).map(move |c| (r, c)));
+        let still = cells
+            .filter(|&(r, c)| self.bricks[r * WIDTH + c].is_some())
+            .map(|(r, c)| (Target::Cell(r * WIDTH + c), c as f64, r));
+        let sliding = self.movers.iter().enumerate().filter(|(_, m)| m.brick.is_some());
+        let sliding = sliding.map(|(i, m)| (Target::Mover(i), m.x, m.row as usize));
+        let mut nearest: Option<(f64, Target, f64, f64)> = None;
+        for (target, left, row) in still.chain(sliding) {
+            let dx = b.x - b.x.clamp(left, left + 1.0);
+            let dy = y - y.clamp(row as f64 * ROW, (row + 1) as f64 * ROW);
+            let away = dx.hypot(dy);
+            if away < RADIUS && nearest.is_none_or(|n| away < n.0) {
+                nearest = Some((away, target, dx, dy));
             }
-        } else if b.y - RADIUS > HEIGHT {
-            self.balls -= 1;
-            self.ball = None;
-            (self.paddle, self.goal) = (MIDDLE, MIDDLE);
         }
-        hit
+        // The nearest one is the one it ran into: along a flat row, the seam
+        // between two bricks is never nearer than the face of one.
+        let Some((away, target, dx, dy)) = nearest else { return };
+        let speed = self.rules().speed;
+        // Its middle can't get inside a brick in one step, but a save could say so.
+        let (nx, ny) = if away > 1e-9 { (dx / away, dy / away) } else { (-b.vx / speed, -b.vy / speed) };
+        b.x += nx * (RADIUS - away);
+        b.y += ny * (RADIUS - away);
+        let into = b.vx * nx + b.vy * ny;
+        if into >= 0.0 {
+            // A moving brick caught up with it, and only pushes.
+            return;
+        }
+        b.vx -= 2.0 * into * nx;
+        b.vy -= 2.0 * into * ny;
+        let brick = match target {
+            Target::Cell(c) => self.bricks[c],
+            Target::Mover(m) => self.movers[m].brick,
+        };
+        if brick.is_some_and(|k| k.kind == Kind::Solid) {
+            b.dull += 1;
+            if b.dull >= GIVES_WAY {
+                b.dull = 0;
+                let weak = brick.map(|k| Brick { kind: Kind::Plain, ..k });
+                match target {
+                    Target::Cell(c) => self.bricks[c] = weak,
+                    Target::Mover(m) => self.movers[m].brick = weak,
+                }
+            }
+            if b.dull > PATIENCE && b.dull.is_multiple_of(3) {
+                // Round and round: leave at another angle. Steps of the golden
+                // ratio never settle into a loop of their own.
+                let lean = (b.dull as f64 * 0.618_034).fract() * MOST_LEAN;
+                let (sin, cos) = lean.to_radians().sin_cos();
+                let along = speed * sin.copysign(b.vy * nx - b.vx * ny);
+                (b.vx, b.vy) = (speed * cos * nx - along * ny, speed * cos * ny + along * nx);
+            }
+        } else {
+            b.dull = 0;
+        }
+        if b.vy.abs() < MIN_RISE * speed {
+            b.vy = (MIN_RISE * speed).copysign(b.vy);
+            b.vx = (speed * (1.0 - MIN_RISE * MIN_RISE).sqrt()).copysign(b.vx);
+        }
+        self.damage(target, events);
+    }
+
+    /// Take a hit off a brick. One that bursts takes a hit off those around it.
+    fn damage(&mut self, first: Target, events: &mut Vec<Event>) {
+        let mut hit = vec![first];
+        while let Some(target) = hit.pop() {
+            let (slot, row, x) = match target {
+                Target::Cell(c) => (&mut self.bricks[c], c / WIDTH, (c % WIDTH) as f64),
+                Target::Mover(m) => {
+                    let m = &mut self.movers[m];
+                    (&mut m.brick, m.row as usize, m.x)
+                }
+            };
+            let Some(brick) = *slot else { continue };
+            *slot = brick.hit();
+            events.push(match target {
+                Target::Cell(c) => Event::Hit(c, *slot),
+                Target::Mover(m) => Event::HitMover(m, *slot),
+            });
+            if slot.is_some() {
+                continue;
+            }
+            if let Some(power) = brick.holds {
+                self.dropped = self.dropped.wrapping_add(1);
+                let y = self.depth + (row as f64 + 0.5) * ROW;
+                self.drops.push(Drop { id: self.dropped, power, x: x + 0.5, y });
+            }
+            if brick.kind == Kind::Burst {
+                let c = x as usize;
+                for r in row.saturating_sub(1)..=(row + 1).min(ROWS - 1) {
+                    for c in c.saturating_sub(1)..=(c + 1).min(WIDTH - 1) {
+                        let near = self.bricks[r * WIDTH + c];
+                        hit.extend(near.filter(|b| b.kind != Kind::Solid).map(|_| Target::Cell(r * WIDTH + c)));
+                    }
+                }
+                let near = |m: &Mover| (m.row as usize).abs_diff(row) <= 1 && (m.x - x).abs() < 2.0;
+                hit.extend((0..self.movers.len()).filter(|&m| near(&self.movers[m])).map(Target::Mover));
+            }
+        }
     }
 
     /// Whether the paddle touches the ball anywhere on its way from `from`. All
     /// of it is solid: its ends and underside as well as its top.
     fn meets_paddle(&self, b: &Ball, from: f64) -> bool {
-        let half = self.rules().paddle / 2.0;
+        let half = self.width() / 2.0;
         let (left, right) = (from.min(self.paddle) - half, from.max(self.paddle) + half);
         let dx = (b.x - b.x.clamp(left, right)).abs();
         let dy = b.y - PADDLE_Y;
@@ -304,7 +580,7 @@ impl Game {
     /// lands decides which way, so the paddle can aim. An end that catches it
     /// from the side knocks it away at the widest angle.
     fn returned(&self, b: Ball, from: f64) -> Ball {
-        let half = self.rules().paddle / 2.0 + RADIUS;
+        let half = self.width() / 2.0 + RADIUS;
         let above = PADDLE_Y - RADIUS;
         if b.y <= PADDLE_Y && b.vy < 0.0 {
             // Rising past the paddle's corner, it only slides around it.
@@ -329,8 +605,8 @@ impl Game {
         next
     }
 
-    /// Count a bounce off the paddle. The top only ever comes down here, with
-    /// the ball below the line, so no brick can land on it.
+    /// Count a bounce off the paddle. It isn't called with several balls in
+    /// play: they would bring the top down that much faster.
     fn bounce(&mut self) {
         let patience = self.rules().patience;
         if patience == 0 {
@@ -340,98 +616,182 @@ impl Game {
         if self.bounces == patience {
             self.bounces = 0;
             self.lowered += 1;
-            if self.crushed() {
-                self.ball = None;
+        }
+    }
+
+    /// Let the power-ups fall, and use any the paddle touches.
+    fn catch(&mut self, from: f64, events: &mut Vec<Event>) {
+        let half = self.width() / 2.0 + DROP.0;
+        let (left, right) = (from.min(self.paddle) - half, from.max(self.paddle) + half);
+        let mut caught = Vec::new();
+        self.drops.retain_mut(|d| {
+            d.y += FALL_SPEED * STEP;
+            let touches = (left..=right).contains(&d.x) && (PADDLE_Y - DROP.1..=PADDLE_Y + PADDLE_H + DROP.1).contains(&d.y);
+            if touches {
+                caught.push(d.power);
+            }
+            !touches && d.y - DROP.1 <= HEIGHT
+        });
+        for power in caught {
+            events.push(Event::Caught(power));
+            match power {
+                Power::Wide => self.wide = WIDE_FOR,
+                Power::Slow => self.slow = SLOW_FOR,
+                Power::Extra => self.balls = (self.balls + 1).min(MOST_LEFT),
+                Power::Split => self.split(),
+                Power::Raise => {
+                    self.lowered = self.lowered.saturating_sub(1);
+                    self.bounces = 0;
+                }
             }
         }
     }
 
-    /// Bounce off the nearest brick the ball touches, if any.
-    fn strike(&mut self, b: &mut Ball) -> Option<Hit> {
-        let y = b.y - self.lowered as f64 * ROW;
-        let reach = |v: f64, size: f64, most: usize| {
-            let at = |v: f64| ((v / size).floor().max(0.0) as usize).min(most - 1);
-            at(v - RADIUS)..=at(v + RADIUS)
-        };
-        let mut nearest: Option<(f64, usize, f64, f64)> = None;
-        for r in reach(y, ROW, ROWS) {
-            for c in reach(b.x, 1.0, WIDTH) {
-                let cell = r * WIDTH + c;
-                if self.bricks[cell] == 0 {
-                    continue;
-                }
-                let dx = b.x - b.x.clamp(c as f64, c as f64 + 1.0);
-                let dy = y - y.clamp(r as f64 * ROW, (r + 1) as f64 * ROW);
-                let away = dx.hypot(dy);
-                if away < RADIUS && nearest.is_none_or(|n| away < n.0) {
-                    nearest = Some((away, cell, dx, dy));
-                }
+    /// Split the first ball, up to as many as there can be.
+    fn split(&mut self) {
+        let b = self.flying[0];
+        for side in [1.0, -1.0] {
+            if self.flying.len() < MOST_BALLS {
+                let up = if b.vy < 0.0 { 1.0 } else { -1.0 };
+                let degrees = (b.vx.atan2(b.vy.abs()).to_degrees() + side * SPLIT).clamp(-LIMIT, LIMIT);
+                let new = self.sent(b.x, b.y, degrees);
+                self.flying.push(Ball { vy: new.vy * up, ..new });
             }
         }
-        // The nearest one is the one it ran into: along a flat row, the seam
-        // between two bricks is never nearer than the face of one.
-        let (away, cell, dx, dy) = nearest?;
-        let speed = self.rules().speed;
-        // Its middle can't get inside a brick in one step, but a save could say so.
-        let (nx, ny) = if away > 1e-9 { (dx / away, dy / away) } else { (-b.vx / speed, -b.vy / speed) };
-        let into = b.vx * nx + b.vy * ny;
-        if into >= 0.0 {
-            return None;
-        }
-        b.x += nx * (RADIUS - away);
-        b.y += ny * (RADIUS - away);
-        b.vx -= 2.0 * into * nx;
-        b.vy -= 2.0 * into * ny;
-        if b.vy.abs() < MIN_RISE * speed {
-            b.vy = (MIN_RISE * speed).copysign(b.vy);
-            b.vx = (speed * (1.0 - MIN_RISE * MIN_RISE).sqrt()).copysign(b.vx);
-        }
-        self.bricks[cell] -= 1;
-        Some(Hit { cell, left: self.bricks[cell] })
     }
 
-    /// Compact binary snapshot, a ball in motion included.
+    fn wear_off(&mut self) {
+        let wide = self.wide > 0.0;
+        self.wide = (self.wide - STEP).max(0.0);
+        self.slow = (self.slow - STEP).max(0.0);
+        if wide && self.wide == 0.0 {
+            // A narrower paddle can't go as far past the walls.
+            self.steer(self.goal);
+        }
+    }
+
+    /// Compact binary snapshot, everything in motion included.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = vec![SAVE_VERSION, self.level, self.layout, self.balls, self.bounces, self.lowered, self.flying() as u8];
-        out.extend(self.start);
-        out.extend(self.bricks);
-        let b = self.ball.unwrap_or(Ball { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 });
-        [self.goal, b.x, b.y, b.vx, b.vy].iter().for_each(|v| out.extend(v.to_le_bytes()));
+        let mut out = vec![SAVE_VERSION, self.level, self.layout, self.balls, self.bounces, self.lowered, self.dropped];
+        out.extend([self.movers.len(), self.flying.len(), self.drops.len()].map(|n| n as u8));
+        out.extend(self.start.map(Brick::pack));
+        out.extend(self.bricks.map(Brick::pack));
+        out.extend(self.movers.iter().flat_map(|m| [Brick::pack(m.brick), m.row]));
+        out.extend(self.flying.iter().map(|b| b.dull));
+        out.extend(self.drops.iter().flat_map(|d| [d.id, d.power as u8]));
+        let mut numbers = vec![self.goal, self.depth, self.wide, self.slow];
+        numbers.extend(self.movers.iter().flat_map(|m| [m.x, m.way]));
+        numbers.extend(self.flying.iter().flat_map(|b| [b.x, b.y, b.vx, b.vy]));
+        numbers.extend(self.drops.iter().flat_map(|d| [d.x, d.y]));
+        out.extend(numbers.iter().flat_map(|v| v.to_le_bytes()));
         out
     }
 
     /// Restore from `save` output. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
-        let (&[version, level, layout, balls, bounces, lowered, flying], rest) = data.split_first_chunk::<7>()?;
-        let (start, rest) = rest.split_first_chunk::<CELLS>()?;
-        let (bricks, rest) = rest.split_first_chunk::<CELLS>()?;
+        let mut r = Reader(data);
+        let [version, level, layout, balls, bounces, lowered, dropped, movers, flying, drops] = r.bytes()?;
         let rules = LEVELS.get(level as usize)?;
-        let known = version == SAVE_VERSION
-            && balls <= rules.balls
-            && (bounces == 0 || bounces < rules.patience)
-            && (lowered == 0 || rules.patience > 0)
-            && lowered as usize <= ROWS
-            && flying <= 1
-            && start.iter().all(|&k| k <= rules.tough)
-            && start.iter().any(|&k| k > 0)
-            && bricks.iter().zip(start).all(|(k, most)| k <= most);
-        if !known || rest.len() != 5 * 8 {
+        if version != SAVE_VERSION
+            || balls > MOST_LEFT
+            || (bounces > 0 && bounces >= rules.patience)
+            || (lowered > 0 && rules.patience == 0)
+            || lowered as usize > ROWS
+            || flying as usize > MOST_BALLS
+        {
             return None;
         }
-        let mut numbers = rest.chunks_exact(8).map(|v| f64::from_le_bytes(v.try_into().unwrap()));
-        let mut next = || numbers.next().filter(|v| v.is_finite());
-        let (paddle, x, y, vx, vy) = (next()?, next()?, next()?, next()?, next()?);
-        let mut game = Game { balls, bounces, lowered, bricks: *bricks, ..Game::begin(level, layout, *start) };
-        if flying == 1 {
-            let inside = (0.0..=WIDTH as f64).contains(&x) && (0.0..=HEIGHT + 1.0).contains(&y);
-            let true_speed = (vx.hypot(vy) / rules.speed - 1.0).abs() < 1e-6 && vy.abs() > rules.speed * (MIN_RISE - 1e-6);
-            if !inside || !true_speed || game.over() || game.solved() {
+        let start = r.bricks()?;
+        let bricks = r.bricks()?;
+        let fresh = Game::begin(level, layout, start);
+        // Bricks only ever lose hits.
+        let worn = |now: Option<Brick>, was: Option<Brick>| now.is_none_or(|n| was.is_some_and(|w| n.worn_from(w)));
+        if fresh.solved() || movers as usize != fresh.movers.len() || !bricks.iter().zip(&fresh.bricks).all(|(&n, &w)| worn(n, w)) {
+            return None;
+        }
+        let mut game = Game { balls, bounces, lowered, dropped, bricks, ..fresh };
+        for m in &mut game.movers {
+            let [brick, row] = r.bytes()?;
+            let brick = Brick::unpack(brick)?;
+            if !worn(brick, m.brick) || row != m.row {
                 return None;
             }
-            game.ball = Some(Ball { x, y, vx, vy });
-            game.steer(paddle);
+            m.brick = brick;
+        }
+        let dull: Vec<u8> = (0..flying).map(|_| r.bytes().map(|[d]| d)).collect::<Option<_>>()?;
+        let falling: Vec<[u8; 2]> = (0..drops).map(|_| r.bytes()).collect::<Option<_>>()?;
+
+        let across = 0.0..=WIDTH as f64;
+        let down = 0.0..=HEIGHT + 1.0;
+        let goal = r.number()?;
+        game.depth = r.number().filter(|d| (0.0..=LINE).contains(d))?;
+        game.wide = r.number().filter(|s| (0.0..=WIDE_FOR).contains(s))?;
+        game.slow = r.number().filter(|s| (0.0..=SLOW_FOR).contains(s))?;
+        for m in &mut game.movers {
+            m.x = r.number().filter(|x| (0.0..=WIDTH as f64 - 1.0).contains(x))?;
+            m.way = r.number().filter(|w| w.abs() == 1.0)?;
+        }
+        for dull in dull {
+            let (x, y, vx, vy) = (r.number()?, r.number()?, r.number()?, r.number()?);
+            let true_speed = (vx.hypot(vy) / rules.speed - 1.0).abs() < 1e-6 && vy.abs() > rules.speed * (MIN_RISE - 1e-6);
+            if !across.contains(&x) || !down.contains(&y) || !true_speed || dull >= GIVES_WAY {
+                return None;
+            }
+            game.flying.push(Ball { x, y, vx, vy, dull });
+        }
+        for [id, power] in falling {
+            let (x, y) = (r.number()?, r.number()?);
+            if !across.contains(&x) || !down.contains(&y) {
+                return None;
+            }
+            game.drops.push(Drop { id, power: Power::from(power)?, x, y });
+        }
+        if !r.0.is_empty() || (game.flying() && (game.over() || game.solved())) {
+            return None;
+        }
+        if game.flying() {
+            game.steer(goal);
             game.paddle = game.goal;
+        } else {
+            game.rest();
         }
         Some(game)
+    }
+}
+
+/// Put power-ups in some of the bricks, as varied as they can be.
+fn fill(bricks: &mut Bricks, rules: &Level, rng: &mut Rng) {
+    let holds = |b: &Option<Brick>| b.is_some_and(|b| matches!(b.kind, Kind::Plain | Kind::Mover));
+    let mut cells: Vec<usize> = (0..CELLS).filter(|&c| holds(&bricks[c])).collect();
+    let powers: Vec<Power> = Power::ALL.into_iter().filter(|&p| p != Power::Raise || rules.patience > 0).collect();
+    let mut bag = Vec::new();
+    for _ in 0..cells.len().div_ceil(rules.scarcity) {
+        if bag.is_empty() {
+            bag = powers.clone();
+        }
+        let power = bag.swap_remove(rng.below(bag.len()));
+        let cell = cells.swap_remove(rng.below(cells.len()));
+        bricks[cell] = bricks[cell].map(|b| Brick { holds: Some(power), ..b });
+    }
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn bytes<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (taken, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+        Some(*taken)
+    }
+    fn number(&mut self) -> Option<f64> {
+        self.bytes().map(f64::from_le_bytes).filter(|v| v.is_finite())
+    }
+    fn bricks(&mut self) -> Option<Bricks> {
+        let packed = self.bytes::<CELLS>()?;
+        let mut bricks = [None; CELLS];
+        for (brick, byte) in bricks.iter_mut().zip(packed) {
+            *brick = Brick::unpack(byte)?;
+        }
+        Some(bricks)
     }
 }

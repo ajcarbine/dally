@@ -693,7 +693,7 @@ impl Rubble {
     pub fn started(&self) -> bool {
         self.game.started()
     }
-    /// Balls left, including the one in play.
+    /// Balls left. However many are in play, they count as one.
     #[wasm_bindgen(getter)]
     pub fn balls(&self) -> u8 {
         self.game.balls()
@@ -723,18 +723,39 @@ impl Rubble {
     pub fn width(&self) -> f64 {
         self.game.paddle().1
     }
-    /// The middle of the ball.
-    #[wasm_bindgen(getter, js_name = ballX)]
-    pub fn ball_x(&self) -> f64 {
-        self.game.ball().0
+    /// Where the top is right now, on its way up or down.
+    #[wasm_bindgen(getter)]
+    pub fn depth(&self) -> f64 {
+        self.game.depth()
     }
-    #[wasm_bindgen(getter, js_name = ballY)]
-    pub fn ball_y(&self) -> f64 {
-        self.game.ball().1
+    /// How much is left of the wider paddle, from 1 to 0.
+    #[wasm_bindgen(getter)]
+    pub fn wide(&self) -> f64 {
+        self.game.effects().0 / rb::WIDE_FOR
     }
-    /// The hits each brick still takes. 0 is a gap.
+    /// The same for the slower balls.
+    #[wasm_bindgen(getter)]
+    pub fn slow(&self) -> f64 {
+        self.game.effects().1 / rb::SLOW_FOR
+    }
+    /// x and y of the middle of each ball in play, or of the one at rest.
+    #[wasm_bindgen(js_name = inPlay)]
+    pub fn in_play(&self) -> Vec<f64> {
+        self.game.in_play().into_iter().flat_map(|(x, y)| [x, y]).collect()
+    }
+    /// Falling power-ups: a number to tell each apart, which one it is, x, and y.
+    pub fn drops(&self) -> Vec<f64> {
+        self.game.drops().iter().flat_map(|d| [d.id as f64, d.power as u8 as f64, d.x, d.y]).collect()
+    }
+    /// Moving bricks: what each is, as in `bricks`, its row, and its left side.
+    pub fn movers(&self) -> Vec<f64> {
+        self.game.movers().flat_map(|(b, row, x)| [rb::Brick::pack(b) as f64, row as f64, x]).collect()
+    }
+    /// The brick in each cell. Bits 0 and 1 are the hits it still takes, 2 and 3
+    /// its kind (plain, bursting, solid, or moving), and the rest the power-up it
+    /// holds, from 1. 0 is a gap.
     pub fn bricks(&self) -> Vec<u8> {
-        self.game.bricks().to_vec()
+        self.game.bricks().iter().map(|&b| rb::Brick::pack(b)).collect()
     }
 
     pub fn steer(&mut self, x: f64) {
@@ -747,9 +768,15 @@ impl Rubble {
     pub fn restart(&mut self) {
         self.game.restart();
     }
-    /// Let time pass. Returns pairs: the cell of each brick hit, and the hits it
-    /// still takes.
+    /// Let time pass. Returns what happened, in threes: 0, a cell, and what's
+    /// left of its brick; 1, a moving brick's place in `movers`, and what's left
+    /// of it; or 2, the power-up caught, and 0.
     pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
-        self.game.advance(seconds).into_iter().flat_map(|h| [h.cell as u8, h.left]).collect()
+        let numbers = |e| match e {
+            rb::Event::Hit(cell, left) => [0, cell as u8, rb::Brick::pack(left)],
+            rb::Event::HitMover(i, left) => [1, i as u8, rb::Brick::pack(left)],
+            rb::Event::Caught(power) => [2, power as u8, 0],
+        };
+        self.game.advance(seconds).into_iter().flat_map(numbers).collect()
     }
 }

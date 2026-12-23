@@ -1,8 +1,16 @@
 //! The boards, as data. To add one, add it to the list.
 //!
-//! Each line is a row of 10 bricks from the top down. A digit is how many hits
-//! the brick takes, and a dot is a gap. Rows left out are empty. No row past the
-//! ninth, so the bricks have room to come down.
+//! Each line is a row of 10 bricks from the top down. Rows left out are empty.
+//! No row past the ninth, so the bricks have room to come down.
+//!
+//! - `.` is a gap.
+//! - `1` to `3` is a brick that takes that many hits.
+//! - `*` bursts when it breaks, and hits the bricks around it.
+//! - `#` is solid: it can't be broken, and doesn't have to be. Don't shut any
+//!   other brick in behind these.
+//! - `~` slides along its row, and `=` does too but takes two hits. Leave room.
+//!
+//! Which bricks hold power-ups isn't part of a layout.
 
 pub const LAYOUTS: &[&[&str]] = &[
     // Wall
@@ -29,4 +37,16 @@ pub const LAYOUTS: &[&[&str]] = &[
     &["", ".11...11..", "1111.1111.", "11.111.111", "2...1...22", ".11...11..", "1111.1111.", "11.111.111"],
     // Window
     &["", "2222222222", "2..1111..2", "2..1111..2", "2222222222", "2..1111..2", "2..1111..2", "2222222222"],
+    // Fuse: one burst sets off the next
+    &["", "2111111112", "1*1*11*1*1", "1111**1111", "1*1*11*1*1", "2111111112"],
+    // Shelves
+    &["", "1111111111", "1111111111", "##......##", "1111111111", "1111111111", "...####...", "1111111111"],
+    // Shuttles
+    &["", "2222222222", "..~....~..", "1111111111", "....=.....", "1111111111", "..~....~.."],
+    // Fort: solid corners, with something to set off inside
+    &["", "#22222222#", "2........2", "2..1**1..2", "2..1**1..2", "2........2", "#22.22.22#"],
+    // Gates
+    &["", "1111111111", "11*1111*11", "1111111111", "#.##..##.#", "..~.......", "1111111111"],
+    // Comet
+    &["", ".......11.", "1.1.1.1**1", ".1.1.11**1", "1.1.1.1111", "......~...", "#...##...#"],
 ];
