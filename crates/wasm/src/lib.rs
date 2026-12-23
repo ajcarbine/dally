@@ -574,6 +574,11 @@ impl Windfall {
     pub fn patience(&self) -> u8 {
         self.game.misses().1
     }
+    /// How wide a bubble is while it moves.
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> f64 {
+        self.game.size()
+    }
     /// A bubble is past the last row, or no shot fits above it.
     #[wasm_bindgen(getter)]
     pub fn stuck(&self) -> bool {

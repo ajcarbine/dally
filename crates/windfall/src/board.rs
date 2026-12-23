@@ -14,9 +14,6 @@ pub const ROW_HEIGHT: f64 = 0.866_025_403_784_438_6;
 pub const SHOOTER: (f64, f64) = (WIDTH as f64 / 2.0, 12.1);
 /// The furthest a shot can lean from straight up, in degrees.
 pub const LIMIT: f64 = 80.0;
-/// How close a moving bubble gets before it sticks. Under 1, so it can slip
-/// through a gap one bubble wide without a perfect aim.
-const TOUCH: f64 = 0.88;
 
 /// How many bubbles a row holds.
 pub fn row_len(row: usize) -> usize {
@@ -79,7 +76,13 @@ impl Board {
 
     /// Follow a shot, `degrees` clockwise from straight up, with the ceiling
     /// `lowered` by some rows. Every bubble has to fit above the last row.
-    pub fn trace(&self, degrees: f64, lowered: usize) -> Trace {
+    ///
+    /// `size` is how wide the bubble is while it moves. It squishes against the
+    /// others, so it's also how close their middles get before it sticks. Going
+    /// from one empty cell to the next can mean passing between two bubbles
+    /// whose middles are `2 * ROW_HEIGHT` apart. That takes a size under
+    /// `ROW_HEIGHT`.
+    pub fn trace(&self, degrees: f64, lowered: usize, size: f64) -> Trace {
         // Measured from the ceiling, it's the shooter that has moved up.
         let shift = lowered as f64 * ROW_HEIGHT;
         let lean = if degrees.is_finite() { degrees.clamp(-LIMIT, LIMIT).to_radians() } else { 0.0 };
@@ -88,11 +91,11 @@ impl Board {
         let mut path = vec![SHOOTER];
         loop {
             let wall = match dx {
-                d if d > 0.0 => (WIDTH as f64 - 0.5 - x) / d,
-                d if d < 0.0 => (0.5 - x) / d,
+                d if d > 0.0 => (WIDTH as f64 - size / 2.0 - x) / d,
+                d if d < 0.0 => (size / 2.0 - x) / d,
                 _ => f64::INFINITY,
             };
-            let stop = self.touch((x, y), (dx, dy)).min((0.5 - y) / dy);
+            let stop = self.touch((x, y), (dx, dy), size).min((0.5 - y) / dy);
             let t = stop.min(wall).max(0.0);
             x += dx * t;
             y += dy * t;
@@ -105,15 +108,15 @@ impl Board {
     }
 
     /// How far a bubble travels before it touches another.
-    fn touch(&self, (x, y): (f64, f64), (dx, dy): (f64, f64)) -> f64 {
+    fn touch(&self, (x, y): (f64, f64), (dx, dy): (f64, f64), size: f64) -> f64 {
         let mut first = f64::INFINITY;
         for cell in (0..CELLS).filter(|&c| self.0[c] != 0) {
             let (cx, cy) = center(cell);
             let (rx, ry) = (cx - x, cy - y);
             let along = rx * dx + ry * dy;
             let off = rx * rx + ry * ry - along * along;
-            if along > 0.0 && off < TOUCH * TOUCH {
-                first = first.min((along - (TOUCH * TOUCH - off).sqrt()).max(0.0));
+            if along > 0.0 && off < size * size {
+                first = first.min((along - (size * size - off).sqrt()).max(0.0));
             }
         }
         first
