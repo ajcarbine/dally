@@ -1,0 +1,173 @@
+/* Bricks' colors, by number as in the Rust core. On a light board they're darker than any
+   power-up, and on a dark one paler, so they aren't mistaken for one. */
+.p1 { --paint: #a13567; }
+.p2 { --paint: #7c4521; }
+.p3 { --paint: #b08925; --number: #1d1a17; }
+.p4 { --paint: #4b6119; }
+.p5 { --paint: #134e39; }
+.p6 { --paint: #026e75; }
+.p7 { --paint: #166daf; }
+.p8 { --paint: #2e3288; }
+.p9 { --paint: #712a76; }
+.p10 { --paint: #505964; }
+[data-mode="dark"] {
+  .p1 { --paint: #faa3c4; }
+  .p2 { --paint: #d0a47c; }
+  .p3 { --paint: #f5e3b4; --number: var(--open); }
+  .p4 { --paint: #b1d680; }
+  .p5 { --paint: #5eb198; }
+  .p6 { --paint: #8be8df; }
+  .p7 { --paint: #80c3f2; }
+  .p8 { --paint: #b9b2eb; }
+  .p9 { --paint: #d389d1; }
+  .p10 { --paint: #c2c8cf; }
+}
+.rubble { --gem-edge: #000; --rb-line: color-mix(in srgb, var(--ink) 24%, var(--open)); }
+[data-mode="dark"] .rubble { --gem-edge: #fff; }
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons below. */
+.rb-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.rb-stage { container-type: size; display: grid; place-items: center; min-height: 0; touch-action: none; }
+.rb-panel { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
+.rb-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rb-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+.rubble .message { min-height: 44px; }
+@media (max-width: 520px) {
+  .rb-stage { margin-inline: -8px; place-items: end center; }
+  .rubble .topbar { gap: 4px; }
+}
+
+/* Wide: panel beside the board. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .rb-play {
+    --panel: 260px;
+    --stage: minmax(0, min(620px, (100dvh - 78px) * 0.757));
+    grid-template: minmax(0, 1fr) / var(--stage) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .rb-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .rubble.left .rb-play { grid-template-columns: var(--panel) var(--stage); }
+  .rubble.left .rb-panel { order: -1; }
+  .rubble .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+/* 10cqw is the width of a brick. What moves is only ever transformed, so nothing is
+   laid out or painted again while the ball is in motion. */
+.rb-board {
+  position: relative; container-type: inline-size; overflow: hidden;
+  width: min(100cqw, 100cqh * 10 / 13.2); aspect-ratio: 10 / 13.2;
+  border-radius: 12px; background: var(--open);
+}
+.rb-board::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--rb-line); pointer-events: none; }
+.rb-board:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .rb-board.live { cursor: none; } }
+/* From here down, 0 is where the top starts out. */
+.rb-field { position: absolute; inset: 5cqw 0 0; }
+.rb-field > * { position: absolute; left: 0; top: 0; }
+
+.rb-line { width: 100%; border-top: 0.5cqw dashed var(--rb-line); }
+.rb-board.crushed .rb-line { border-top: 1cqw solid var(--danger); }
+
+/* The top, and the bricks that come down with it. A mark fills with each bounce off the
+   paddle, and they turn red when the next one brings it down. */
+.rb-overhead { width: 100%; will-change: transform; }
+.rb-top {
+  position: absolute; bottom: 100%; left: 0; width: 100%; height: 110cqw; padding-bottom: 1.3cqw;
+  display: flex; align-items: flex-end; justify-content: center; gap: 3.6cqw; background: var(--rb-line);
+}
+.rb-top i { width: 2.4cqw; height: 2.4cqw; border-radius: 50%; border: 0.5cqw solid var(--ink-2); }
+.rb-top i.on { background: var(--ink); border-color: var(--ink); }
+.rb-top.last i.on { background: var(--danger); border-color: var(--danger); }
+
+.rb-brick {
+  position: absolute; width: 9.4cqw; height: 5.4cqw; margin: 0.3cqw; border-radius: 1.1cqw;
+  display: flex; align-items: center; justify-content: center; gap: 0.7cqw;
+  font-size: 4.1cqw; font-weight: 800; line-height: 1;
+  background: var(--paint); color: var(--number, var(--open));
+}
+/* A shell for a second hit, and a thick dark one for a third. */
+.rb-brick:is(.k2, .k3) { font-size: 3.6cqw; border: 0.65cqw solid var(--paint); box-shadow: inset 0 0 0 0.45cqw var(--open); }
+.rb-brick.k3 { border: 0.95cqw solid var(--ink); }
+/* Each kind has a shape of its own, not just a color. */
+.rb-brick.burst { background: var(--danger); color: var(--open); }
+.rb-brick.burst svg { height: 82%; }
+.rb-brick.solid {
+  border-radius: 0; border: 0.6cqw solid var(--ink-2);
+  background: repeating-linear-gradient(135deg, var(--rb-line) 0 1cqw, var(--open) 1cqw 2cqw);
+}
+.rb-brick.mover { border-radius: 2.7cqw; }
+.rb-brick.mover::before, .rb-brick.mover::after { content: ""; border: solid transparent; border-width: 1.1cqw 0.9cqw 1.1cqw 0; border-right-color: currentColor; }
+.rb-brick.mover::after { border-width: 1.1cqw 0 1.1cqw 0.9cqw; border-left-color: currentColor; }
+.rb-brick.mover { justify-content: space-between; gap: 0; padding: 0 0.5cqw; }
+/* Power-ups are cut gems: a shape nothing else has, with a color and a mark for each. In a
+   brick they're clear, and turn over to show which one it is on the way down. */
+.g0 { --gem: #e3ebf2; }
+.g1 { --gem: #7f97f0; --gem-ink: #1d1a17; }
+.g2 { --gem: #8c55c8; --gem-ink: #fff; }
+.g3 { --gem: #ec7d38; --gem-ink: #1d1a17; }
+.g4 { --gem: #f3cf3f; --gem-ink: #1d1a17; }
+.g5 { --gem: #1f8a56; --gem-ink: #fff; }
+.rb-gem { display: block; flex: none; overflow: visible; fill: var(--gem); }
+.rb-gem .rim { stroke: color-mix(in srgb, var(--gem) 50%, var(--gem-edge)); stroke-width: 6; stroke-linejoin: round; }
+.rb-gem.g0 .rim { stroke: #2a3138; }
+.rb-gem g { fill: var(--gem-ink); }
+/* Lit from above. */
+.rb-gem .f4 { fill: color-mix(in srgb, var(--gem) 55%, #fff); }
+.rb-gem :is(.f3, .f5) { fill: color-mix(in srgb, var(--gem) 80%, #fff); }
+.rb-gem :is(.f0, .f2) { fill: color-mix(in srgb, var(--gem) 80%, #000); }
+.rb-gem .f1 { fill: color-mix(in srgb, var(--gem) 66%, #000); }
+.rb-brick .rb-gem { width: 4.6cqw; }
+.rb-brick:is(.k2, .k3) .rb-gem { width: 3.5cqw; }
+.rb-brick.mover .rb-gem { width: 3.9cqw; }
+.rb-drop { position: absolute; }
+.rb-drop i { display: block; }
+.rb-drop .rb-gem { position: absolute; width: 10.6cqw; margin: -4.66cqw -5.3cqw; }
+.rb-drop .g0 { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .rb-drop i { animation: rb-sway 0.9s ease-in-out infinite alternate; }
+  .rb-drop .g0 { animation: rb-turn 0.14s ease-in both; }
+  .rb-drop .rb-gem:not(.g0) { animation: rb-open 0.22s 0.14s cubic-bezier(0.3, 1.6, 0.6, 1) backwards; }
+  .rb-board:not(.live) .rb-drop * { animation-play-state: paused; }
+}
+@keyframes rb-sway { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes rb-turn { from { transform: none; visibility: visible; } to { transform: scaleX(0); visibility: visible; } }
+@keyframes rb-open { from { transform: scaleX(0); } }
+.rb-boom { position: absolute; width: 30cqw; height: 18cqw; border-radius: 3cqw; border: 1.2cqw solid var(--danger); }
+.rb-bit { position: absolute; width: 2.6cqw; height: 2.2cqw; border-radius: 0.5cqw; }
+
+/* The outer element moves, and the inner one is free for effects. */
+.rb-paddle, .rb-ball { will-change: transform; }
+.rb-paddle i, .rb-ball i { display: block; height: 100%; background: var(--ink); }
+.rb-paddle { height: 3.4cqw; }
+.rb-paddle i { border-radius: 1.7cqw; }
+.rb-ball { position: absolute; width: 4.4cqw; height: 4.4cqw; margin: -2.2cqw; }
+.rb-ball i { border-radius: 50%; }
+.rb-board.done .rb-ball { visibility: hidden; }
+/* Where a resting ball would go. */
+.rb-aim {
+  width: 1.3cqw; height: 42cqw; margin: -45cqw -0.65cqw 0; transform-origin: 50% 45cqw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ink) 68%, var(--open)) 0.6cqw, transparent 0.65cqw) 0 100% / 1.3cqw 4.2cqw;
+}
+
+.rb-field > .rb-spares { top: auto; bottom: 2.6cqw; left: 3cqw; display: flex; gap: 1.6cqw; }
+.rb-spares i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--ink-2); }
+
+/* What's still active, and how much of it is left. */
+.rb-field > .rb-effects { left: auto; top: auto; right: 3cqw; bottom: 1cqw; display: flex; gap: 2.4cqw; }
+.rb-effects span:not([hidden]) { display: flex; align-items: center; gap: 1.2cqw; }
+.rb-effects .rb-gem { width: 5.6cqw; }
+.rb-effects b { width: 9cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--rb-line); overflow: hidden; }
+.rb-effects i { display: block; height: 100%; background: var(--ink-2); transform-origin: 0 50%; }
+
+/* In Options, sized as on a phone's board. */
+.rb-legend { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; padding: 0; list-style: none; container-type: inline-size; font-size: 14px; }
+.rb-legend li { display: flex; align-items: center; gap: 10px; }
+.rb-legend .rb-brick { position: static; flex: none; margin: 0; }
+.rb-legend li > .rb-gem { width: 9.4cqw; }
+
+.rb-veil { position: absolute; inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--open) 55%, transparent); }
+.rb-board.paused .rb-veil { display: grid; }
+.rb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--ink); color: var(--open); }
+.rb-veil svg { width: 55%; height: 55%; }

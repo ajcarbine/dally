@@ -2,6 +2,7 @@
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
 import { bubble } from "../bubble-sets";
 import { mountMinesweeper } from "./minesweeper";
+import { mountRubble } from "./rubble";
 import { mountSignpost } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSudoku } from "./sudoku";
@@ -57,6 +58,15 @@ const signpostArt = () => {
     .join("")}</div>`;
 };
 
+const rubbleArt = () => {
+  // Colors by row, with a few bricks already gone and the ball on its way back.
+  const rows = ["11111", "66666", "7..77"];
+  const bricks = rows.flatMap((row, r) =>
+    [...row].map((k, c) => (k === "." ? "" : `<rect class="p${k}" x="${c + 0.04}" y="${r * 0.6 + 0.04}" width=".92" height=".52" rx=".1"/>`)),
+  );
+  return `<svg class="art-rubble" viewBox="0 0 5 4.4" aria-hidden="true">${bricks.join("")}<circle cx="2.1" cy="2.5" r=".22"/><rect x="1.9" y="3.9" width="1.7" height=".32" rx=".16"/></svg>`;
+};
+
 const windfallArt = () => {
   // Colors by row, hanging from the top, with one on its way up.
   const rows = [[1, 1, 3, 3, 2], [4, 1, 3, 2], [4, 4, 0, 2, 2]];
@@ -66,6 +76,7 @@ const windfallArt = () => {
 
 export const GAMES: Game[] = [
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
+  { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },

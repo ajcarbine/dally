@@ -12,6 +12,7 @@ crates/
   solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, hints, game state, tests
+  rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -190,6 +191,49 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 - **No record is kept.** There's no timer or score, and misses count only toward the ceiling on the board you're playing. Undo and Start over cost nothing. Only the board you're on and your options are stored.
 - **Keyboard.** Left and right aim, Shift makes that finer, Space shoots, S swaps, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc dismisses the hint or the aim line.
 
+## Rubble
+
+A brick breaker. Move the paddle to keep the ball up, and break every brick. It's the one game in Dally played in real time.
+
+- **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
+
+  | | Balls | Top comes down | Toughest brick | Bricks with a power-up |
+  |---|---|---|---|---|
+  | Easy | 5 | Never | 2 hits | About 1 in 8 |
+  | Medium | 4 | Every 6 bounces off the paddle | 3 hits | About 1 in 9 |
+  | Hard | 3 | Every 6 bounces off the paddle | 3 hits | About 1 in 10 |
+
+- **The top.** Marks on it fill with each bounce off the paddle, and turn red when the next one brings it down a row, bricks and all. A brick pushed past the line ends the board, and so does losing the last ball. The top only moves as the ball leaves the paddle, so bricks never land on it.
+- **Bricks.** A number is how many hits a brick still takes. One without a number takes one. A brick that takes two has an inner outline, and one that takes three has a heavy one, so you can tell without color. Color only makes the board look good. Some do more:
+  - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.
+  - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
+  - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
+- **Power-ups.** A clear gem in a brick means it holds one, but not which. Break the brick, and the gem turns over as it falls to show its color and mark. Catch it with the paddle. They all help. Options lists them.
+  - Wider paddle lasts 15 seconds, and Slower ball lasts 10. Bars in the corner show how much is left.
+  - Extra ball gives you one more to lose.
+  - Three balls puts three in play. You only lose one when the last of them is gone, and the top stays put until then.
+  - Top raised takes the top back up a row and clears its marks. It isn't on Easy, where the top never comes down.
+  - They're dealt at random with each new board. Start over brings back the same ones.
+- **Boards.** Each is made from a seed, and the same seed always gives the same one. Harder levels get the same shapes with tougher bricks. New always changes the style.
+  - `crates/rubble/src/generate.rs` picks one of 15 styles, such as arches, waves, quilts, creatures, or boats. The style places the bricks, and says which part of the shape each belongs to. Tough bricks mostly follow those parts, and a few bricks burst, slide, or can't be broken.
+  - For most styles, it makes ten and keeps the best. It marks down boards that are too full, too sparse, or all one color, and ones with stray bricks.
+  - `crates/rubble/src/sprites.rs` has the hand-drawn pieces, such as a heart and a whale. `crates/rubble/src/layouts.rs` has 18 whole boards drawn by hand, which come up now and then. Both are text, so a new one takes no new code.
+  - `crates/rubble/src/paint.rs` has the ten colors, and which go together. `rubble.css` says what each looks like, light and dark. The tests check them in every theme, against the board, the numbers, the power-ups, and the bursts.
+  - The tests also check that 2,000 boards are fit to play, and clear 300 at every level with a simulated player.
+  - To judge boards by eye, write a page of them: `cargo run -p dally-rubble --example boards -- 100 1 > boards.html`. That's how many, and the first seed. Add a style's name to see only that one.
+- **Motion.** `crates/rubble/src/game.rs` moves the ball in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. After every bounce, some of the ball's speed goes up or down, so it can't get stuck between the walls.
+- **Play.**
+  - Each ball starts on the paddle, in the middle. Press or drag on the board to aim, and let go to launch. Let go below the ball to call it off. With a mouse, the line follows the pointer, and a click launches.
+  - Then a mouse takes the paddle with it. On a touch screen, drag anywhere on the board, and the paddle moves as far as your finger does.
+  - Where the ball lands on the paddle decides where it goes: the closer to an end, the wider the angle. The paddle slides partly past the walls, so that works beside them too.
+  - All of the paddle is solid. If an end catches the ball from the side, even at the last moment, it knocks it back up.
+  - The small balls in the corner are the ones left after this one.
+  - It pauses when you open Options or look away, and picks up in the same place after closing the app. The ball takes a second to get back up to speed.
+  - There's no undo or hint. Start over and New are always free, and Restore last board brings back one you left by accident.
+  - Options include a slower ball. It starts out on if your device asks for reduced motion, which also leaves out the falling pieces.
+- **No record is kept.** There's no timer or score, and balls count only on the board you're playing. Only that board and your options are stored.
+- **Keyboard.** Left and right aim, then move the paddle, Shift makes that finer, Space launches, pauses, or resumes, N starts a new board, Esc pauses.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, at the top of the home screen.
@@ -200,7 +244,7 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, and Windfall share.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, and Rubble share.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
