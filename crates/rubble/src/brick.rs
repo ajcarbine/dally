@@ -44,8 +44,8 @@ pub struct Brick {
 }
 
 impl Brick {
-    /// From a layout. `tough` is the most hits it can take.
-    pub fn parse(c: u8, tough: u8) -> Option<Brick> {
+    /// From a layout.
+    pub fn parse(c: u8) -> Option<Brick> {
         let (kind, hits) = match c {
             b'1'..=b'3' => (Kind::Plain, c - b'0'),
             b'*' => (Kind::Burst, 1),
@@ -54,7 +54,7 @@ impl Brick {
             b'=' => (Kind::Mover, 2),
             _ => return None,
         };
-        Some(Brick { kind, hits: hits.min(tough), holds: None })
+        Some(Brick { kind, hits, holds: None })
     }
 
     /// After one more hit. `None` if that breaks it.

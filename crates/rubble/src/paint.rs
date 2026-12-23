@@ -15,6 +15,11 @@ pub enum Paint {
     Slate = 10,
 }
 
+impl Paint {
+    /// They're numbered from 1. 0 is no brick.
+    pub const COUNT: u8 = 10;
+}
+
 use Paint::*;
 
 /// Colors that go together. The first ones cover the most.

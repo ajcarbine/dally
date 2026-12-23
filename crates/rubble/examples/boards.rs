@@ -44,9 +44,8 @@ fn main() {
     let mut figures = String::new();
     for i in 0..many {
         let seed = first + i;
-        // As tough as Medium and Hard have them.
-        let made = only.map_or_else(|| board(3, seed), |style| board_of(3, style, &mut Rng::new(seed)));
-        // With power-ups dealt.
+        let made = only.map_or_else(|| board(seed), |style| board_of(style, &mut Rng::new(seed)));
+        // On Medium, with power-ups dealt.
         let start = Game::with_board(1, &made, Some(seed));
         let mut bricks: Vec<Option<Brick>> = start.bricks().to_vec();
         for (brick, row, x) in start.movers() {

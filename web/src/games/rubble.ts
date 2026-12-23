@@ -41,21 +41,23 @@ const KINDS: Record<number, { name: string; css: string; icon: string }> = {
   [MOVER]: { name: "Slides", css: " mover", icon: "" },
 };
 
-/** What a brick looks like, from the core's byte for it. */
-function brickFace(byte: number) {
+/** What a brick looks like, from the core's byte for it and its color. */
+function brickFace(byte: number, paint: number) {
   const hits = byte & 3;
   const kind = (byte >> 2) & 3;
   return {
-    css: `rb-brick k${hits}${KINDS[kind].css}`,
+    css: `rb-brick k${hits} p${paint}${KINDS[kind].css}`,
     html: `${KINDS[kind].icon}${byte >> 4 ? gem() : ""}${hits > 1 ? hits : ""}`,
   };
 }
 
+/** Any of the bricks' colors will do. */
+const LEGEND_PAINT = 6;
 /** What everything is, for the Options sheet. */
 const legend = () => {
   const powers = Object.entries(POWERS).map(([power, { name }]) => [gem(Number(power)), name]);
   const brick = (byte: number, name: string) => {
-    const { css, html } = brickFace(byte);
+    const { css, html } = brickFace(byte, LEGEND_PAINT);
     return [`<span class="${css}">${html}</span>`, name];
   };
   const holder = brick(1 | (1 << 4), "Power-up");
@@ -184,27 +186,29 @@ export function mountRubble(root: HTMLElement): () => void {
   const live = () => game.flying && !paused;
 
   /* ---------- Board ---------- */
-  function brickEl(byte: number) {
+  function brickEl(byte: number, paint: number) {
     if (!byte) return null;
     const el = document.createElement("div");
+    el.dataset.paint = String(paint);
     face(el, byte);
     wall.append(el);
     return el;
   }
   function face(el: HTMLElement, byte: number) {
-    const { css, html } = brickFace(byte);
+    const { css, html } = brickFace(byte, Number(el.dataset.paint));
     el.className = css;
     el.innerHTML = html;
   }
   function drawBricks() {
     wall.replaceChildren();
+    const paints = game.paints();
     bricks = Array.from(game.bricks(), (byte, cell) => {
-      const el = brickEl(byte);
+      const el = brickEl(byte, paints[cell]);
       if (el) el.style.transform = `translate(${u(cell % WIDTH)}, ${u(Math.floor(cell / WIDTH) * ROW)})`;
       return el;
     });
     const now = game.movers();
-    movers = Array.from({ length: now.length / 3 }, (_, i) => brickEl(now[3 * i]));
+    movers = Array.from(game.moverPaints(), (paint, i) => brickEl(now[3 * i], paint));
   }
 
   /** A ball or a burst hit this one, and this is what's left of it. */

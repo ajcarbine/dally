@@ -204,7 +204,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
   | Hard | 3 | Every 6 bounces off the paddle | 3 hits | About 1 in 10 |
 
 - **The top.** Marks on it fill with each bounce off the paddle, and turn red when the next one brings it down a row, bricks and all. A brick pushed past the line ends the board, and so does losing the last ball. The top only moves as the ball leaves the paddle, so bricks never land on it.
-- **Bricks.** A number is how many hits a brick still takes. One without a number takes one. The more hits, the more it stands out from the board. Some do more:
+- **Bricks.** A number is how many hits a brick still takes. One without a number takes one. A brick that takes two has an inner outline, and one that takes three has a heavy one, so you can tell without color. Color only makes the board look good. Some do more:
   - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.
   - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
   - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
@@ -214,7 +214,13 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
   - Three balls puts three in play. You only lose one when the last of them is gone, and the top stays put until then.
   - Top raised takes the top back up a row and clears its marks. It isn't on Easy, where the top never comes down.
   - They're dealt at random with each new board. Start over brings back the same ones.
-- **Layouts.** They're text in `crates/rubble/src/layouts.rs`, so a new one takes no new code. The tests check that each fits, and clear each one at every level with a simulated player.
+- **Boards.** Each is made from a seed, and the same seed always gives the same one. Harder levels get the same shapes with tougher bricks. New always changes the style.
+  - `crates/rubble/src/generate.rs` picks one of 15 styles, such as arches, waves, quilts, creatures, or boats. The style places the bricks, and says which part of the shape each belongs to. Tough bricks mostly follow those parts, and a few bricks burst, slide, or can't be broken.
+  - For most styles, it makes ten and keeps the best. It marks down boards that are too full, too sparse, or all one color, and ones with stray bricks.
+  - `crates/rubble/src/sprites.rs` has the hand-drawn pieces, such as a heart and a whale. `crates/rubble/src/layouts.rs` has 18 whole boards drawn by hand, which come up now and then. Both are text, so a new one takes no new code.
+  - `crates/rubble/src/paint.rs` has the ten colors, and which go together. `rubble.css` says what each looks like, light and dark. The tests check them in every theme, against the board, the numbers, the power-ups, and the bursts.
+  - The tests also check that 2,000 boards are fit to play, and clear 300 at every level with a simulated player.
+  - To judge boards by eye, write a page of them: `cargo run -p dally-rubble --example boards -- 100 1 > boards.html`. That's how many, and the first seed. Add a style's name to see only that one.
 - **Motion.** `crates/rubble/src/game.rs` moves the ball in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. After every bounce, some of the ball's speed goes up or down, so it can't get stuck between the walls.
 - **Play.**
   - Each ball starts on the paddle, in the middle. Press or drag on the board to aim, and let go to launch. Let go below the ball to call it off. With a mouse, the line follows the pointer, and a click launches.

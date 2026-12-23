@@ -654,7 +654,7 @@ impl Rubble {
     pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: rb::Game::new(level, seed(seed_hi, seed_lo)) }
     }
-    /// A new board, with a different layout from this one.
+    /// A new board, in a different style from this one.
     pub fn another(&self, level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: self.game.another(level, seed(seed_hi, seed_lo)) }
     }
@@ -756,6 +756,16 @@ impl Rubble {
     /// holds, from 1. 0 is a gap.
     pub fn bricks(&self) -> Vec<u8> {
         self.game.bricks().iter().map(|&b| rb::Brick::pack(b)).collect()
+    }
+
+    /// The color of the brick that starts in each cell, from 1, or 0 for none.
+    pub fn paints(&self) -> Vec<u8> {
+        self.game.paints().to_vec()
+    }
+    /// The same for the moving bricks, in order.
+    #[wasm_bindgen(js_name = moverPaints)]
+    pub fn mover_paints(&self) -> Vec<u8> {
+        self.game.mover_paints().collect()
     }
 
     pub fn steer(&mut self, x: f64) {

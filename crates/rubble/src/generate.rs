@@ -80,16 +80,26 @@ pub struct Canvas {
     finished: bool,
 }
 
-/// The board for a seed. The same seed and level always give the same one.
-pub fn board(level_tough: u8, seed: u64) -> Board {
+/// The board for a seed. The same seed always gives the same one.
+pub fn board(seed: u64) -> Board {
+    let (style, mut rng) = begin(seed);
+    board_of(style, &mut rng)
+}
+
+/// Which style a seed gives.
+pub fn style_of(seed: u64) -> usize {
+    begin(seed).0
+}
+
+fn begin(seed: u64) -> (usize, Rng) {
     let mut rng = Rng::new(seed);
     let mut at = rng.below(STYLES.iter().map(|s| s.often).sum());
     let style = STYLES.iter().position(|s| at.checked_sub(s.often).map(|left| at = left).is_none()).unwrap_or(0);
-    board_of(level_tough, style, &mut rng)
+    (style, rng)
 }
 
 /// A board of one style.
-pub fn board_of(level_tough: u8, style: usize, rng: &mut Rng) -> Board {
+pub fn board_of(style: usize, rng: &mut Rng) -> Board {
     let best = (0..STYLES[style].tries)
         .map(|_| {
             let mut canvas = (STYLES[style].make)(rng);
@@ -102,10 +112,23 @@ pub fn board_of(level_tough: u8, style: usize, rng: &mut Rng) -> Board {
     let mut bricks = [None; CELLS];
     let mut paints = [0; CELLS];
     for (r, c, spot) in best.all() {
-        bricks[r * WIDTH + c] = Some(Brick { kind: spot.kind, hits: spot.hits.min(level_tough), holds: None });
+        bricks[r * WIDTH + c] = Some(Brick { kind: spot.kind, hits: spot.hits, holds: None });
         paints[r * WIDTH + c] = best.paints[spot.part as usize % best.paints.len()] as u8;
     }
     Board { style, bricks, paints }
+}
+
+impl Board {
+    /// One drawn by hand, all in one color.
+    pub fn drawn(layout: usize) -> Board {
+        let mut bricks = [None; CELLS];
+        for (r, row) in LAYOUTS[layout % LAYOUTS.len()].iter().enumerate() {
+            for (c, k) in row.bytes().enumerate() {
+                bricks[r * WIDTH + c] = Brick::parse(k);
+            }
+        }
+        Board { style: STYLES.len() - 1, bricks, paints: bricks.map(|b| b.map_or(0, |_| Teal as u8)) }
+    }
 }
 
 fn pick<T: Copy>(rng: &mut Rng, from: &[T]) -> T {
@@ -806,20 +829,19 @@ fn picture(rng: &mut Rng) -> Canvas {
 
 /// One of the boards drawn by hand, colored by row, by ring, or by how tough it is.
 fn drawn(rng: &mut Rng) -> Canvas {
-    let layout = LAYOUTS[rng.below(LAYOUTS.len())];
+    let board = Board::drawn(rng.below(LAYOUTS.len()));
     let mut canvas = Canvas::new(rng);
     let scheme = rng.below(4);
-    for (r, row) in layout.iter().enumerate() {
-        for (c, k) in row.bytes().enumerate() {
-            let Some(Brick { kind, hits, .. }) = Brick::parse(k, 3) else { continue };
-            let part = match scheme {
-                0 => hits - 1,
-                1 => (r / 2 % 4) as u8,
-                2 => (across(c) / 2) as u8,
-                _ => ((across(c) + r) / 2 % 3) as u8,
-            };
-            canvas.spots[r][c] = Some(Spot { part, kind, hits });
-        }
+    for (cell, brick) in board.bricks.iter().enumerate() {
+        let Some(Brick { kind, hits, .. }) = *brick else { continue };
+        let (r, c) = (cell / WIDTH, cell % WIDTH);
+        let part = match scheme {
+            0 => hits - 1,
+            1 => (r / 2 % 4) as u8,
+            2 => (across(c) / 2) as u8,
+            _ => ((across(c) + r) / 2 % 3) as u8,
+        };
+        canvas.spots[r][c] = Some(Spot { part, kind, hits });
     }
     canvas.finished = true;
     canvas

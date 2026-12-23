@@ -85,10 +85,10 @@
   position: absolute; width: 9.4cqw; height: 5.4cqw; margin: 0.3cqw; border-radius: 1.1cqw;
   display: flex; align-items: center; justify-content: center; gap: 0.7cqw;
   font-size: 4.1cqw; font-weight: 800; line-height: 1;
-  background: var(--paint, var(--ink-2)); color: var(--number, var(--open));
+  background: var(--paint); color: var(--number, var(--open));
 }
 /* A shell for a second hit, and a thick dark one for a third. */
-.rb-brick:is(.k2, .k3) { font-size: 3.6cqw; border: 0.65cqw solid var(--paint, var(--ink-2)); box-shadow: inset 0 0 0 0.45cqw var(--open); }
+.rb-brick:is(.k2, .k3) { font-size: 3.6cqw; border: 0.65cqw solid var(--paint); box-shadow: inset 0 0 0 0.45cqw var(--open); }
 .rb-brick.k3 { border: 0.95cqw solid var(--ink); }
 /* Each kind has a shape of its own, not just a color. */
 .rb-brick.burst { background: var(--danger); color: var(--open); }
@@ -121,7 +121,6 @@
 .rb-brick .rb-gem { width: 4.6cqw; }
 .rb-brick:is(.k2, .k3) .rb-gem { width: 3.5cqw; }
 .rb-brick.mover .rb-gem { width: 3.9cqw; }
-.rb-brick.mover:is(.k2, .k3) .rb-gem { width: 2.6cqw; }
 .rb-drop { position: absolute; }
 .rb-drop i { display: block; }
 .rb-drop .rb-gem { position: absolute; width: 10.6cqw; margin: -4.66cqw -5.3cqw; }

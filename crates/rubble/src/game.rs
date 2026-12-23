@@ -2,11 +2,11 @@
 //! the top that comes down.
 
 use crate::brick::{Brick, Kind, Power};
-use crate::generate::Board;
-use crate::layouts::LAYOUTS;
+use crate::generate::{self, Board};
+use crate::paint::Paint;
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 2;
+const SAVE_VERSION: u8 = 3;
 
 /// Lengths are in bricks' widths. The top starts at 0, and down is positive.
 pub const WIDTH: usize = 10;
@@ -73,7 +73,7 @@ struct Level {
     /// Bounces off the paddle before the top comes down a row. 0 if it never
     /// does.
     patience: u8,
-    /// The most hits a brick can take. Tougher ones in a layout take this many.
+    /// The most hits a brick can take. Tougher ones on a board take this many.
     tough: u8,
     /// One brick in this many holds a power-up.
     scarcity: usize,
@@ -141,9 +141,11 @@ enum Target {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Game {
     level: u8,
-    layout: u8,
+    style: u8,
     /// Moving bricks are in here too, where they start.
     start: Bricks,
+    /// The color of each of those, as a `Paint`. 0 where there's none.
+    paints: [u8; CELLS],
     bricks: Bricks,
     movers: Vec<Mover>,
     /// The middle of the paddle.
@@ -171,46 +173,32 @@ pub struct Game {
 }
 
 impl Game {
-    /// `level` is 0 to 2, easiest first.
+    /// `level` is 0 to 2, easiest first. The same seed always gives the same board,
+    /// though its bricks can take more hits on harder levels.
     pub fn new(level: u8, seed: u64) -> Self {
-        Game::with_layout(level, Rng::new(seed).below(LAYOUTS.len()), Some(seed))
+        Game::with_board(level, &generate::board(seed), Some(seed))
     }
 
-    /// A new board with a different layout from this one.
+    /// A new board in a different style from this one.
     pub fn another(&self, level: u8, seed: u64) -> Self {
-        let step = 1 + Rng::new(seed).below(LAYOUTS.len() - 1);
-        Game::with_layout(level, (self.layout as usize + step) % LAYOUTS.len(), Some(seed))
+        let mut seeds = (0..).map(|i| seed.wrapping_add(i));
+        let seed = seeds.find(|&s| generate::style_of(s) != self.style()).unwrap_or(seed);
+        Game::new(level, seed)
     }
 
     /// The seed decides which bricks hold power-ups. With `None`, none do.
-    pub fn with_layout(level: u8, layout: usize, seed: Option<u64>) -> Self {
-        let level = level.min(LEVELS.len() as u8 - 1);
-        let rules = &LEVELS[level as usize];
-        let layout = layout % LAYOUTS.len();
-        let mut start = [None; CELLS];
-        for (r, row) in LAYOUTS[layout].iter().enumerate() {
-            for (c, k) in row.bytes().enumerate() {
-                start[r * WIDTH + c] = Brick::parse(k, rules.tough);
-            }
-        }
-        if let Some(seed) = seed {
-            // Not the numbers that picked the layout.
-            fill(&mut start, rules, &mut Rng::new(seed ^ 0x5275_6262_6c65));
-        }
-        Game::begin(level, layout as u8, start)
-    }
-
-    /// A generated board. With a seed, some bricks hold power-ups.
     pub fn with_board(level: u8, board: &Board, seed: Option<u64>) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
-        let mut start = board.bricks;
+        let rules = &LEVELS[level as usize];
+        let mut start = board.bricks.map(|b| b.map(|b| Brick { hits: b.hits.min(rules.tough), ..b }));
         if let Some(seed) = seed {
-            fill(&mut start, &LEVELS[level as usize], &mut Rng::new(seed ^ 0x5275_6262_6c65));
+            // Not the numbers that made the board.
+            fill(&mut start, rules, &mut Rng::new(seed ^ 0x5275_6262_6c65));
         }
-        Game::begin(level, 0, start)
+        Game::begin(level, board.style as u8, start, board.paints)
     }
 
-    fn begin(level: u8, layout: u8, start: Bricks) -> Self {
+    fn begin(level: u8, style: u8, start: Bricks, paints: [u8; CELLS]) -> Self {
         let mut bricks = start;
         let mut movers = Vec::new();
         for (cell, slot) in bricks.iter_mut().enumerate() {
@@ -221,8 +209,9 @@ impl Game {
         }
         Game {
             level,
-            layout,
+            style,
             start,
+            paints,
             bricks,
             movers,
             paddle: MIDDLE,
@@ -242,7 +231,7 @@ impl Game {
 
     /// The same board from the start.
     pub fn restart(&mut self) {
-        *self = Game::begin(self.level, self.layout, self.start);
+        *self = Game::begin(self.level, self.style, self.start, self.paints);
     }
 
     fn rules(&self) -> &'static Level {
@@ -251,8 +240,18 @@ impl Game {
     pub fn level(&self) -> u8 {
         self.level
     }
-    pub fn layout(&self) -> usize {
-        self.layout as usize
+    /// Which of `generate::STYLES` the board is.
+    pub fn style(&self) -> usize {
+        self.style as usize
+    }
+    /// The color of the brick that starts in each cell, as a `Paint`, or 0.
+    pub fn paints(&self) -> &[u8; CELLS] {
+        &self.paints
+    }
+    /// The same for the moving bricks, in order.
+    pub fn mover_paints(&self) -> impl Iterator<Item = u8> {
+        let movers = self.start.iter().zip(&self.paints).filter(|(b, _)| b.is_some_and(|b| b.kind == Kind::Mover));
+        movers.map(|(_, &p)| p)
     }
     /// The bricks that stay in their cells.
     pub fn bricks(&self) -> &[Option<Brick>; CELLS] {
@@ -327,7 +326,7 @@ impl Game {
     }
     /// Something has happened that a new board would lose.
     pub fn started(&self) -> bool {
-        *self != Game::begin(self.level, self.layout, self.start)
+        *self != Game::begin(self.level, self.style, self.start, self.paints)
     }
 
     /// Put the middle of the paddle here, or as near as it can go. It can slide
@@ -683,9 +682,10 @@ impl Game {
 
     /// Compact binary snapshot, everything in motion included.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = vec![SAVE_VERSION, self.level, self.layout, self.balls, self.bounces, self.lowered, self.dropped];
+        let mut out = vec![SAVE_VERSION, self.level, self.style, self.balls, self.bounces, self.lowered, self.dropped];
         out.extend([self.movers.len(), self.flying.len(), self.drops.len()].map(|n| n as u8));
         out.extend(self.start.map(Brick::pack));
+        out.extend(self.paints);
         out.extend(self.bricks.map(Brick::pack));
         out.extend(self.movers.iter().flat_map(|m| [Brick::pack(m.brick), m.row]));
         out.extend(self.flying.iter().map(|b| b.dull));
@@ -701,7 +701,7 @@ impl Game {
     /// Restore from `save` output. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
         let mut r = Reader(data);
-        let [version, level, layout, balls, bounces, lowered, dropped, movers, flying, drops] = r.bytes()?;
+        let [version, level, style, balls, bounces, lowered, dropped, movers, flying, drops] = r.bytes()?;
         let rules = LEVELS.get(level as usize)?;
         if version != SAVE_VERSION
             || balls > MOST_LEFT
@@ -713,8 +713,12 @@ impl Game {
             return None;
         }
         let start = r.bricks()?;
+        let paints: [u8; CELLS] = r.bytes()?;
+        if start.iter().zip(&paints).any(|(b, &p)| b.is_some() != (1..=Paint::COUNT).contains(&p)) {
+            return None;
+        }
         let bricks = r.bricks()?;
-        let fresh = Game::begin(level, layout, start);
+        let fresh = Game::begin(level, style, start, paints);
         // Bricks only ever lose hits.
         let worn = |now: Option<Brick>, was: Option<Brick>| now.is_none_or(|n| was.is_some_and(|w| n.worn_from(w)));
         if fresh.solved() || movers as usize != fresh.movers.len() || !bricks.iter().zip(&fresh.bricks).all(|(&n, &w)| worn(n, w)) {
@@ -772,7 +776,8 @@ impl Game {
 
 /// Put power-ups in some of the bricks, as varied as they can be.
 fn fill(bricks: &mut Bricks, rules: &Level, rng: &mut Rng) {
-    let holds = |b: &Option<Brick>| b.is_some_and(|b| matches!(b.kind, Kind::Plain | Kind::Mover));
+    // On a sliding brick, the arrows leave no room for both a gem and a number.
+    let holds = |b: &Option<Brick>| b.is_some_and(|b| b.kind == Kind::Plain || (b.kind == Kind::Mover && b.hits == 1));
     let mut cells: Vec<usize> = (0..CELLS).filter(|&c| holds(&bricks[c])).collect();
     let powers: Vec<Power> = Power::ALL.into_iter().filter(|&p| p != Power::Raise || rules.patience > 0).collect();
     let mut bag = Vec::new();

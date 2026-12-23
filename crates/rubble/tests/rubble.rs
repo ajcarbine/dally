@@ -1,13 +1,13 @@
 use dally_rng::Rng;
-use dally_rubble::generate::{self, DEEPEST};
+use dally_rubble::generate::{self, Board, DEEPEST, STYLES};
 use dally_rubble::{Brick, Event, Game, Kind, Power, CELLS, HEIGHT, LAYOUTS, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
 
 const FRAME: f64 = 1.0 / 60.0;
 const LEVELS: [u8; 3] = [0, 1, 2];
 
-/// A board with no power-ups.
+/// A board drawn by hand, with no power-ups.
 fn plain(level: u8, layout: usize) -> Game {
-    Game::with_layout(level, layout, None)
+    Game::with_board(level, &Board::drawn(layout), None)
 }
 
 /// The first ball.
@@ -137,7 +137,7 @@ fn every_board_can_be_cleared() {
     for level in LEVELS {
         for layout in 0..LAYOUTS.len() {
             let cleared = (0..20).filter(|&seed| {
-                let mut g = Game::with_layout(level, layout, Some(seed));
+                let mut g = Game::with_board(level, &Board::drawn(layout), Some(seed));
                 let played = Player::new(seed, 0.1, 0.0).play(&mut g, 1200.0);
                 worst = worst.max(played.idle);
                 assert!(played.idle < 12.0, "level {level}, layout {layout}, seed {seed}: {} s with nothing happening", played.idle);
@@ -154,8 +154,8 @@ fn every_board_can_be_cleared() {
 #[test]
 fn generated_boards_are_sound() {
     for seed in 0..2000 {
-        let made = generate::board(3, seed);
-        assert_eq!(made, generate::board(3, seed));
+        let made = generate::board(seed);
+        assert_eq!(made, generate::board(seed));
         for c in 0..CELLS {
             assert_eq!(made.bricks[c].is_some(), (1..=10).contains(&made.paints[c]), "board {seed}: a color without a brick");
             assert!(made.bricks[c].is_none() || c / WIDTH < DEEPEST, "board {seed} is too deep");
@@ -165,6 +165,9 @@ fn generated_boards_are_sound() {
         let g = Game::with_board(1, &made, Some(seed));
         assert!(!g.solved() && !g.over() && !g.started());
         assert!(all_in_reach(&g), "board {seed}: a brick is shut in");
+        assert_eq!(g.paints(), &made.paints);
+        assert_eq!(g.mover_paints().count(), g.movers().count());
+        assert_eq!(Game::load(&g.save()), Some(g));
     }
 }
 
@@ -174,7 +177,7 @@ fn generated_boards_can_be_cleared() {
     let (mut worst, mut longest, mut again): (f64, f64, u32) = (0.0, 0.0, 0);
     for level in LEVELS {
         for seed in 0..300 {
-            let made = generate::board(if level == 0 { 2 } else { 3 }, seed);
+            let made = generate::board(seed);
             let cleared = (0..20).any(|turn| {
                 let mut g = Game::with_board(level, &made, Some(seed));
                 let played = Player::new(seed + 1000 * turn, 0.1, 0.0).play(&mut g, 1200.0);
@@ -200,10 +203,10 @@ fn levels_get_harder() {
         for level in LEVELS {
             for powered in [false, true] {
                 let (mut won, mut crushed, mut all) = (0, 0, Played::default());
-                let games = 14 * LAYOUTS.len();
+                let games = 400;
                 for i in 0..games {
-                    let mut g = Game::with_layout(level, i, powered.then_some(i as u64));
-                    let played = Player::new(i as u64, slip, misses).play(&mut g, 3600.0);
+                    let mut g = Game::with_board(level, &generate::board(i), powered.then_some(i));
+                    let played = Player::new(i, slip, misses).play(&mut g, 3600.0);
                     won += g.solved() as u32;
                     crushed += g.crushed() as u32;
                     all.seconds += played.seconds;
@@ -493,10 +496,13 @@ fn damaged_saves_are_refused() {
 }
 
 #[test]
-fn a_new_board_has_a_new_layout() {
+fn a_new_board_has_a_new_style() {
     let g = Game::new(0, 1);
     for seed in 0..200 {
-        assert_ne!(g.another(1, seed).layout(), g.layout());
+        assert_ne!(g.another(1, seed).style(), g.style());
+    }
+    for style in 0..STYLES.len() {
+        assert!((0..2000).any(|seed| generate::style_of(seed) == style), "{} never comes up", STYLES[style].name);
     }
     assert_eq!(Game::new(9, 1).level(), 2);
 }
@@ -507,7 +513,7 @@ fn board(level: u8, rows: &[&str], holds: &[(usize, Power)], x: f64) -> Game {
     let mut bricks = [None; CELLS];
     for (r, row) in rows.iter().enumerate() {
         for (c, k) in row.bytes().enumerate() {
-            bricks[r * WIDTH + c] = Brick::parse(k, 3);
+            bricks[r * WIDTH + c] = Brick::parse(k);
         }
     }
     for &(cell, power) in holds {
@@ -521,6 +527,7 @@ fn board(level: u8, rows: &[&str], holds: &[(usize, Power)], x: f64) -> Game {
     let mut save = from[..10].to_vec();
     save[7] = movers.len() as u8;
     save.extend(bricks.map(Brick::pack));
+    save.extend(bricks.map(|b| b.is_some() as u8));
     save.extend(bricks.map(|b| Brick::pack(still(b))));
     save.extend(movers.iter().flat_map(|&c| [Brick::pack(bricks[c]), (c / WIDTH) as u8]));
     save.push(0);
@@ -695,7 +702,7 @@ fn power_ups_wear_off() {
 
 #[test]
 fn raising_the_top_takes_back_a_row() {
-    let mut g = Game::with_layout(1, 0, None);
+    let mut g = plain(1, 0);
     g.launch(5.0);
     while g.lowered() < 2 {
         g.steer(ball(&g).0 + 0.1);
