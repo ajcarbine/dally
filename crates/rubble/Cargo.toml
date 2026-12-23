@@ -1,0 +1,10 @@
+[package]
+name = "dally-rubble"
+description = "Rubble core: a brick breaker with a paddle, in small fixed steps of time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

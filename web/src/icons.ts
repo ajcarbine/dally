@@ -17,6 +17,9 @@ export const icons = {
   pin: svg(`<path d="M8.5 3.5h7M9.5 3.5v6L6.5 13v2h11v-2l-3-3.5v-6"/><path d="M12 15v6"/>`),
   palette: svg(`<path d="M12 3a9 9 0 000 18c1.6 0 2.2-1.1 1.8-2.4-.5-1.5.4-2.8 1.9-2.8H18a3 3 0 003-3C21 7.3 17 3 12 3z"/><path d="M7.5 12h.01M9.5 7.8h.01M14.5 7.5h.01"/>`),
   refresh: svg(`<path d="M19.5 14.8A8 8 0 1117.7 6.3L20 8.7"/><path d="M20 4v4.7h-4.7"/>`),
+  pause: svg(`<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>`),
+  play: svg(`<path d="M8 5.2v13.6L19 12z" fill="currentColor"/>`),
+  restart: svg(`<path d="M6 5v14"/><path d="M19 5.5v13L9.5 12z"/>`),
   flagOutline: svg(`<path d="M6 21V4"/><path d="M6 4.5l12 4.5-12 4.5"/>`),
   // Solid glyphs for the board.
   flag: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21.5V3.5" style="stroke:var(--pole)" stroke-width="2.4" stroke-linecap="round"/><path d="M8 3.6l11.5 4.9L8 13.4z" style="fill:var(--danger)"/><ellipse cx="7" cy="21.4" rx="4" ry="1.3" style="fill:var(--pole)" opacity=".3"/></svg>`,

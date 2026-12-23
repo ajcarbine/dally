@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dally-minesweeper = { path = "../minesweeper" }
+dally-rubble = { path = "../rubble" }
 dally-signpost = { path = "../signpost" }
 dally-solitaire = { path = "../solitaire" }
 dally-sudoku = { path = "../sudoku" }

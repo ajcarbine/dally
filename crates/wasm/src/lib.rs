@@ -2,6 +2,7 @@
 //! wrapper here; the UI talks only to these.
 
 use dally_minesweeper as ms;
+use dally_rubble as rb;
 use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
@@ -636,5 +637,119 @@ impl Windfall {
     /// it clears, and how many of its color it joins, itself included.
     pub fn hint(&self) -> Option<Vec<f64>> {
         self.game.hint().map(|h| vec![h.degrees, h.swap as u8 as f64, h.clears as f64, h.group as f64])
+    }
+}
+
+/// Cells are in reading order, 10 to a row, counted from the top wherever it
+/// is. Lengths are in bricks' widths.
+#[wasm_bindgen]
+pub struct Rubble {
+    game: rb::Game,
+}
+
+#[wasm_bindgen]
+impl Rubble {
+    /// `level` is 0 to 2, easiest first.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
+        Rubble { game: rb::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+    /// A new board, with a different layout from this one.
+    pub fn another(&self, level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
+        Rubble { game: self.game.another(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Rubble> {
+        rb::Game::load(data).map(|game| Rubble { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    /// Out of balls, or a brick is past the line.
+    #[wasm_bindgen(getter)]
+    pub fn over(&self) -> bool {
+        self.game.over()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn crushed(&self) -> bool {
+        self.game.crushed()
+    }
+    /// The ball is in motion.
+    #[wasm_bindgen(getter)]
+    pub fn flying(&self) -> bool {
+        self.game.flying()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn started(&self) -> bool {
+        self.game.started()
+    }
+    /// Balls left, including the one in play.
+    #[wasm_bindgen(getter)]
+    pub fn balls(&self) -> u8 {
+        self.game.balls()
+    }
+    /// Rows the top has come down.
+    #[wasm_bindgen(getter)]
+    pub fn lowered(&self) -> u32 {
+        self.game.lowered() as u32
+    }
+    /// Bounces off the paddle since the top last came down.
+    #[wasm_bindgen(getter)]
+    pub fn bounces(&self) -> u8 {
+        self.game.bounces().0
+    }
+    /// How many of those bring it down. 0 if it stays put.
+    #[wasm_bindgen(getter)]
+    pub fn patience(&self) -> u8 {
+        self.game.bounces().1
+    }
+    /// The middle of the paddle.
+    #[wasm_bindgen(getter)]
+    pub fn paddle(&self) -> f64 {
+        self.game.paddle().0
+    }
+    /// How wide the paddle is.
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> f64 {
+        self.game.paddle().1
+    }
+    /// The middle of the ball.
+    #[wasm_bindgen(getter, js_name = ballX)]
+    pub fn ball_x(&self) -> f64 {
+        self.game.ball().0
+    }
+    #[wasm_bindgen(getter, js_name = ballY)]
+    pub fn ball_y(&self) -> f64 {
+        self.game.ball().1
+    }
+    /// The hits each brick still takes. 0 is a gap.
+    pub fn bricks(&self) -> Vec<u8> {
+        self.game.bricks().to_vec()
+    }
+
+    pub fn steer(&mut self, x: f64) {
+        self.game.steer(x);
+    }
+    /// Degrees are clockwise from straight up.
+    pub fn launch(&mut self, degrees: f64) -> bool {
+        self.game.launch(degrees)
+    }
+    pub fn restart(&mut self) {
+        self.game.restart();
+    }
+    /// Let time pass. Returns pairs: the cell of each brick hit, and the hits it
+    /// still takes.
+    pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
+        self.game.advance(seconds).into_iter().flat_map(|h| [h.cell as u8, h.left]).collect()
     }
 }
