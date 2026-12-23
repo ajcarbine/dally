@@ -182,6 +182,8 @@ export function mountSignpost(root: HTMLElement): () => void {
     const others = options.sources ? (back ? after : before) : [];
     // A nudge shows only the square to think about.
     const key = !hint ? [] : explained ? [hint.from, hint.to] : [hint.reason === CONSECUTIVE || hint.reason === ONE_WAY_OUT ? hint.from : hint.to];
+    // With something to pick, everything that isn't part of the choice steps back.
+    const bright = new Set([selected, ...targets, ...clashes, ...wrong, ...key, ...(explained?.crowded ?? [])]);
     const last = size * size;
 
     cells.forEach((c, i) => {
@@ -201,6 +203,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       if (wrong.has(i)) cls += " wrong";
       if (key.includes(i)) cls += " key";
       if (explained?.crowded.includes(i)) cls += " out";
+      if (targets.length && !bright.has(i)) cls += others.includes(i) ? " soft" : " dim";
       c.className = cls;
       c.innerHTML = `<b>${text[i]}</b>${end ? star : arrow(dirs[i], used)}${loose ? `<i class="dot"></i>` : ""}`;
 

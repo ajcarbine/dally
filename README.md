@@ -152,7 +152,7 @@ Link every square into one path, from 1 to the last number, by following the arr
   - A link that the numbers have no room for is refused, rather than made and marked as an error.
   - The RNG is xoshiro256** instead of SHA-1, so game IDs aren't interchangeable with Tatham's.
 - **Play.**
-  - Tap a square, then tap the one its arrow leads to. The squares it can reach are outlined, and those that could lead to it are dashed. Tap it again to unselect it.
+  - Tap a square, then tap the one its arrow leads to. The squares it can reach are outlined, and those that could lead to it are dashed. The rest of the board fades. Tap it again to unselect it.
   - Or drag from one square to the next. On a touch screen, a preview above your finger shows both squares.
   - While you drag, every square the link would change shows its new number or letter, right along the chain. It turns red if that number is taken or couldn't connect.
   - Right-click a square, or hold it, to go backward: then pick or drag to the square that leads to it. Doing it again unselects the square.

@@ -70,8 +70,8 @@
 /* Chains: letters name them, and colors only help. The same in every theme. There are
    enough for a 7×7 board full of pairs. Each is as far as it can be (in OKLab) from
    those before it, so the first few letters differ most. Ink is at least 5:1 on all. */
-.sp.chain { background: var(--light); }
-[data-mode="dark"] .sp.chain { background: var(--dark); }
+.sp.chain { background: color-mix(in srgb, var(--light) var(--sp-chain), var(--open)); }
+[data-mode="dark"] .sp.chain { background: color-mix(in srgb, var(--dark) var(--sp-chain), var(--open)); }
 .sp.c0 { --light: #f3c080; --dark: #7a4306; }
 .sp.c1 { --light: #65b8fe; --dark: #295ca5; }
 .sp.c2 { --light: #e490d0; --dark: #6c2768; }
@@ -96,6 +96,19 @@
 .sp.c21 { --light: #97d5eb; --dark: #580a4b; }
 .sp.c22 { --light: #a4bbff; --dark: #6a5b44; }
 .sp.c23 { --light: #40d9c1; --dark: #744244; }
+
+/* The rest of the board steps back while a square is selected, except what a drag would
+   change. Chain colors fade too, so it doesn't look used. What's already pale fades half
+   as much, to stay readable. The square carries the fade because its marks are replaced
+   on every paint, which would restart theirs. */
+@property --sp-marks { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --sp-chain { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+.sp { transition: --sp-marks 0.12s, --sp-chain 0.12s; }
+.sp.dim:not(.ghost, .bad) { --sp-marks: 0.65; --sp-chain: 50%; }
+/* The dashed ones give up only some color, or they'd outshine what can come next. */
+.sp.soft:not(.ghost, .bad) { --sp-chain: 50%; }
+.sp > * { opacity: var(--sp-marks); }
+.sp.done > b, .sp > .used { opacity: calc((1 + var(--sp-marks)) / 2); }
 
 /* Marks differ in shape as well as color: inverted is selected, a solid ring can
    come next, and dashes could lead here. */
