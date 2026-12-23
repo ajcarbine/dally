@@ -305,15 +305,34 @@ export function mountWindfall(root: HTMLElement): () => void {
     paint();
     drawCeiling(lowered, misses);
     drawHung(before);
-    moving.innerHTML = bubble(color, 0, 0);
+    moving.innerHTML = `<g>${bubble(color, 0, 0)}</g>`;
     const route = [...shot.points, { x, y }];
     const lengths = route.map((p, i) => (i ? Math.hypot(p.x - route[i - 1].x, p.y - route[i - 1].y) : 0));
     const total = lengths.reduce((a, b) => a + b);
     let gone = 0;
-    const frames = route.map((p, i) => ({ transform: `translate(${p.x}px, ${p.y}px)`, offset: Math.min(1, (gone += lengths[i]) / total) }));
-    const flight = moving.querySelector(".bubble")!.animate(frames, { duration: (total / SPEED) * 1000, fill: "forwards" });
+    const offsets = lengths.map((length) => Math.min(1, (gone += length) / total));
+    const timing: KeyframeAnimationOptions = { duration: (total / SPEED) * 1000, fill: "forwards" };
+    const flight = moving.firstElementChild!.animate(
+      route.map((p, i) => ({ transform: `translate(${p.x}px, ${p.y}px)`, offset: offsets[i] })),
+      timing,
+    );
+    // It squishes to fit through gaps, longer the way it's going, and fills out again as it lands.
+    const squish = (leg: number, across: number, along: number, offset: number) => {
+      const turn = Math.atan2(route[leg].x - route[leg - 1].x, route[leg - 1].y - route[leg].y);
+      return { transform: `rotate(${turn}rad) scale(${across}, ${along}) rotate(${-turn}rad)`, offset };
+    };
+    const { size } = game;
+    const long = (1 + size) / 2;
+    const legs = shot.points.length - 1;
+    const shape = [squish(1, 1, 1, 0), squish(1, size, long, Math.min(0.5 / total, offsets[1]))];
+    for (let leg = 1; leg <= legs; leg++) {
+      if (leg > 1) shape.push(squish(leg, size, long, offsets[leg - 1]));
+      shape.push(squish(leg, size, long, offsets[leg]));
+    }
+    shape.push(squish(legs, 1, 1, 1));
+    const squeeze = moving.querySelector(".bubble")!.animate(shape, timing);
 
-    then([flight], () => {
+    then([flight, squeeze], () => {
       if (!shot.clears) {
         settle?.();
         return moveCeiling(lowered, last);

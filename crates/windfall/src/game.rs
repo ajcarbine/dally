@@ -15,12 +15,15 @@ struct Level {
     /// How many shots can pop nothing before the ceiling lowers by a row. 0 if
     /// it never does.
     patience: u8,
+    /// How wide a bubble is while it moves. The smaller it is, the less exact
+    /// the aim through a gap has to be.
+    size: f64,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { rows: 6, colors: 4, clumps: 20, patience: 0 },
-    Level { rows: 8, colors: 5, clumps: 20, patience: 5 },
-    Level { rows: 8, colors: 6, clumps: 0, patience: 5 },
+    Level { rows: 6, colors: 4, clumps: 20, patience: 0, size: 0.7 },
+    Level { rows: 8, colors: 5, clumps: 20, patience: 5, size: 0.75 },
+    Level { rows: 8, colors: 6, clumps: 0, patience: 5, size: 0.8 },
 ];
 
 /// Degrees between the shots a hint considers.
@@ -41,10 +44,6 @@ struct State {
 }
 
 impl State {
-    fn trace(&self, degrees: f64) -> Trace {
-        self.board.trace(degrees, self.lowered as usize)
-    }
-
     /// The ceiling has pushed a bubble past the last row.
     fn over(&self) -> bool {
         self.board.depth() + self.lowered as usize > ROWS
@@ -127,6 +126,13 @@ impl Game {
     fn patience(&self) -> u8 {
         LEVELS[self.level as usize].patience
     }
+    /// How wide a bubble is while it moves.
+    pub fn size(&self) -> f64 {
+        LEVELS[self.level as usize].size
+    }
+    fn trace(&self, degrees: f64) -> Trace {
+        self.state.board.trace(degrees, self.lowered(), self.size())
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -140,7 +146,7 @@ impl Game {
     /// A bubble is past the last row, or no shot fits above it. Undo is the
     /// way on.
     pub fn stuck(&self) -> bool {
-        !self.solved() && (self.state.over() || sweep().all(|d| self.state.trace(d).cell.is_none()))
+        !self.solved() && (self.state.over() || sweep().all(|d| self.trace(d).cell.is_none()))
     }
 
     /// Where a shot would go, and how many bubbles it would clear.
@@ -148,7 +154,7 @@ impl Game {
         if self.state.over() {
             return (Trace { path: vec![SHOOTER], cell: None }, 0);
         }
-        let trace = self.state.trace(degrees);
+        let trace = self.trace(degrees);
         let clears = trace.cell.map_or(0, |cell| {
             let (popped, dropped) = self.state.board.clone().place(cell, self.state.hand[0]);
             popped.len() + dropped.len()
@@ -161,7 +167,7 @@ impl Game {
         if self.solved() || self.state.over() {
             return None;
         }
-        let Trace { path, cell } = self.state.trace(degrees);
+        let Trace { path, cell } = self.trace(degrees);
         let cell = cell?;
         let mut next = self.state;
         let color = next.hand[0];
@@ -223,7 +229,7 @@ impl Game {
         let mut reach: Vec<(usize, f64, f64)> = Vec::new();
         let mut last = None;
         for d in sweep() {
-            let cell = self.state.trace(d).cell;
+            let cell = self.trace(d).cell;
             match (cell, reach.last_mut()) {
                 (Some(_), Some(r)) if cell == last => r.2 = d,
                 (Some(c), _) => reach.push((c, d, d)),
@@ -249,7 +255,9 @@ impl Game {
                 // Then higher up, where it's less in the way.
                 let worth = (clears, group, CELLS - cell / WIDTH);
                 if best.is_none_or(|(w, _)| worth > w) {
-                    best = Some((worth, Hint { degrees: (from + to) / 2.0, swap, clears, group }));
+                    // The middle one tried: between two, it might miss a gap.
+                    let degrees = ((from + to) / 2.0 / SWEEP).round() * SWEEP;
+                    best = Some((worth, Hint { degrees, swap, clears, group }));
                 }
             }
         }

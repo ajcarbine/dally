@@ -30,19 +30,19 @@ fn neighbors_are_one_bubble_away() {
 #[test]
 fn an_empty_board_is_crossed_to_the_ceiling() {
     let b = board(&[]);
-    let up = b.trace(0.0, 0);
+    let up = b.trace(0.0, 0, 0.7);
     assert_eq!(up.path.len(), 2);
     assert!(up.path[1].1 == 0.5 && up.cell.is_some_and(|c| c < WIDTH));
     for d in angles() {
-        let t = b.trace(d, 0);
-        assert!(t.path.iter().all(|p| (0.499..=9.501).contains(&p.0)), "{d}: left the board");
+        let t = b.trace(d, 0, 0.7);
+        assert!(t.path.iter().all(|p| (0.349..=9.651).contains(&p.0)), "{d}: left the board");
         assert!(t.path.windows(2).all(|w| w[1].1 < w[0].1), "{d}: went back down");
         // It bounces at the angle it came in, so the slope never changes.
         let slope = |w: &[(f64, f64)]| ((w[1].0 - w[0].0) / (w[1].1 - w[0].1)).abs();
         assert!(t.path.windows(2).all(|w| (slope(w) - d.to_radians().tan().abs()).abs() < 1e-6));
     }
-    assert_eq!(b.trace(f64::NAN, 0), up);
-    assert_eq!(b.trace(500.0, 0), b.trace(LIMIT, 0));
+    assert_eq!(b.trace(f64::NAN, 0, 0.7), up);
+    assert_eq!(b.trace(500.0, 0, 0.7), b.trace(LIMIT, 0, 0.7));
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn shots_land_beside_what_they_touch() {
     for seed in 0..30 {
         let g = Game::new((seed % 3) as u8, seed);
         for d in angles() {
-            let t = g.board().trace(d, 0);
+            let t = g.aim(d).0;
             let cell = t.cell.expect("a new board has room");
             assert!(exists(cell) && g.board().0[cell] == 0);
             assert!(cell < WIDTH || neighbors(cell).any(|c| g.board().0[c] != 0));
@@ -58,6 +58,24 @@ fn shots_land_beside_what_they_touch() {
             assert!((x - cx).hypot(y - cy) < 0.75, "seed {seed}, {d}: jumped");
         }
     }
+}
+
+/// The gap between two bubbles with one cell's width of room can be shot
+/// through at every level, with less room for error on the harder ones.
+#[test]
+fn shots_fit_through_a_one_bubble_gap() {
+    let b = board(&["", "", "", "1111.....", ".....11111"]);
+    let ((ax, ay), (bx, by)) = (center(3 * WIDTH + 3), center(4 * WIDTH + 5));
+    assert!(((ax - bx).hypot(ay - by) - 2.0 * ROW_HEIGHT).abs() < 1e-12);
+    let ways = |size: f64| {
+        (-1600..=1600)
+            .filter(|&k| b.trace(k as f64 / 20.0, 0, size).cell.is_some_and(|c| c < 2 * WIDTH))
+            .count()
+    };
+    let [easy, medium, hard] = [0, 1, 2].map(|level| ways(Game::new(level, 1).size()));
+    println!("through a gap: {easy}, {medium}, and {hard} of 3201 aims");
+    assert!(easy > medium && medium > hard && hard > 0);
+    assert_eq!(ways(0.88), 0);
 }
 
 #[test]
@@ -85,8 +103,8 @@ fn there_is_no_room_past_the_last_row() {
     for r in 0..ROWS {
         b.0[r * WIDTH + 4] = 1 + (r % 2) as u8;
     }
-    assert_eq!(b.trace(0.0, 0).cell, None);
-    assert!(b.trace(-70.0, 0).cell.is_some());
+    assert_eq!(b.trace(0.0, 0, 0.7).cell, None);
+    assert!(b.trace(-70.0, 0, 0.7).cell.is_some());
 }
 
 /// Playing the hints clears every board, and what each shot does is what the
@@ -303,8 +321,8 @@ fn misses_lower_the_ceiling() {
 #[test]
 fn a_lower_ceiling_leaves_less_room() {
     let b = board(&["1212121212"]);
-    let deep = b.trace(0.0, 11);
+    let deep = b.trace(0.0, 11, 0.7);
     assert!(deep.cell.is_some_and(|c| c / WIDTH == 1));
-    assert_eq!(b.trace(0.0, 12).cell, None);
+    assert_eq!(b.trace(0.0, 12, 0.7).cell, None);
     assert_eq!(b.depth(), 1);
 }
