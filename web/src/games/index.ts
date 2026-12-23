@@ -76,7 +76,7 @@ const windfallArt = () => {
 
 export const GAMES: Game[] = [
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
-  { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble, unlisted: true },
+  { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },

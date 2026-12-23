@@ -12,7 +12,7 @@ crates/
   solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, hints, game state, tests
-  rubble/        Pure-Rust game core: brick breaker motion, layouts, game state, tests
+  rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -193,7 +193,7 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 
 ## Rubble
 
-A brick breaker. Move the paddle to keep the ball up, and break every brick. It's the one game in Dally played in real time. It isn't on the home screen yet: it opens at `#/rubble`, so it can be tried out first.
+A brick breaker. Move the paddle to keep the ball up, and break every brick. It's the one game in Dally played in real time.
 
 - **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
 
