@@ -182,8 +182,7 @@ button { font: inherit; color: inherit; }
 .art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
 .art-signpost svg.used { opacity: 0.35; scale: 0.76; }
 .art-rubble { width: 58%; height: 88%; fill: var(--ink); }
-.art-rubble .k1 { fill: var(--brick-1); }
-.art-rubble .k2 { fill: var(--brick-2); }
+.art-rubble [class] { fill: var(--paint); }
 .art-windfall { width: 58%; height: 88%; }
 .options-sheet.appearance { gap: 16px; }
 .appearance .segmented { align-self: stretch; }

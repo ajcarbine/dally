@@ -1,13 +1,26 @@
-/* The more hits a brick takes, the more it stands out from the board. */
-:root {
-  --brick-1: color-mix(in srgb, var(--accent) 80%, var(--open));
-  --brick-2: color-mix(in srgb, var(--accent) 66%, var(--ink));
-  --brick-3: color-mix(in srgb, var(--accent) 20%, var(--ink));
-}
+/* Bricks' colors, by number as in the Rust core. On a light board they're darker than any
+   power-up, and on a dark one paler, so they aren't mistaken for one. */
+.p1 { --paint: #a13567; }
+.p2 { --paint: #7c4521; }
+.p3 { --paint: #b08925; --number: #1d1a17; }
+.p4 { --paint: #4b6119; }
+.p5 { --paint: #134e39; }
+.p6 { --paint: #026e75; }
+.p7 { --paint: #166daf; }
+.p8 { --paint: #2e3288; }
+.p9 { --paint: #712a76; }
+.p10 { --paint: #505964; }
 [data-mode="dark"] {
-  --brick-1: color-mix(in srgb, var(--accent) 62%, var(--open));
-  --brick-2: color-mix(in srgb, var(--accent) 94%, var(--open));
-  --brick-3: color-mix(in srgb, var(--accent) 25%, var(--ink));
+  .p1 { --paint: #faa3c4; }
+  .p2 { --paint: #d0a47c; }
+  .p3 { --paint: #f5e3b4; --number: var(--open); }
+  .p4 { --paint: #b1d680; }
+  .p5 { --paint: #5eb198; }
+  .p6 { --paint: #8be8df; }
+  .p7 { --paint: #80c3f2; }
+  .p8 { --paint: #b9b2eb; }
+  .p9 { --paint: #d389d1; }
+  .p10 { --paint: #c2c8cf; }
 }
 .rubble { --gem-edge: #000; --rb-line: color-mix(in srgb, var(--ink) 24%, var(--open)); }
 [data-mode="dark"] .rubble { --gem-edge: #fff; }
@@ -72,12 +85,13 @@
   position: absolute; width: 9.4cqw; height: 5.4cqw; margin: 0.3cqw; border-radius: 1.1cqw;
   display: flex; align-items: center; justify-content: center; gap: 0.7cqw;
   font-size: 4.1cqw; font-weight: 800; line-height: 1;
-  background: var(--brick-1); color: var(--open);
+  background: var(--paint, var(--ink-2)); color: var(--number, var(--open));
 }
-.rb-brick.k2 { background: var(--brick-2); }
-.rb-brick.k3 { background: var(--brick-3); }
+/* A shell for a second hit, and a thick dark one for a third. */
+.rb-brick:is(.k2, .k3) { font-size: 3.6cqw; border: 0.65cqw solid var(--paint, var(--ink-2)); box-shadow: inset 0 0 0 0.45cqw var(--open); }
+.rb-brick.k3 { border: 0.95cqw solid var(--ink); }
 /* Each kind has a shape of its own, not just a color. */
-.rb-brick.burst { background: var(--danger); }
+.rb-brick.burst { background: var(--danger); color: var(--open); }
 .rb-brick.burst svg { height: 82%; }
 .rb-brick.solid {
   border-radius: 0; border: 0.6cqw solid var(--ink-2);
@@ -105,7 +119,9 @@
 .rb-gem :is(.f0, .f2) { fill: color-mix(in srgb, var(--gem) 80%, #000); }
 .rb-gem .f1 { fill: color-mix(in srgb, var(--gem) 66%, #000); }
 .rb-brick .rb-gem { width: 4.6cqw; }
+.rb-brick:is(.k2, .k3) .rb-gem { width: 3.5cqw; }
 .rb-brick.mover .rb-gem { width: 3.9cqw; }
+.rb-brick.mover:is(.k2, .k3) .rb-gem { width: 2.6cqw; }
 .rb-drop { position: absolute; }
 .rb-drop i { display: block; }
 .rb-drop .rb-gem { position: absolute; width: 10.6cqw; margin: -4.66cqw -5.3cqw; }

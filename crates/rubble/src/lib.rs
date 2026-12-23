@@ -6,7 +6,10 @@
 
 pub mod brick;
 pub mod game;
+pub mod generate;
 pub mod layouts;
+pub mod paint;
+pub mod sprites;
 
 pub use brick::{Brick, Kind, Power};
 pub use game::{

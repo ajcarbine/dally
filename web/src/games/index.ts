@@ -59,10 +59,10 @@ const signpostArt = () => {
 };
 
 const rubbleArt = () => {
-  // Hits by row, with a few bricks already gone and the ball on its way back.
-  const rows = ["22222", "11111", "1..11"];
+  // Colors by row, with a few bricks already gone and the ball on its way back.
+  const rows = ["11111", "66666", "7..77"];
   const bricks = rows.flatMap((row, r) =>
-    [...row].map((k, c) => (k === "." ? "" : `<rect class="k${k}" x="${c + 0.04}" y="${r * 0.6 + 0.04}" width=".92" height=".52" rx=".1"/>`)),
+    [...row].map((k, c) => (k === "." ? "" : `<rect class="p${k}" x="${c + 0.04}" y="${r * 0.6 + 0.04}" width=".92" height=".52" rx=".1"/>`)),
   );
   return `<svg class="art-rubble" viewBox="0 0 5 4.4" aria-hidden="true">${bricks.join("")}<circle cx="2.1" cy="2.5" r=".22"/><rect x="1.9" y="3.9" width="1.7" height=".32" rx=".16"/></svg>`;
 };

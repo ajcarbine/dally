@@ -1,4 +1,5 @@
 use dally_rng::Rng;
+use dally_rubble::generate::{self, DEEPEST};
 use dally_rubble::{Brick, Event, Game, Kind, Power, CELLS, HEIGHT, LAYOUTS, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -108,21 +109,24 @@ fn layouts_fit() {
             let g = plain(level, i);
             assert!(!g.solved() && !g.over() && !g.started());
         }
-        // A ball has a way to every brick from below, once those in its way are broken.
-        let g = plain(0, i);
-        let solid = |c: usize| g.bricks()[c].is_some_and(|b| b.kind == Kind::Solid);
-        let mut reached = [false; CELLS];
-        let mut next = vec![CELLS - 1];
-        while let Some(c) = next.pop() {
-            if solid(c) || std::mem::replace(&mut reached[c], true) {
-                continue;
-            }
-            let (r, col) = (c / WIDTH, c % WIDTH);
-            next.extend([(r > 0).then(|| c - WIDTH), (r + 1 < ROWS).then(|| c + WIDTH)].into_iter().flatten());
-            next.extend([(col > 0).then(|| c - 1), (col + 1 < WIDTH).then(|| c + 1)].into_iter().flatten());
-        }
-        assert!((0..CELLS).all(|c| solid(c) || g.bricks()[c].is_none() || reached[c]), "layout {i}: a brick is shut in");
+        assert!(all_in_reach(&plain(0, i)), "layout {i}: a brick is shut in");
     }
+}
+
+/// A ball has a way to every brick from below, once those in its way are broken.
+fn all_in_reach(g: &Game) -> bool {
+    let solid = |c: usize| g.bricks()[c].is_some_and(|b| b.kind == Kind::Solid);
+    let mut reached = [false; CELLS];
+    let mut next = vec![CELLS - 1];
+    while let Some(c) = next.pop() {
+        if solid(c) || std::mem::replace(&mut reached[c], true) {
+            continue;
+        }
+        let (r, col) = (c / WIDTH, c % WIDTH);
+        next.extend([(r > 0).then(|| c - WIDTH), (r + 1 < ROWS).then(|| c + WIDTH)].into_iter().flatten());
+        next.extend([(col > 0).then(|| c - 1), (col + 1 < WIDTH).then(|| c + 1)].into_iter().flatten());
+    }
+    (0..CELLS).all(|c| solid(c) || g.bricks()[c].is_none() || reached[c])
 }
 
 /// With a player who never misses, every layout can be cleared at every level,
@@ -144,6 +148,47 @@ fn every_board_can_be_cleared() {
         }
     }
     println!("at most {worst:.1} s with nothing happening");
+}
+
+/// The same seed gives the same board, and all of them are fit to play.
+#[test]
+fn generated_boards_are_sound() {
+    for seed in 0..2000 {
+        let made = generate::board(3, seed);
+        assert_eq!(made, generate::board(3, seed));
+        for c in 0..CELLS {
+            assert_eq!(made.bricks[c].is_some(), (1..=10).contains(&made.paints[c]), "board {seed}: a color without a brick");
+            assert!(made.bricks[c].is_none() || c / WIDTH < DEEPEST, "board {seed} is too deep");
+        }
+        let count = made.bricks.iter().flatten().filter(|b| b.kind != Kind::Solid).count();
+        assert!((20..=72).contains(&count), "board {seed} has {count} bricks to break");
+        let g = Game::with_board(1, &made, Some(seed));
+        assert!(!g.solved() && !g.over() && !g.started());
+        assert!(all_in_reach(&g), "board {seed}: a brick is shut in");
+    }
+}
+
+/// The player who never misses clears generated boards too.
+#[test]
+fn generated_boards_can_be_cleared() {
+    let (mut worst, mut longest, mut again): (f64, f64, u32) = (0.0, 0.0, 0);
+    for level in LEVELS {
+        for seed in 0..300 {
+            let made = generate::board(if level == 0 { 2 } else { 3 }, seed);
+            let cleared = (0..20).any(|turn| {
+                let mut g = Game::with_board(level, &made, Some(seed));
+                let played = Player::new(seed + 1000 * turn, 0.1, 0.0).play(&mut g, 1200.0);
+                worst = worst.max(played.idle);
+                longest = longest.max(played.seconds);
+                again += (!g.solved()) as u32;
+                assert!(played.idle < 12.0, "level {level}, board {seed}: {} s with nothing happening", played.idle);
+                assert!(g.solved() || g.over(), "level {level}, board {seed}: went on for 20 minutes");
+                g.solved()
+            });
+            assert!(cleared, "level {level}, board {seed}: never cleared");
+        }
+    }
+    println!("at most {worst:.1} s with nothing happening, and {longest:.0} s in all; {again} lost along the way");
 }
 
 /// How hard each level is for a careful player and a careless one, with and

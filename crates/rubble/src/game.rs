@@ -2,6 +2,7 @@
 //! the top that comes down.
 
 use crate::brick::{Brick, Kind, Power};
+use crate::generate::Board;
 use crate::layouts::LAYOUTS;
 use dally_rng::Rng;
 
@@ -197,6 +198,16 @@ impl Game {
             fill(&mut start, rules, &mut Rng::new(seed ^ 0x5275_6262_6c65));
         }
         Game::begin(level, layout as u8, start)
+    }
+
+    /// A generated board. With a seed, some bricks hold power-ups.
+    pub fn with_board(level: u8, board: &Board, seed: Option<u64>) -> Self {
+        let level = level.min(LEVELS.len() as u8 - 1);
+        let mut start = board.bricks;
+        if let Some(seed) = seed {
+            fill(&mut start, &LEVELS[level as usize], &mut Rng::new(seed ^ 0x5275_6262_6c65));
+        }
+        Game::begin(level, 0, start)
     }
 
     fn begin(level: u8, layout: u8, start: Bricks) -> Self {
