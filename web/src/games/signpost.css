@@ -4,8 +4,12 @@
   --sp-own: color-mix(in srgb, var(--accent) 45%, var(--ink));
   --sp-ring: color-mix(in srgb, var(--accent) 75%, var(--ink));
   --sp-bad: color-mix(in srgb, var(--danger) 38%, var(--ink));
+  --sp-no: #cf2e2e; /* a rejected link; the same in every theme, and white is 5:1 on it */
+  --sp-taken: var(--sp-no); /* the number already placed that it conflicts with */
   --sp-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
 }
+
+[data-mode="dark"] .signpost { --sp-taken: #ff8478; }
 
 /* ---------- Layout ---------- */
 /* Narrow: board above, buttons in reach of the thumb. */
@@ -70,8 +74,9 @@
 /* Chains: letters name them, and colors only help. The same in every theme. There are
    enough for a 7×7 board full of pairs. Each is as far as it can be (in OKLab) from
    those before it, so the first few letters differ most. Ink is at least 5:1 on all. */
-.sp.chain { background: var(--light); }
-[data-mode="dark"] .sp.chain { background: var(--dark); }
+.sp.chain { background: color-mix(in srgb, var(--light) var(--sp-chain), var(--open)); }
+/* :where() keeps this from outranking the marks below, such as selected and can come next. */
+:where([data-mode="dark"]) .sp.chain { background: color-mix(in srgb, var(--dark) var(--sp-chain), var(--open)); }
 .sp.c0 { --light: #f3c080; --dark: #7a4306; }
 .sp.c1 { --light: #65b8fe; --dark: #295ca5; }
 .sp.c2 { --light: #e490d0; --dark: #6c2768; }
@@ -97,6 +102,19 @@
 .sp.c22 { --light: #a4bbff; --dark: #6a5b44; }
 .sp.c23 { --light: #40d9c1; --dark: #744244; }
 
+/* The rest of the board steps back while a square is selected, except what a drag would
+   change. Chain colors fade too, so it doesn't look used. What's already pale fades half
+   as much, to stay readable. The square carries the fade because its marks are replaced
+   on every paint, which would restart theirs. */
+@property --sp-marks { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --sp-chain { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+.sp { transition: --sp-marks 0.12s, --sp-chain 0.12s; }
+.sp.dim:not(.ghost, .bad, .taken) { --sp-marks: 0.5; --sp-chain: 30%; }
+/* The dashed ones give up only some color, or they'd outshine what can come next. */
+.sp.soft:not(.ghost, .bad, .taken) { --sp-chain: 50%; }
+.sp > * { opacity: var(--sp-marks); }
+.sp.done > b, .sp > .used { opacity: calc((1 + var(--sp-marks)) / 2); }
+
 /* Marks differ in shape as well as color: inverted is selected, a solid ring can
    come next, and dashes could lead here. */
 .sp::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
@@ -110,11 +128,16 @@
 .sp.sel.back .dot { width: 24cqw; height: 24cqh; }
 .sp.over { background: color-mix(in srgb, var(--accent) 55%, var(--open)); }
 /* What a square would say if the drag ended here. */
-.sp.ghost b { opacity: 0.6; }
-.sp.ghost.done b { opacity: 0.8; }
-.sp.bad:not(.sel) { background: color-mix(in srgb, var(--danger) 14%, var(--open)); }
-.sp.bad::after { inset: 0; border: 2.5px solid var(--danger); border-radius: 0; }
-.sp.bad:not(.sel) b { color: color-mix(in srgb, var(--danger) 72%, var(--ink)); opacity: 1; }
+.sp.ghost b { opacity: 0.8; }
+/* It can't. Filled in, so no chain color shows through. */
+.sp.bad::after { inset: 0; border: 3px solid color-mix(in srgb, var(--sp-no) 55%, var(--ink)); border-radius: 0; }
+.sp.bad { background: var(--sp-no); }
+.sp.bad > * { --ink: #fff; --ink-2: #fff; }
+.sp.bad b { color: #fff; opacity: 1; }
+/* What it conflicts with: only the number, since that square isn't the one that would change.
+   The tilt shows it without the color. */
+.sp b { transition: rotate 0.12s; }
+.sp.taken:not(.bad, .sel) b { color: var(--sp-taken); opacity: 1; rotate: 30deg; }
 .sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 
 .sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }

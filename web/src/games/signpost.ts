@@ -182,6 +182,8 @@ export function mountSignpost(root: HTMLElement): () => void {
     const others = options.sources ? (back ? after : before) : [];
     // A nudge shows only the square to think about.
     const key = !hint ? [] : explained ? [hint.from, hint.to] : [hint.reason === CONSECUTIVE || hint.reason === ONE_WAY_OUT ? hint.from : hint.to];
+    // With something to pick, everything that isn't part of the choice steps back.
+    const bright = new Set([selected, ...targets, ...clashes, ...wrong, ...key, ...(explained?.crowded ?? [])]);
     const last = size * size;
 
     cells.forEach((c, i) => {
@@ -201,6 +203,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       if (wrong.has(i)) cls += " wrong";
       if (key.includes(i)) cls += " key";
       if (explained?.crowded.includes(i)) cls += " out";
+      if (targets.length && !bright.has(i)) cls += others.includes(i) ? " soft" : " dim";
       c.className = cls;
       c.innerHTML = `<b>${text[i]}</b>${end ? star : arrow(dirs[i], used)}${loose ? `<i class="dot"></i>` : ""}`;
 
@@ -239,7 +242,9 @@ export function mountSignpost(root: HTMLElement): () => void {
       if (name === "flash") {
         cells[i].animate([{ backgroundColor: "var(--sp-flash)" }, {}], { duration: 500, easing: "ease-out" });
       } else {
-        const ring = { outline: "4px solid var(--danger)", outlineOffset: "-4px", zIndex: 1 };
+        const ring: Keyframe = { outline: "4px solid var(--danger)", outlineOffset: "-4px", zIndex: 1 };
+        // The selected square is already filled in, and its marks need that color behind them.
+        if (i !== selected) ring.backgroundColor = "color-mix(in srgb, var(--danger) 45%, var(--open))";
         cells[i].animate([ring, ring, {}], { duration: 500 });
         if (still) continue;
         cells[i].animate(
@@ -445,7 +450,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       for (const i of ghosts) {
         const c = cells[i];
         if (!c) continue;
-        c.classList.remove("over", "bad", "ghost");
+        c.classList.remove("over", "bad", "ghost", "taken");
         c.querySelector("b")!.textContent = text[i];
       }
     }
@@ -456,14 +461,24 @@ export function mountSignpost(root: HTMLElement): () => void {
     if (!p) return;
     // Room is one of the rules, but the other kind of clash is only shown if asked for.
     const conflict = p[0] === NO_ROOM || (p[0] > 0 && options.clashes);
+    const numbers = game.numbers();
     for (let k = 1; k < p.length; k += 5) {
       const [i, number, letter, place, bad] = p.subarray(k, k + 5);
       const b = cells[i].querySelector("b")!;
       const text = label(number, letter, place) || b.textContent!;
-      cells[i].classList.toggle("ghost", text !== b.textContent);
-      cells[i].classList.toggle("bad", conflict && bad > 0);
+      const changes = text !== b.textContent;
+      // Without room, every square listed is one that can't be placed. Otherwise, one that
+      // wouldn't change is already placed, and is what the others can't connect to.
+      const rejected = p[0] === NO_ROOM || changes;
+      cells[i].classList.toggle("ghost", changes);
+      cells[i].classList.toggle("bad", conflict && bad > 0 && rejected);
       b.textContent = text;
       ghosts.push(i);
+      if (!conflict || !bad) continue;
+      const placed = !rejected ? i : number ? numbers.indexOf(number) : -1;
+      if (placed < 0) continue;
+      cells[placed].classList.add("taken");
+      ghosts.push(placed);
     }
     cells[over].classList.add("over");
     cells[over].classList.toggle("bad", conflict);
@@ -566,9 +581,11 @@ export function mountSignpost(root: HTMLElement): () => void {
       else if (again) reverse(from);
       return;
     }
-    if (over < 0 || over === from) return select(-1);
     if (targets.includes(over)) return linkTo(over);
-    if (!targets.length) return stuck();
+    // Anywhere else lets go of the square too. If it had nowhere to go, the drag already said so.
+    const missed = over >= 0 && over !== from && targets.length > 0;
+    select(-1);
+    if (!missed) return;
     announce("Out of reach");
     flash([over], "deny");
   });
@@ -585,10 +602,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     const target = e.target as HTMLElement;
     if (target === dialog) return dialog.close(); // the backdrop
     const t = target.closest<HTMLElement>("[data-act], [data-size]");
-    if (!t) {
-      if (!target.closest(".sp-board, .sp-panel, .topbar, dialog")) select(-1);
-      return;
-    }
+    if (!t) return;
     if (t.dataset.size) return newGame(Number(t.dataset.size));
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
@@ -607,6 +621,14 @@ export function mountSignpost(root: HTMLElement): () => void {
         break;
     }
   });
+
+  // Pressing anywhere off the board, even beside the screen, unselects. The controls don't:
+  // Unlink needs the selected square.
+  function onPress(e: PointerEvent) {
+    if (selected < 0 || drag) return;
+    if (!(e.target as HTMLElement).closest(".sp-board, button, dialog")) select(-1);
+  }
+  document.addEventListener("pointerdown", onPress);
 
   bindOptions(dialog, OPTIONS_KEY, options, paint);
 
@@ -684,6 +706,7 @@ export function mountSignpost(root: HTMLElement): () => void {
   return () => {
     clearTimeout(hold);
     document.removeEventListener("keydown", onKey);
+    document.removeEventListener("pointerdown", onPress);
     game.free();
   };
 }
