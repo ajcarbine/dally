@@ -208,7 +208,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
   - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.
   - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
   - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
-- **Power-ups.** A brick shows the one it holds. Break it, and catch the power-up with the paddle. They all help. Options lists the symbols.
+- **Power-ups.** A clear gem in a brick means it holds one, but not which. Break the brick, and the gem turns over as it falls to show its color and mark. Catch it with the paddle. They all help. Options lists them.
   - Wider paddle lasts 15 seconds, and Slower ball lasts 10. Bars in the corner show how much is left.
   - Extra ball gives you one more to lose.
   - Three balls puts three in play. You only lose one when the last of them is gone, and the top stays put until then.

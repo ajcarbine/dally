@@ -9,18 +9,24 @@ import { randomSeed, Rubble } from "../wasm";
 const LEVELS = ["Easy", "Medium", "Hard"];
 const SAVE_KEY = "dally.rubble.v1";
 
-const glyph = (body: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const dot = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
-
-/** By number, as in the Rust core. */
-const POWERS: Record<number, { name: string; icon: string }> = {
-  1: { name: "Wider paddle", icon: glyph(`<path d="M3 12h18M7 7.5L2.5 12 7 16.5M17 7.5l4.5 4.5-4.5 4.5"/>`) },
-  2: { name: "Slower ball", icon: glyph(`<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l4 2.5"/>`) },
-  3: { name: "Extra ball", icon: glyph(`${dot(7.5, 12, 6)}<path d="M19 7.5v9M14.8 12h8.4"/>`) },
-  4: { name: "Three balls", icon: glyph(dot(12, 6, 4.6) + dot(5.5, 17, 4.6) + dot(18.5, 17, 4.6)) },
-  5: { name: "Top raised", icon: glyph(`<path d="M3 3h18M12 21V9M6.5 14L12 8.5l5.5 5.5"/>`) },
+/** By number, as in the Rust core. The marks are drawn from the middle, about 60 across. */
+const POWERS: Record<number, { name: string; mark: string }> = {
+  1: { name: "Wider paddle", mark: `<rect x="-13" y="-7" width="26" height="14" rx="2"/><path d="M-15-17v34L-33 0zM15-17v34L33 0z"/>` },
+  2: { name: "Slower ball", mark: `<path d="M-19-26h38v7h-4C15-9 8-6 4 0c4 6 11 9 11 19h4v7h-38v-7h4C-15 9-8 6-4 0c-4-6-11-9-11-19h-4z"/>` },
+  3: { name: "Extra ball", mark: `<path fill-rule="evenodd" d="M0-26a26 26 0 100 52 26 26 0 000-52zM-4.5-15h9V-4.5H15v9H4.5V15h-9V4.5H-15v-9h10.5z"/>` },
+  4: { name: "Three balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
+  5: { name: "Top raised", mark: `<rect x="-25" y="-26" width="50" height="9" rx="2"/><path d="M0-14L20 7H8v18H-8V7h-12z"/>` },
 };
+
+/** Corners of a hexagon, from the right and clockwise. */
+const corners = (r: number) => [0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((i * Math.PI) / 3), r * Math.sin((i * Math.PI) / 3)]);
+const points = (at: number[][]) => at.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+const [rim, table] = [corners(46), corners(35)];
+const facets = rim.map((_, i) => `<polygon class="f${i}" points="${points([rim[i], rim[(i + 1) % 6], table[(i + 1) % 6], table[i]])}"/>`).join("");
+/** A power-up is a cut gem. Without a number it's the clear one in a brick, which gives nothing away. */
+const gem = (power = 0) =>
+  `<svg class="rb-gem g${power}" viewBox="-50 -44 100 88" aria-hidden="true"><polygon class="rim" points="${points(rim)}"/>${facets}${power ? `<g>${POWERS[power].mark}</g>` : ""}</svg>`;
+
 const BURST = 1;
 const SOLID = 2;
 const MOVER = 3;
@@ -39,21 +45,22 @@ const KINDS: Record<number, { name: string; css: string; icon: string }> = {
 function brickFace(byte: number) {
   const hits = byte & 3;
   const kind = (byte >> 2) & 3;
-  const power = POWERS[byte >> 4];
   return {
     css: `rb-brick k${hits}${KINDS[kind].css}`,
-    html: `${KINDS[kind].icon}${power ? `<span class="rb-held">${power.icon}</span>` : ""}${hits > 1 ? hits : ""}`,
+    html: `${KINDS[kind].icon}${byte >> 4 ? gem() : ""}${hits > 1 ? hits : ""}`,
   };
 }
 
 /** What everything is, for the Options sheet. */
 const legend = () => {
-  const powers = Object.values(POWERS).map(({ name, icon }) => [`<span class="rb-pill">${icon}</span>`, name]);
-  const bricks = [BURST, SOLID, MOVER].map((kind) => {
-    const { css, html } = brickFace(1 | (kind << 2));
-    return [`<span class="${css}">${html}</span>`, KINDS[kind].name];
-  });
-  return `<ul class="rb-legend" role="list">${[...powers, ...bricks].map(([icon, name]) => `<li>${icon}${name}</li>`).join("")}</ul>`;
+  const powers = Object.entries(POWERS).map(([power, { name }]) => [gem(Number(power)), name]);
+  const brick = (byte: number, name: string) => {
+    const { css, html } = brickFace(byte);
+    return [`<span class="${css}">${html}</span>`, name];
+  };
+  const holder = brick(1 | (1 << 4), "Power-up");
+  const bricks = [BURST, SOLID, MOVER].map((kind) => brick(1 | (kind << 2), KINDS[kind].name));
+  return `<ul class="rb-legend" role="list">${[holder, ...powers, ...bricks].map(([icon, name]) => `<li>${icon}${name}</li>`).join("")}</ul>`;
 };
 const OPTIONS_KEY = "dally.rubble.options";
 
@@ -122,8 +129,8 @@ export function mountRubble(root: HTMLElement): () => void {
               <div class="rb-overhead"><div class="rb-top"></div><div class="rb-bricks"></div></div>
               <div class="rb-spares" role="img"></div>
               <div class="rb-effects">
-                <span hidden>${POWERS[2].icon}<b><i></i></b></span>
-                <span hidden>${POWERS[1].icon}<b><i></i></b></span>
+                <span hidden>${gem(2)}<b><i></i></b></span>
+                <span hidden>${gem(1)}<b><i></i></b></span>
               </div>
               <div class="rb-bits"></div>
               <div class="rb-aim"></div>
@@ -285,8 +292,8 @@ export function mountRubble(root: HTMLElement): () => void {
       let el = falling.get(id);
       if (!el) {
         el = document.createElement("div");
-        el.className = "rb-pill";
-        el.innerHTML = POWERS[power].icon;
+        el.className = "rb-drop";
+        el.innerHTML = `<i>${gem()}${gem(power)}</i>`;
         bits.append(el);
         falling.set(id, el);
       }
@@ -432,9 +439,13 @@ export function mountRubble(root: HTMLElement): () => void {
       if ($(".message p").textContent === name) say("");
     }, 2000);
     paint();
+    // The paddle takes on the gem's color for a moment.
+    const bar = paddleEl.firstElementChild as HTMLElement;
+    bar.className = `g${power}`;
+    bar.animate([{ background: "var(--gem)" }, { background: "var(--gem)", offset: 0.4 }, {}], { duration: 600 });
     if (reducedMotion()) return;
     const from = power === 1 ? "scaleX(.67)" : "scaleY(1.6)";
-    paddleEl.firstElementChild!.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "ease-out" });
+    bar.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "ease-out" });
   }
   let naming = 0;
 
