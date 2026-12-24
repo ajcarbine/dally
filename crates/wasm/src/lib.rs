@@ -699,17 +699,17 @@ impl Rubble {
     pub fn balls(&self) -> u8 {
         self.game.balls()
     }
-    /// Rows the top has come down.
+    /// Rows the bricks have come down.
     #[wasm_bindgen(getter)]
     pub fn lowered(&self) -> u32 {
         self.game.lowered() as u32
     }
-    /// Bounces off the paddle since the top last came down.
+    /// Bounces off the paddle that count toward bringing the bricks down.
     #[wasm_bindgen(getter)]
     pub fn bounces(&self) -> u8 {
         self.game.bounces().0
     }
-    /// How many of those bring it down. 0 if it stays put.
+    /// How many of those it takes. 0 if bounces never do.
     #[wasm_bindgen(getter)]
     pub fn patience(&self) -> u8 {
         self.game.bounces().1
@@ -724,7 +724,7 @@ impl Rubble {
     pub fn width(&self) -> f64 {
         self.game.paddle().1
     }
-    /// Where the top is right now, on its way up or down.
+    /// How far the bricks have come down right now, on their way there.
     #[wasm_bindgen(getter)]
     pub fn depth(&self) -> f64 {
         self.game.depth()
@@ -732,12 +732,7 @@ impl Rubble {
     /// How much is left of the wider paddle, from 1 to 0.
     #[wasm_bindgen(getter)]
     pub fn wide(&self) -> f64 {
-        self.game.effects().0 / rb::WIDE_FOR
-    }
-    /// The same for the slower balls.
-    #[wasm_bindgen(getter)]
-    pub fn slow(&self) -> f64 {
-        self.game.effects().1 / rb::SLOW_FOR
+        self.game.wide() / rb::WIDE_FOR
     }
     /// x and y of the middle of each ball in play, or of the one at rest.
     #[wasm_bindgen(js_name = inPlay)]

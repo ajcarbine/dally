@@ -78,7 +78,7 @@ fn bricks_stand_out_in_every_theme() {
                 assert!(contrast(brick, open) >= 3.0, "{what}: {:.2} on the board", contrast(brick, open));
                 assert!(contrast(number, brick) >= 4.5, "{what}: {:.2} for its number", contrast(number, brick));
                 assert!(apart(brick, danger) > 0.1, "{what}: {:.2} from a burst", apart(brick, danger));
-                for power in 1..=5 {
+                for power in 1..=4 {
                     let gem = hex(value(RUBBLE, &format!(".g{power} {{"), "--gem"));
                     assert!(apart(brick, gem) > 0.08, "{what}: {:.2} from power-up {power}", apart(brick, gem));
                 }

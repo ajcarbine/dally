@@ -4,17 +4,18 @@
 //! creature. Each style places bricks by a simple rule and says which part of
 //! the shape each belongs to. The parts get colors that go together, and the
 //! tough bricks follow them too, so it all looks meant. Then a few bricks burst,
-//! slide, or can't be broken. Each board is the best of several tries.
+//! slide, or can't be broken. Each board is the best of several tries. A smaller
+//! pattern goes above it, out of sight at first.
 
 use crate::brick::{Brick, Kind};
-use crate::game::{CELLS, ROWS, WIDTH};
-use crate::layouts::LAYOUTS;
+use crate::game::{CELLS, HIDDEN, WIDTH};
+use crate::layouts::{FRIEZES, LAYOUTS};
 use crate::paint::Paint::{self, *};
 use crate::paint::PALETTES;
 use crate::sprites::{Sprite, BOATS, CLOUDS, PICTURES, SKY};
 use dally_rng::Rng;
 
-/// No brick starts below this row, so there's room to come down.
+/// Rows a board can fill below the top, so there's room to come down.
 pub const DEEPEST: usize = 9;
 /// Rows a shape can fill. The one above it stays empty for the ball.
 const TALL: usize = DEEPEST - 1;
@@ -111,20 +112,38 @@ pub fn board_of(style: usize, rng: &mut Rng) -> Board {
         .1;
     let mut bricks = [None; CELLS];
     let mut paints = [0; CELLS];
-    for (r, c, spot) in best.all() {
+    for (r, c, spot) in best.all().map(|(r, c, s)| (r + HIDDEN, c, s)).chain(frieze(rng)) {
         bricks[r * WIDTH + c] = Some(Brick { kind: spot.kind, hits: spot.hits, holds: None });
         paints[r * WIDTH + c] = best.paints[spot.part as usize % best.paints.len()] as u8;
     }
     Board { style, bricks, paints }
 }
 
+/// The hidden rows: a small pattern in the board's own colors.
+fn frieze(rng: &mut Rng) -> Vec<(usize, usize, Spot)> {
+    let rows = pick(rng, FRIEZES);
+    // One of its parts can be tough.
+    let tough = b'a' + rng.below(4) as u8;
+    let mut spots = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, k) in row.bytes().enumerate().filter(|(_, k)| *k != b'.') {
+            let spot = match k {
+                b'*' => Spot { part: 0, kind: Kind::Burst, hits: 1 },
+                _ => Spot { part: k - b'a', kind: Kind::Plain, hits: 1 + (k == tough) as u8 },
+            };
+            spots.push((HIDDEN - rows.len() + r, c, spot));
+        }
+    }
+    spots
+}
+
 impl Board {
-    /// One drawn by hand, all in one color.
+    /// One drawn by hand, all in one color, with nothing hidden.
     pub fn drawn(layout: usize) -> Board {
         let mut bricks = [None; CELLS];
         for (r, row) in LAYOUTS[layout % LAYOUTS.len()].iter().enumerate() {
             for (c, k) in row.bytes().enumerate() {
-                bricks[r * WIDTH + c] = Brick::parse(k);
+                bricks[(HIDDEN + r) * WIDTH + c] = Brick::parse(k);
             }
         }
         Board { style: STYLES.len() - 1, bricks, paints: bricks.map(|b| b.map_or(0, |_| Teal as u8)) }
@@ -834,7 +853,7 @@ fn drawn(rng: &mut Rng) -> Canvas {
     let scheme = rng.below(4);
     for (cell, brick) in board.bricks.iter().enumerate() {
         let Some(Brick { kind, hits, .. }) = *brick else { continue };
-        let (r, c) = (cell / WIDTH, cell % WIDTH);
+        let (r, c) = (cell / WIDTH - HIDDEN, cell % WIDTH);
         let part = match scheme {
             0 => hits - 1,
             1 => (r / 2 % 4) as u8,
@@ -846,6 +865,3 @@ fn drawn(rng: &mut Rng) -> Canvas {
     canvas.finished = true;
     canvas
 }
-
-/// Past the line is out of reach, so a board can't start there.
-const _: () = assert!(DEEPEST < ROWS);

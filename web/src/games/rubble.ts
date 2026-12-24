@@ -12,10 +12,9 @@ const SAVE_KEY = "dally.rubble.v1";
 /** By number, as in the Rust core. The marks are drawn from the middle, about 60 across. */
 const POWERS: Record<number, { name: string; mark: string }> = {
   1: { name: "Wider paddle", mark: `<rect x="-13" y="-7" width="26" height="14" rx="2"/><path d="M-15-17v34L-33 0zM15-17v34L33 0z"/>` },
-  2: { name: "Slower ball", mark: `<path d="M-19-26h38v7h-4C15-9 8-6 4 0c4 6 11 9 11 19h4v7h-38v-7h4C-15 9-8 6-4 0c-4-6-11-9-11-19h-4z"/>` },
-  3: { name: "Extra ball", mark: `<path fill-rule="evenodd" d="M0-26a26 26 0 100 52 26 26 0 000-52zM-4.5-15h9V-4.5H15v9H4.5V15h-9V4.5H-15v-9h10.5z"/>` },
-  4: { name: "Three balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
-  5: { name: "Top raised", mark: `<rect x="-25" y="-26" width="50" height="9" rx="2"/><path d="M0-14L20 7H8v18H-8V7h-12z"/>` },
+  2: { name: "Extra ball", mark: `<path fill-rule="evenodd" d="M0-26a26 26 0 100 52 26 26 0 000-52zM-4.5-15h9V-4.5H15v9H4.5V15h-9V4.5H-15v-9h10.5z"/>` },
+  3: { name: "Three balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
+  4: { name: "Bricks raised", mark: `<rect x="-25" y="-26" width="50" height="9" rx="2"/><path d="M0-14L20 7H8v18H-8V7h-12z"/>` },
 };
 
 /** Corners of a hexagon, from the right and clockwise. */
@@ -23,9 +22,9 @@ const corners = (r: number) => [0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((i * 
 const points = (at: number[][]) => at.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 const [rim, table] = [corners(46), corners(35)];
 const facets = rim.map((_, i) => `<polygon class="f${i}" points="${points([rim[i], rim[(i + 1) % 6], table[(i + 1) % 6], table[i]])}"/>`).join("");
-/** A power-up is a cut gem. Without a number it's the clear one in a brick, which gives nothing away. */
-const gem = (power = 0) =>
-  `<svg class="rb-gem g${power}" viewBox="-50 -44 100 88" aria-hidden="true"><polygon class="rim" points="${points(rim)}"/>${facets}${power ? `<g>${POWERS[power].mark}</g>` : ""}</svg>`;
+/** A power-up is a cut gem. */
+const gem = (power: number) =>
+  `<svg class="rb-gem g${power}" viewBox="-50 -44 100 88" aria-hidden="true"><polygon class="rim" points="${points(rim)}"/>${facets}<g>${POWERS[power].mark}</g></svg>`;
 
 const BURST = 1;
 const SOLID = 2;
@@ -41,13 +40,14 @@ const KINDS: Record<number, { name: string; css: string; icon: string }> = {
   [MOVER]: { name: "Slides", css: " mover", icon: "" },
 };
 
-/** What a brick looks like, from the core's byte for it and its color. */
+/** What a brick looks like, from the core's byte for it and its color. One that holds a power-up
+    looks like any other. */
 function brickFace(byte: number, paint: number) {
   const hits = byte & 3;
   const kind = (byte >> 2) & 3;
   return {
     css: `rb-brick k${hits} p${paint}${KINDS[kind].css}`,
-    html: `${KINDS[kind].icon}${byte >> 4 ? gem() : ""}${hits > 1 ? hits : ""}`,
+    html: `${KINDS[kind].icon}${hits > 1 ? hits : ""}`,
   };
 }
 
@@ -60,15 +60,17 @@ const legend = () => {
     const { css, html } = brickFace(byte, LEGEND_PAINT);
     return [`<span class="${css}">${html}</span>`, name];
   };
-  const holder = brick(1 | (1 << 4), "Power-up");
   const bricks = [BURST, SOLID, MOVER].map((kind) => brick(1 | (kind << 2), KINDS[kind].name));
-  return `<ul class="rb-legend" role="list">${[holder, ...powers, ...bricks].map(([icon, name]) => `<li>${icon}${name}</li>`).join("")}</ul>`;
+  return `<ul class="rb-legend" role="list">${[...powers, ...bricks].map(([icon, name]) => `<li>${icon}${name}</li>`).join("")}</ul>`;
 };
 const OPTIONS_KEY = "dally.rubble.options";
 
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
 const WIDTH = 10;
+const MOST_BALLS = 9;
 const ROW = 0.6;
+/** Rows of bricks that start out above the top. */
+const HIDDEN = 4;
 const LINE = 9.6;
 const PADDLE_Y = 11.7;
 /** The top's height, above the bricks. */
@@ -106,6 +108,11 @@ const KEYS = [
   ["Esc", "Pause"],
 ];
 
+/** What phones have in Options instead of as buttons. */
+const PHONE_ACTIONS = `
+  <button class="btn rb-phone" data-act="restart">Start over</button>
+  <button class="btn rb-phone" data-act="new">New board</button>`;
+
 /** A length in bricks' widths, as CSS. */
 const u = (n: number) => `${n * 10}cqw`;
 
@@ -121,6 +128,7 @@ export function mountRubble(root: HTMLElement): () => void {
         <div class="segmented" role="group" aria-label="New board by level">
           ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} board">${name}</button>`).join("")}
         </div>
+        <button class="btn ghost rb-phone" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
       </div>
       <div class="rb-play">
@@ -128,16 +136,16 @@ export function mountRubble(root: HTMLElement): () => void {
           <div class="rb-board" role="application" tabindex="0" aria-label="Rubble board">
             <div class="rb-field">
               <div class="rb-line" style="top:${u(LINE)}"></div>
-              <div class="rb-overhead"><div class="rb-top"></div><div class="rb-bricks"></div></div>
+              <div class="rb-bricks"></div>
+              <div class="rb-top"></div>
               <div class="rb-spares" role="img"></div>
               <div class="rb-effects">
-                <span hidden>${gem(2)}<b><i></i></b></span>
                 <span hidden>${gem(1)}<b><i></i></b></span>
               </div>
               <div class="rb-bits"></div>
               <div class="rb-aim"></div>
               <div class="rb-paddle"><i></i></div>
-              <div class="rb-balls">${`<div class="rb-ball" hidden><i></i></div>`.repeat(3)}</div>
+              <div class="rb-balls">${`<div class="rb-ball" hidden><i></i></div>`.repeat(MOST_BALLS)}</div>
             </div>
             <div class="rb-veil"><span>${icons.play}</span></div>
           </div>
@@ -149,27 +157,29 @@ export function mountRubble(root: HTMLElement): () => void {
             ${tool("restart", icons.restart, "Start over")}
             ${tool("new", icons.refresh, "New", "N")}
           </div>
+          <div class="rb-pad" aria-hidden="true"></div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
-      ${optionsHtml(OPTIONS, legend(), KEYS)}
+      ${optionsHtml(OPTIONS, PHONE_ACTIONS + legend(), KEYS)}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const screen = $(".rubble");
   const stage = $(".rb-stage");
   const boardEl = $(".rb-board");
-  const [overhead, top, wall, spares, bits, aimEl, paddleEl] = [
-    ".rb-overhead", ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle",
+  const pad = $(".rb-pad");
+  const [top, wall, spares, bits, aimEl, paddleEl] = [
+    ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle",
   ].map((sel) => $(sel));
   const ballEls = [...root.querySelectorAll<HTMLElement>(".rb-ball")];
-  const [slowEl, wideEl] = root.querySelectorAll<HTMLElement>(".rb-effects > span");
+  const wideEl = $(".rb-effects > span");
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
   const dialog = $<HTMLDialogElement>(".options");
-  const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
-  const [pauseBtn, restartBtn, newBtn] = ["pause", "restart", "new"].map(button);
+  // Phones have their own, elsewhere on the screen.
+  const [pauseBtns, restartBtns] = ["pause", "restart"].map((act) => root.querySelectorAll<HTMLButtonElement>(`[data-act="${act}"]`));
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Rubble;
@@ -186,6 +196,9 @@ export function mountRubble(root: HTMLElement): () => void {
   const live = () => game.flying && !paused;
 
   /* ---------- Board ---------- */
+  /** The upper side of a row of cells, before the bricks come down. */
+  const rowY = (row: number) => (row - HIDDEN) * ROW;
+
   function brickEl(byte: number, paint: number) {
     if (!byte) return null;
     const el = document.createElement("div");
@@ -204,7 +217,7 @@ export function mountRubble(root: HTMLElement): () => void {
     const paints = game.paints();
     bricks = Array.from(game.bricks(), (byte, cell) => {
       const el = brickEl(byte, paints[cell]);
-      if (el) el.style.transform = `translate(${u(cell % WIDTH)}, ${u(Math.floor(cell / WIDTH) * ROW)})`;
+      if (el) el.style.transform = `translate(${u(cell % WIDTH)}, ${u(rowY(Math.floor(cell / WIDTH)))})`;
       return el;
     });
     const now = game.movers();
@@ -222,7 +235,7 @@ export function mountRubble(root: HTMLElement): () => void {
     }
     const now = game.movers();
     const x = set === bricks ? i % WIDTH : now[3 * i + 2];
-    const y = game.depth + (set === bricks ? Math.floor(i / WIDTH) : now[3 * i + 1]) * ROW;
+    const y = game.depth + rowY(set === bricks ? Math.floor(i / WIDTH) : now[3 * i + 1]);
     const color = getComputedStyle(el).backgroundColor;
     const burst = el.classList.contains("burst");
     el.remove();
@@ -271,7 +284,7 @@ export function mountRubble(root: HTMLElement): () => void {
 
   /** Only what moves, so it can run every frame. */
   function place() {
-    move(overhead, 0, game.depth);
+    move(wall, 0, game.depth);
     move(paddleEl, game.paddle - game.width / 2, PADDLE_Y);
     paddleEl.style.width = u(game.width);
 
@@ -285,7 +298,7 @@ export function mountRubble(root: HTMLElement): () => void {
 
     if (movers.length) {
       const now = game.movers();
-      movers.forEach((el, i) => el && move(el, now[3 * i + 2], now[3 * i + 1] * ROW));
+      movers.forEach((el, i) => el && move(el, now[3 * i + 2], rowY(now[3 * i + 1])));
     }
 
     const drops = game.drops();
@@ -297,7 +310,7 @@ export function mountRubble(root: HTMLElement): () => void {
       if (!el) {
         el = document.createElement("div");
         el.className = "rb-drop";
-        el.innerHTML = `<i>${gem()}${gem(power)}</i>`;
+        el.innerHTML = `<i>${gem(power)}</i>`;
         bits.append(el);
         falling.set(id, el);
       }
@@ -309,10 +322,8 @@ export function mountRubble(root: HTMLElement): () => void {
       falling.delete(id);
     });
 
-    for (const [el, left] of [[slowEl, game.slow], [wideEl, game.wide]] as const) {
-      el.hidden = !left;
-      el.querySelector("i")!.style.transform = `scaleX(${left})`;
-    }
+    wideEl.hidden = !game.wide;
+    wideEl.querySelector("i")!.style.transform = `scaleX(${game.wide})`;
   }
 
   /** Everything but the bricks. */
@@ -323,20 +334,22 @@ export function mountRubble(root: HTMLElement): () => void {
     boardEl.classList.toggle("crushed", game.crushed);
     boardEl.classList.toggle("live", live());
     boardEl.classList.toggle("paused", paused);
+    pad.classList.toggle("off", over);
     const spare = Math.max(0, game.balls - 1);
     spares.innerHTML = "<i></i>".repeat(spare);
     spares.setAttribute("aria-label", `${spare} spare`);
     drawTop();
     place();
 
-    pauseBtn.disabled = !game.flying;
     const [icon, label] = paused ? [icons.play, "Resume"] : [icons.pause, "Pause"];
-    if (pauseBtn.textContent !== label) {
-      pauseBtn.innerHTML = `${icon}<span>${label}</span>`;
-      pauseBtn.title = `${label} (Space)`;
-    }
-    restartBtn.disabled = !game.started;
-    newBtn.classList.toggle("primary", game.solved);
+    pauseBtns.forEach((b) => {
+      b.disabled = !game.flying;
+      if (b.title.startsWith(label)) return;
+      b.innerHTML = b.classList.contains("rb-phone") ? icon : `${icon}<span>${label}</span>`;
+      b.title = `${label} (Space)`;
+      b.setAttribute("aria-label", label);
+    });
+    restartBtns.forEach((b) => (b.disabled = !game.started));
     root.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.level) === game.level)),
     );
@@ -345,7 +358,7 @@ export function mountRubble(root: HTMLElement): () => void {
 
   /** What to say about the board as it now is. */
   function report() {
-    if (game.solved) say("Cleared!");
+    if (game.solved) say("Cleared!", { label: "New board", run: () => newGame() });
     else if (game.over) say(game.crushed ? "Over the line" : "Out of balls", { label: "Try again", run: restart });
     else say("");
   }
@@ -428,7 +441,7 @@ export function mountRubble(root: HTMLElement): () => void {
       }
       if (!game.flying) stopped(paddle);
       else if (game.bounces !== bounces) drawTop();
-      if (game.lowered > lowered && !done()) announce("The top came down");
+      if (game.lowered > lowered && !done()) announce("The bricks came down");
       if (now - savedAt > SAVE_EVERY) persist();
     }
     place();
@@ -501,49 +514,64 @@ export function mountRubble(root: HTMLElement): () => void {
   // To launch, press or drag to aim, and let go. Letting go below the ball calls it off.
   // After that a mouse takes the paddle with it, and a finger can press anywhere on the
   // board, out of the way of the ball: the paddle moves as far as it does.
-  let press: { id: number; x: number } | null = null;
+  // The pad below a phone's board moves the paddle just the same. It's all below the ball,
+  // so there, dragging sideways turns the aim, and sliding off its top or bottom calls it off.
+  let press: { id: number; x: number; onPad: boolean; aim: number } | null = null;
 
   function follow(e: PointerEvent) {
     const r = boardEl.getBoundingClientRect();
-    if (!game.flying) {
+    if (!game.flying && press?.onPad) {
+      const p = pad.getBoundingClientRect();
+      press.aim = turn(press.aim + ((e.clientX - press.x) / p.width) * 2 * LIMIT);
+      if (e.clientY < p.top || e.clientY > p.bottom) aim = null;
+    } else if (!game.flying) {
       const [ballX, ballY] = game.inPlay();
       const x = ((e.clientX - r.left) / r.width) * WIDTH - ballX;
       const y = ((e.clientY - r.top) / r.width) * WIDTH - TOP - ballY;
       if (y < 0) turn((Math.atan2(x, -y) * 180) / Math.PI);
       else aim = null;
-    } else if (e.pointerType === "mouse") game.steer(((e.clientX - r.left) / r.width) * WIDTH);
+    } else if (e.pointerType === "mouse" && !press?.onPad) game.steer(((e.clientX - r.left) / r.width) * WIDTH);
     else if (press) game.steer(game.paddle + ((e.clientX - press.x) / r.width) * WIDTH);
     if (press) press.x = e.clientX;
     if (!frameId) place();
   }
 
-  stage.addEventListener("pointerdown", (e) => {
+  function onDown(this: HTMLElement, e: PointerEvent) {
     if (press || e.button !== 0 || !e.isPrimary) return;
-    stage.setPointerCapture(e.pointerId);
-    press = { id: e.pointerId, x: e.clientX };
+    this.setPointerCapture(e.pointerId);
+    press = { id: e.pointerId, x: e.clientX, onPad: this === pad, aim: aim ?? 0 };
+    pad.classList.toggle("on", press.onPad);
     resume();
     if (!done()) follow(e);
-  });
+  }
   // On the whole screen, so a mouse can overshoot the board.
   screen.addEventListener("pointermove", (e) => {
     if (press ? press.id !== e.pointerId : e.pointerType !== "mouse") return;
     if (!paused && !done() && !dialog.open) follow(e);
     else if (press) press.x = e.clientX;
   });
-  stage.addEventListener("pointerup", (e) => {
+  function onUp(e: PointerEvent) {
+    pad.classList.remove("on");
     if (press?.id !== e.pointerId) return;
+    const { onPad } = press;
     press = null;
     if (aim !== null) launch();
     // A mouse goes on aiming. A finger has left.
-    else if (e.pointerType !== "mouse") aim = 0;
+    else if (onPad || e.pointerType !== "mouse") aim = 0;
     if (!frameId) place();
-  });
-  stage.addEventListener("pointercancel", (e) => {
+  }
+  function onCancel(e: PointerEvent) {
+    pad.classList.remove("on");
     if (press?.id !== e.pointerId) return;
     press = null;
     aim = 0;
     if (!frameId) place();
-  });
+  }
+  for (const el of [stage, pad]) {
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onCancel);
+  }
 
   // Clicking controls shouldn't take focus: Space would then press the button again.
   for (const el of [$(".topbar"), $(".rb-panel")]) el.addEventListener("mousedown", (e) => e.preventDefault());
@@ -564,8 +592,14 @@ export function mountRubble(root: HTMLElement): () => void {
         break;
       case "close": dialog.close(); break;
       case "pause": paused ? resume() : pause(); break;
-      case "restart": restart(); break;
-      case "new": newGame(); break;
+      case "restart":
+        dialog.close();
+        restart();
+        break;
+      case "new":
+        dialog.close();
+        newGame();
+        break;
     }
   });
 

@@ -198,27 +198,32 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
 
 - **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
 
-  | | Balls | Top comes down | Toughest brick | Bricks with a power-up |
+  | | Balls | Bricks come down | Toughest brick | Bricks with a power-up |
   |---|---|---|---|---|
-  | Easy | 5 | Never | 2 hits | About 1 in 8 |
+  | Easy | 5 | As you clear the lowest row | 2 hits | About 1 in 8 |
   | Medium | 4 | Every 6 bounces off the paddle | 3 hits | About 1 in 9 |
   | Hard | 3 | Every 6 bounces off the paddle | 3 hits | About 1 in 10 |
 
-- **The top.** Marks on it fill with each bounce off the paddle, and turn red when the next one brings it down a row, bricks and all. A brick pushed past the line ends the board, and so does losing the last ball. The top only moves as the ball leaves the paddle, so bricks never land on it.
+- **Bricks come down.** The top stays put, so there's more and more room above the bricks for the ball to get into.
+  - Up to four more rows start out of sight above the top. The next one shows through it, so you can tell when more are coming. They count toward clearing the board.
+  - On Medium and Hard, marks on the top fill with each bounce off the paddle, and turn red when the next one brings the bricks down a row. With several balls in play, only one bounce every second and a half counts, so more balls don't bring them down faster. They also come down by themselves when only the top few rows have any left.
+  - On Easy, they only come down to where the lowest ones started, so they never reach the line.
+  - A brick pushed past the line ends the board, and so does losing the last ball. Striped bricks fall apart there instead.
+  - Bricks push a ball that's in their way. When they go back up, they wait for any ball that wouldn't have room above them.
 - **Bricks.** A number is how many hits a brick still takes. One without a number takes one. A brick that takes two has an inner outline, and one that takes three has a heavy one, so you can tell without color. Color only makes the board look good. Some do more:
   - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.
   - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
   - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
-- **Power-ups.** A clear gem in a brick means it holds one, but not which. Break the brick, and the gem turns over as it falls to show its color and mark. Catch it with the paddle. They all help. Options lists them.
-  - Wider paddle lasts 15 seconds, and Slower ball lasts 10. Bars in the corner show how much is left.
+- **Power-ups.** Nothing shows which bricks hold one. Break the brick, and a gem falls. Catch it with the paddle. They all help. Options lists them.
+  - Wider paddle lasts 15 seconds. A bar in the corner shows how much is left.
   - Extra ball gives you one more to lose.
-  - Three balls puts three in play. You only lose one when the last of them is gone, and the top stays put until then.
-  - Top raised takes the top back up a row and clears its marks. It isn't on Easy, where the top never comes down.
+  - Three balls splits the lowest ball in three and sends them all up, so three become five. There can be nine at most. You only lose one when the last of them is gone.
+  - Bricks raised takes the bricks back up a row and clears the marks. It isn't on Easy.
   - They're dealt at random with each new board. Start over brings back the same ones.
 - **Boards.** Each is made from a seed, and the same seed always gives the same one. Harder levels get the same shapes with tougher bricks. New always changes the style.
   - `crates/rubble/src/generate.rs` picks one of 15 styles, such as arches, waves, quilts, creatures, or boats. The style places the bricks, and says which part of the shape each belongs to. Tough bricks mostly follow those parts, and a few bricks burst, slide, or can't be broken.
   - For most styles, it makes ten and keeps the best. It marks down boards that are too full, too sparse, or all one color, and ones with stray bricks.
-  - `crates/rubble/src/sprites.rs` has the hand-drawn pieces, such as a heart and a whale. `crates/rubble/src/layouts.rs` has 18 whole boards drawn by hand, which come up now and then. Both are text, so a new one takes no new code.
+  - `crates/rubble/src/sprites.rs` has the hand-drawn pieces, such as a heart and a whale. `crates/rubble/src/layouts.rs` has 18 whole boards drawn by hand, which come up now and then, and the patterns for the hidden rows. Both files are text, so a new one takes no new code.
   - `crates/rubble/src/paint.rs` has the ten colors, and which go together. `rubble.css` says what each looks like, light and dark. The tests check them in every theme, against the board, the numbers, the power-ups, and the bursts.
   - The tests also check that 2,000 boards are fit to play, and clear 300 at every level with a simulated player.
   - To judge boards by eye, write a page of them: `cargo run -p dally-rubble --example boards -- 100 1 > boards.html`. That's how many, and the first seed. Add a style's name to see only that one.
@@ -226,6 +231,8 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
 - **Play.**
   - Each ball starts on the paddle, in the middle. Press or drag on the board to aim, and let go to launch. Let go below the ball to call it off. With a mouse, the line follows the pointer, and a click launches.
   - Then a mouse takes the paddle with it. On a touch screen, drag anywhere on the board, and the paddle moves as far as your finger does.
+  - Phones have a touch area below the board, or beside it when held sideways, so your thumb stays off the board. It moves the paddle the same way. To launch from it, drag sideways to aim, and let go. Slide off its top or bottom to call it off.
+  - On an upright phone, Pause is at the top, and Start over and New board are in Options. Everywhere else, they're buttons.
   - Where the ball lands on the paddle decides where it goes: the closer to an end, the wider the angle. The paddle slides partly past the walls, so that works beside them too.
   - All of the paddle is solid. If an end catches the ball from the side, even at the last moment, it knocks it back up.
   - The small balls in the corner are the ones left after this one.
