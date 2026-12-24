@@ -172,6 +172,12 @@ button { font: inherit; color: inherit; }
 .art-mines i { aspect-ratio: 1; border-radius: 22%; background: var(--tile-top); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 .art-mines i.o { background: var(--open); box-shadow: none; }
 .art-mines i b { display: grid; place-items: center; height: 100%; font-size: 12px; font-style: normal; font-weight: 800; }
+.art-lightup { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; padding: 1px; width: 44%; background: color-mix(in srgb, var(--lu-wall) 62%, var(--lu-dark)); }
+.art-lightup i { aspect-ratio: 1; display: grid; place-items: center; background: var(--lu-hatch) var(--lu-dark); color: #fff; font-size: 13px; font-weight: 750; font-style: normal; }
+.art-lightup .lit { background: var(--lu-lit); }
+.art-lightup .bulb { background: radial-gradient(circle, #fff 20%, var(--lu-lit) 72%); }
+.art-lightup .wall { background: var(--lu-wall); }
+.art-lightup svg { width: 90%; height: 90%; }
 .art-loopy { width: 66%; height: 84%; fill: color-mix(in srgb, var(--ink) 62%, var(--open)); }
 .art-loopy path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .art-loopy .open { stroke: var(--lp-dots); stroke-width: 0.055; stroke-dasharray: 0 0.145; }

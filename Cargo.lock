@@ -470,6 +470,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-lightup"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-loopy"
 version = "0.1.0"
 dependencies = [
@@ -533,6 +540,7 @@ dependencies = [
 name = "dally-wasm"
 version = "0.1.0"
 dependencies = [
+ "dally-lightup",
  "dally-loopy",
  "dally-minesweeper",
  "dally-rubble",

@@ -1,6 +1,7 @@
 //! WebAssembly bindings. Each game core gets a thin `#[wasm_bindgen]`
 //! wrapper here; the UI talks only to these.
 
+use dally_lightup as lu;
 use dally_loopy as lp;
 use dally_minesweeper as ms;
 use dally_rubble as rb;
@@ -1117,6 +1118,122 @@ impl Unruly {
             let line = step.line.map_or(0, |l| l as u32 + 1);
             let head = [step.cell as u32, step.color as u32, step.reason as u32, line];
             head.into_iter().chain(indices(support)).collect()
+        })
+    }
+}
+
+/// Squares are in reading order. On the board, 0 is empty, 1 a bulb, and 2 marked as having none.
+#[wasm_bindgen]
+pub struct LightUp {
+    game: lu::Game,
+}
+
+#[wasm_bindgen]
+impl LightUp {
+    /// Sides are 3 to 16. Anything else gets a 7 by 7 board. `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(width: u8, height: u8, level: u8, seed_hi: u32, seed_lo: u32) -> LightUp {
+        let level = lu::Level::from_u8(level).unwrap_or(lu::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = lu::Game::new(width as usize, height as usize, level, seed).or_else(|| lu::Game::new(7, 7, level, seed));
+        LightUp { game: game.expect("7 by 7 is in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<LightUp> {
+        lu::Game::load(data).map(|game| LightUp { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u8 {
+        self.game.grid().w as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u8 {
+        self.game.grid().h as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// 0 for an open square, 1 for a plain wall, and 2 more than its number for any other.
+    pub fn walls(&self) -> Vec<u8> {
+        self.game.grid().squares.iter().map(|&s| lu::game::code(s)).collect()
+    }
+    pub fn board(&self) -> Vec<u8> {
+        self.game.board().to_vec()
+    }
+    /// Squares with light on them.
+    pub fn lit(&self) -> Vec<u32> {
+        indices(self.game.lit())
+    }
+    /// Numbers that have their bulbs. A 0 also needs every square around it lit or marked.
+    pub fn done(&self) -> Vec<u32> {
+        indices(self.game.done())
+    }
+    /// Bulbs that shine on each other, and numbers with too many bulbs or too few squares left.
+    pub fn clashes(&self) -> Vec<u32> {
+        let lu::Clashes { bulbs, numbers } = self.game.clashes();
+        indices([bulbs, numbers].concat())
+    }
+    /// Bulbs in the wrong place, and marks where one goes.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// Put a bulb or a mark in squares, or empty them, as one move.
+    pub fn fill(&mut self, squares: &[u32], what: u8) -> bool {
+        self.game.fill(&cells(squares), what)
+    }
+    /// `fill` in place of the last move.
+    pub fn refill(&mut self, squares: &[u32], what: u8) -> bool {
+        self.game.refill(&cells(squares), what)
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next step, or undefined if solved or a square is wrong. As the reason, what
+    /// goes in its squares, 0 or 1 plus the dark square it follows from, how many numbers it
+    /// follows from, those numbers, then its squares.
+    /// Reasons: 0 a number needs every square left, 1 only one place can light a square,
+    /// 2 a number has its bulbs, 3 a bulb's light would leave a number short or a square dark,
+    /// 4 finishing the first number would, 5 two that share squares.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|step| {
+            let dark = step.dark.map_or(0, |c| c as u32 + 1);
+            let head = [step.reason as u32, step.what as u32, dark, step.numbers.len() as u32];
+            head.into_iter().chain(indices(step.numbers)).chain(indices(step.squares)).collect()
         })
     }
 }

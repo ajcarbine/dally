@@ -15,6 +15,7 @@ crates/
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
+  lightup/       Pure-Rust game core: generator and explaining solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -338,6 +339,34 @@ Draw a single closed loop along the edges. A number says how many of its cell's 
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps from line to ruled out to undecided, Shift+Space goes the other way, L draws a line, X rules an edge out, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Light Up
+
+Place lights so that every open square is lit, and no light shines on another. A light reaches along its row and column as far as the first wall each way. A number on a wall says how many lights touch its sides.
+
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/lightup/src/{solver,generator}.rs` are Dally's own. Walls go down in a symmetrical pattern and lights at random, then numbers are taken away for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of every board they make by brute force.
+- **Sizes.** 7×7, 10×10, and 10×14. The longest turns sideways on wide screens.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it. The original's hardest level can need guessing, so there's nothing like it here.
+  - Easy: one number or one dark square at a time.
+  - Medium: also where a light would leave a number short, or a square with no way to be lit.
+  - Hard: also what follows from finishing a number, and numbers that share squares.
+- **Lights.** Each theme has its own: a filament bulb for Dalliance, glowing crystals for Amethyst, a candle for Ember, a jellyfish for Ocean, and a firefly for Sage. They're SVG symbols in `web/src/lights/`, and `index.ts` there swaps them with the theme. All five have a dark outline, to stand out on lit squares in light mode and dark. The drawings aren't covered by the MIT license: see [License](#license). The code calls a light a bulb, as the original does.
+- **Telling squares apart.** Each theme has its own color of light, in light mode and dark, and the board fills with it as you go. Lit squares, dark squares, and walls are at least 2:1 from each other in every theme, for the common kinds of color blindness too. Dark squares also have fine lines across them, and lit ones are plain. In light mode the walls are the darkest, and in dark mode the dark squares are.
+- **Play.**
+  - Tap a square for a light, again to rule it out, and again to empty it. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
+  - Drag to rule out every empty dark square you pass over. Drag from one that's ruled out to clear them instead. Neither touches a light.
+  - Broken rules are marked: lights that shine on each other get an X, and a number with too many lights, or too few squares left for them, turns red and underlined. The wrong squares that Check finds get an X too.
+  - A number dims once it has all its lights. A 0 has them from the start, so it dims once every square around it is lit or ruled out.
+  - Nothing on the board is animated until you solve it, so every tap shows at once.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it places the light or rules out the square if you ask. The squares it's about have a solid ring, and what they follow from has a dashed one. It doesn't rule anything out while there's a light to place. The cross, or Esc, dismisses it.
+  - Check says whether any square so far is wrong. Nothing is checked unless you ask, apart from the broken rules.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - It's solved once every light is in place. Ruling squares out is only for you. The board then flares from the last light outward, and the grid goes.
+  - Options cover the marks for broken rules, the dimming, and which side the buttons sit on.
+- **Looking at boards.** `cargo run --release -p dally-lightup --example puzzles -- 1` prints a board of each kind with its solution, how long they take to make, and how often each kind of step comes up. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space steps from light to ruled out to empty, Shift+Space goes the other way, L places a light, X rules a square out, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
+
 ## Hearts and Spades
 
 Card games for you and three computer players: West, North, and East. They share a core, `crates/tricks`, and a table, `web/src/games/tricks.ts`. What differs is in `hearts.ts` and `spades.ts`.
@@ -379,13 +408,13 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Light Up, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly and Loopy are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, and Light Up are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 
@@ -394,9 +423,10 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
 - **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
+- **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back and bubble notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, bubble, and light notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

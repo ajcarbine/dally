@@ -1,0 +1,127 @@
+/* ---------- Colors ---------- */
+/* Each theme has its own light, and its own dark squares and walls for the light to stand out
+   from. The three are at least 2:1 from each other, for the common kinds of color blindness
+   too, so nothing depends on hue. In light mode the walls are the darkest, and in dark mode the
+   dark squares are. Out here on the root because the home screen's picture uses them. */
+:root,
+[data-theme="dalliance"] { --lu-lit: #ffe9a3; --lu-dark: #a39b8f; --lu-wall: #38322c; }
+[data-theme="amethyst"] { --lu-lit: #f3d4ff; --lu-dark: #a194a8; --lu-wall: #3a2743; }
+[data-theme="ember"] { --lu-lit: #ffd2a1; --lu-dark: #b08c7a; --lu-wall: #47261a; }
+[data-theme="ocean"] { --lu-lit: #b5ebff; --lu-dark: #8a9db0; --lu-wall: #15294a; }
+[data-theme="sage"] { --lu-lit: #def5a6; --lu-dark: #939f8c; --lu-wall: #263a25; }
+[data-mode="dark"],
+[data-theme="dalliance"][data-mode="dark"] { --lu-lit: #f0c050; --lu-dark: #2b2621; --lu-wall: #756b60; }
+[data-theme="amethyst"][data-mode="dark"] { --lu-lit: #d79af0; --lu-dark: #2a1f2f; --lu-wall: #75647d; }
+[data-theme="ember"][data-mode="dark"] { --lu-lit: #ff9f5a; --lu-dark: #2e1c15; --lu-wall: #83604f; }
+[data-theme="ocean"][data-mode="dark"] { --lu-lit: #55c5f2; --lu-dark: #122038; --lu-wall: #53698a; }
+[data-theme="sage"][data-mode="dark"] { --lu-lit: #a9d65c; --lu-dark: #1c271c; --lu-wall: #617360; }
+
+:root {
+  /* For marks on lit squares, which are bright in both modes. */
+  --lu-ink: #1d1713;
+  /* Fine lines across a dark square, so it doesn't depend on color. */
+  --lu-lines: color-mix(in srgb, var(--lu-dark) 80%, var(--lu-wall));
+  --lu-hatch: repeating-linear-gradient(135deg, var(--lu-lines) 0 1.5px, transparent 1.5px 6px);
+}
+[data-mode="dark"] { --lu-lines: color-mix(in srgb, var(--lu-dark) 66%, var(--lu-wall)); }
+
+.lightup { --lu-mark: var(--lu-ink); --lu-x: #7f0c18; --lu-hint: #00406e; --lu-halo: transparent; }
+[data-mode="dark"] .lightup { --lu-mark: #fff; --lu-x: #ffaca2; --lu-hint: #5cc8ff; --lu-halo: #101010; }
+/* These themes' light is too close to blue. */
+:is([data-theme="ocean"], [data-theme="amethyst"]) .lightup { --lu-hint: #7a2600; }
+:is([data-theme="ocean"], [data-theme="amethyst"])[data-mode="dark"] .lightup { --lu-hint: #ffc233; }
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. --w and --h are the board's sides. */
+.lu-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.lu-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.lu-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.lu-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.lu-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) {
+  /* The board sits low, nearer the thumb. */
+  .lu-stage { margin-inline: -8px; place-items: end center; }
+}
+/* Wide: panel beside the board. lightup.ts uses the same query to turn long boards sideways. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .lu-play {
+    --panel: 260px;
+    --board: minmax(0, min(760px, (100dvh - 78px) * var(--w) / var(--h)));
+    grid-template: minmax(0, 1fr) / var(--board) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .lu-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .lu-tools { grid-template-columns: repeat(3, 1fr); }
+  .lightup.left .lu-play { grid-template-columns: var(--panel) var(--board); }
+  .lightup.left .lu-panel { order: -1; }
+  .lightup .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+.lu-board {
+  width: min(100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h);
+  display: grid; grid-template: repeat(var(--h), minmax(0, 1fr)) / repeat(var(--w), minmax(0, 1fr));
+  gap: 1px;
+  border: 2px solid var(--lu-wall); border-radius: 8px; overflow: hidden;
+  background: color-mix(in srgb, var(--lu-wall) 62%, var(--lu-dark));
+  touch-action: none; cursor: pointer;
+}
+.lu-board > div { display: contents; }
+.lu { position: relative; container-type: size; display: grid; place-items: center; background: var(--lu-hatch) var(--lu-dark); }
+.lu.lit { background: var(--lu-lit); }
+/* Brightest around the bulb. */
+.lu.bulb { background: radial-gradient(circle, #fff 20%, var(--lu-lit) 72%); }
+.lu svg { width: 88%; height: 88%; overflow: visible; }
+/* Marked as having no bulb. Light says as much, so it fades there. */
+.lu.mark::before { content: ""; width: 24%; aspect-ratio: 1; border-radius: 50%; background: var(--lu-mark); }
+.lu.mark.lit::before { background: color-mix(in srgb, var(--lu-ink) 42%, var(--lu-lit)); }
+
+.lu.wall { background: var(--lu-wall); color: #fff; cursor: default; }
+.lu b { font-size: 62cqh; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
+.lu.done b { opacity: 0.42; }
+/* A number with too many bulbs, or that can't get enough. */
+.lu.wall.clash { background: #a8001c; }
+.lu.wall.clash b { padding-bottom: 5cqh; border-bottom: 8cqh solid; }
+
+/* An X from corner to corner of a bad square, as in Unruly. It reaches just past the edge to be
+   sure to meet it, since squares are often a fraction of a pixel off. */
+.lu.bad::after {
+  content: ""; position: absolute; inset: -0.5px; z-index: 1; background: var(--lu-x);
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" preserveAspectRatio="none"><path d="M-1-1l26 26M25-1L-1 25" stroke="%23000" stroke-width="1.6"/></svg>') center / 100% 100% no-repeat;
+}
+.lu.bad.lit { --lu-x: #7f0c18; }
+/* So the X isn't lost in the drawing. */
+.lu.bad svg { opacity: 0.45; }
+
+/* A hint: a solid ring for the squares it's about, and a dashed one for what they follow from.
+   A line inside sets it off from what's close to it in lightness: walls in light mode, and
+   anything lit in dark mode. A pale one on a dark square would make it look lit. */
+.lu.key::after, .lu.from::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--lu-hint); box-shadow: inset 0 0 0 1.5px var(--lu-halo); }
+.lu.from::after { border: 4px dashed var(--lu-hint); }
+.lu.wall.from { --lu-halo: #fff; }
+[data-mode="dark"] .lu.wall.from { --lu-halo: #101010; }
+.lu.cursor { outline: 3px solid var(--ink); outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--open); z-index: 2; }
+
+.lu-board.solved { cursor: default; }
+/* The light flares out from the last bulb. Then the grid goes, which leaves the light to run
+   together. A pixel of overlap covers the gaps, so nothing moves. */
+.lu-board.solved .lit { box-shadow: 0 0 0 1px var(--lu-lit); animation: lu-win 0.6s var(--d, 0ms) ease-out backwards; transition: box-shadow 0.4s calc(var(--d, 0ms) + 0.45s); }
+.lu-board.solved .wall { z-index: 1; }
+.lu-board.solved .mark::before { opacity: 0; transition: opacity 0.4s; }
+@keyframes lu-win {
+  from { box-shadow: none; }
+  35% { background-color: color-mix(in srgb, var(--lu-lit) 25%, white); }
+}
+
+/* ---------- New puzzle ---------- */
+.lightup .lu-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
+.lightup .lu-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+@media (max-width: 520px) { .lightup .lu-kind { margin-right: auto; } }
+.lu-new .options-sheet { gap: 14px; }
+.lu-new .segmented button { flex: 1; }
+
+/* ---------- Legend ---------- */
+.lu-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.lu-legend li { display: flex; align-items: center; gap: 12px; }
+.lu-legend .lu { flex: none; width: 28px; height: 28px; border-radius: 4px; }
+.lu-legend b { flex: none; color: var(--ink); font-weight: 650; }

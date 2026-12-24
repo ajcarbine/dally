@@ -4,7 +4,7 @@
 //
 // The .svg files are © We Deftly LLC, all rights reserved, and not under the MIT license: see
 // LICENSE in this folder. A theme whose file is missing gets the plain bubbles below.
-import type { ThemeName } from "../theme";
+import { themedSymbols, type ThemeName } from "../theme";
 
 const files = import.meta.glob<string>("./*.svg", { query: "?raw", import: "default", eager: true });
 
@@ -39,14 +39,7 @@ export const colorName = (color: number) => ["", "orange", "yellow", "blue", "gr
 
 const art = () => files[`./${current().file}.svg`];
 
-// Out of sight, but not `display: none`, which would take the gradients with it.
-const holder = document.createElement("div");
-holder.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
-holder.setAttribute("aria-hidden", "true");
-document.body.append(holder);
-const show = () => (holder.innerHTML = art() ?? plain());
-new MutationObserver(show).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-show();
+themedSymbols(() => art() ?? plain());
 
 /** One bubble, as SVG, `size` across. The inner group is free for animating. */
 export const bubble = (color: number, x: number, y: number, size = 1) =>
