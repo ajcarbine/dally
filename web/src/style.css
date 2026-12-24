@@ -181,6 +181,19 @@ button { font: inherit; color: inherit; }
 .art-sudoku i { background: var(--open); border-radius: 4px; display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--ink-2); font-size: 13px; }
 .art-cards { position: relative; width: 60%; height: 70%; }
 .art-cards i { position: absolute; width: 38%; aspect-ratio: 5 / 7; border-radius: 8px; background: var(--open); box-shadow: 0 2px 6px rgba(0,0,0,0.12); top: 10%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 18px; }
+.art-trick { position: relative; height: 84%; aspect-ratio: 1; }
+.art-trick i {
+  position: absolute; width: 40%; aspect-ratio: 5 / 7; border-radius: 7px; padding: 5% 6%;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: var(--open); box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2); font-style: normal;
+}
+.art-trick i:nth-child(1) { left: 4%; top: 22%; rotate: -8deg; }
+.art-trick i:nth-child(2) { left: 30%; top: 1%; rotate: 3deg; }
+.art-trick i:nth-child(3) { right: 4%; top: 22%; rotate: 9deg; }
+.art-trick i:nth-child(4) { left: 30%; bottom: 1%; rotate: -3deg; }
+.art-trick .red { color: var(--n3); }
+.art-trick b { font-size: 15px; line-height: 1; font-weight: 800; }
+.art-trick svg { width: 55%; align-self: flex-end; }
 .art-signpost { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 60%; }
 .art-signpost i { position: relative; aspect-ratio: 1; border-radius: 6px; background: var(--open); font-style: normal; }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }

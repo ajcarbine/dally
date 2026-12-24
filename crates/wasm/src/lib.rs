@@ -7,6 +7,7 @@ use dally_rubble as rb;
 use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
+use dally_tricks as tr;
 use dally_unruly as un;
 use dally_windfall as wf;
 use wasm_bindgen::prelude::*;
@@ -343,6 +344,192 @@ impl Solitaire {
     /// Undefined if no way can be found.
     pub fn hint(&mut self) -> Option<Vec<u8>> {
         self.game.hint().map(|m| vec![m.from, m.to, m.count])
+    }
+}
+
+/// Hearts and Spades. Cards are numbered as in Solitaire. Seats are 0–3
+/// clockwise: you, left, across, and right.
+#[wasm_bindgen]
+pub struct Tricks {
+    game: tr::Game,
+}
+
+/// Aces are low in the numbers the UI uses, and high in the core's.
+fn from_core(c: tr::Card) -> u8 {
+    c / 13 * 13 + (c % 13 + 1) % 13
+}
+fn to_core(c: u8) -> tr::Card {
+    c / 13 * 13 + (c % 13 + 12) % 13
+}
+fn card_list(set: tr::Set) -> Vec<u8> {
+    tr::cards::cards(set).map(from_core).collect()
+}
+fn card_set(cards: &[u8]) -> tr::Set {
+    cards.iter().filter(|&&c| c < 52).fold(0, |s, &c| s | tr::cards::only(to_core(c)))
+}
+fn trick(t: &tr::Trick) -> Vec<u8> {
+    t.played().iter().enumerate().flat_map(|(i, &c)| [t.seat(i) as u8, from_core(c)]).collect()
+}
+
+#[wasm_bindgen]
+impl Tricks {
+    /// `short` ends the game at half the usual score.
+    #[wasm_bindgen(constructor)]
+    pub fn new(spades: bool, short: bool, seed_hi: u32, seed_lo: u32) -> Tricks {
+        let kind = if spades { tr::Kind::Spades } else { tr::Kind::Hearts };
+        Tricks { game: tr::Game::new(kind, short, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Tricks> {
+        tr::Game::load(data).map(|game| Tricks { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn spades(&self) -> bool {
+        self.game.table().kind() == tr::Kind::Spades
+    }
+    #[wasm_bindgen(getter)]
+    pub fn short(&self) -> bool {
+        self.game.short()
+    }
+    /// 0 passing cards, 1 bidding, 2 playing, 3 between hands, 4 over.
+    #[wasm_bindgen(getter)]
+    pub fn phase(&self) -> u8 {
+        self.game.table().phase as u8
+    }
+    /// The seat whose turn it is, or -1 when the game is over.
+    #[wasm_bindgen(getter)]
+    pub fn turn(&self) -> i32 {
+        self.game.table().turn().map_or(-1, |s| s as i32)
+    }
+    /// Which hand this is, counting from 0.
+    #[wasm_bindgen(getter)]
+    pub fn hand(&self) -> u32 {
+        self.game.table().hand
+    }
+    /// The seat your cards go to this hand, or 0 if everyone keeps theirs.
+    #[wasm_bindgen(getter, js_name = passTo)]
+    pub fn pass_to(&self) -> u8 {
+        self.game.table().pass_to() as u8
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// The cards a seat holds.
+    pub fn holds(&self, seat: usize) -> Vec<u8> {
+        card_list(self.game.table().round.hands[seat % 4])
+    }
+    /// The cards passed to you this hand, once they have been.
+    pub fn received(&self) -> Vec<u8> {
+        let t = self.game.table();
+        let from = (4 - t.pass_to()) % 4;
+        if t.phase == tr::Phase::Pass || from == 0 { Vec::new() } else { card_list(t.gave[from]) }
+    }
+    /// The cards you may play, on your turn.
+    pub fn legal(&self) -> Vec<u8> {
+        let t = self.game.table();
+        if t.phase == tr::Phase::Play && t.turn() == Some(0) { card_list(t.round.legal()) } else { Vec::new() }
+    }
+    /// The trick being played: a seat and its card for each, in order.
+    pub fn trick(&self) -> Vec<u8> {
+        trick(&self.game.table().round.trick)
+    }
+    /// The one before it this hand, in the same form. Empty if there isn't one.
+    #[wasm_bindgen(js_name = lastTrick)]
+    pub fn last_trick(&self) -> Vec<u8> {
+        trick(&self.game.table().round.last)
+    }
+    /// The seat that took it, or -1.
+    #[wasm_bindgen(getter)]
+    pub fn taker(&self) -> i32 {
+        let r = &self.game.table().round;
+        if r.last.len == 0 { -1 } else { r.last.best(r.kind).0 as i32 }
+    }
+    /// The seat that's winning the trick being played, or -1.
+    #[wasm_bindgen(getter)]
+    pub fn winning(&self) -> i32 {
+        let r = &self.game.table().round;
+        if r.trick.len == 0 { -1 } else { r.trick.best(r.kind).0 as i32 }
+    }
+
+    /// Each seat's score. In Spades, partners have the same.
+    pub fn scores(&self) -> Vec<i32> {
+        self.game.table().scores.to_vec()
+    }
+    /// What the hand that just ended changed each score by.
+    pub fn change(&self) -> Vec<i32> {
+        self.game.table().change.to_vec()
+    }
+    /// Points each seat has taken this hand, in Hearts.
+    pub fn points(&self) -> Vec<u8> {
+        self.game.table().round.points.to_vec()
+    }
+    /// Tricks each seat has taken this hand.
+    pub fn tricks(&self) -> Vec<u8> {
+        self.game.table().round.tricks.to_vec()
+    }
+    /// Each seat's bid, or -1. 0 is nil.
+    pub fn bids(&self) -> Vec<i32> {
+        self.game.table().round.bids.iter().map(|&b| if b == tr::round::NO_BID { -1 } else { b.into() }).collect()
+    }
+    /// Extra tricks since the last penalty: yours and your partner's, then theirs.
+    pub fn bags(&self) -> Vec<u8> {
+        self.game.table().bags.to_vec()
+    }
+    /// The seats that won, once the game is over.
+    pub fn winners(&self) -> Vec<u8> {
+        let won = self.game.table().winners();
+        (0..4).filter(|s| won >> s & 1 == 1).collect()
+    }
+
+    /// Your moves. Each is false if it isn't allowed.
+    pub fn play(&mut self, card: u8) -> bool {
+        card < 52 && self.game.act(tr::Act::Play(to_core(card)))
+    }
+    pub fn pass(&mut self, cards: &[u8]) -> bool {
+        self.game.act(tr::Act::Pass(card_set(cards)))
+    }
+    pub fn bid(&mut self, tricks: u8) -> bool {
+        self.game.act(tr::Act::Bid(tricks))
+    }
+    pub fn deal(&mut self) -> bool {
+        self.game.act(tr::Act::Deal)
+    }
+    /// One computer player's move. False if there's none to make.
+    pub fn step(&mut self) -> bool {
+        self.game.step()
+    }
+
+    /// Back to your last decision, with everything since taken back.
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// What a computer player would do in your place: a card to play, three to
+    /// pass, or a bid, going by the phase. Undefined if it isn't your turn.
+    pub fn hint(&self) -> Option<Vec<u8>> {
+        self.game.hint().map(|act| match act {
+            tr::Act::Play(c) => vec![from_core(c)],
+            tr::Act::Pass(set) => card_list(set),
+            tr::Act::Bid(n) => vec![n],
+            tr::Act::Deal => Vec::new(),
+        })
     }
 }
 

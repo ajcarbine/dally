@@ -1,0 +1,40 @@
+@import "./card-backs/index.css";
+
+/* Playing cards, for every card game. The table around them sets --w and --h. */
+.playing-card {
+  --card-edge: color-mix(in srgb, var(--ink) 22%, var(--open));
+  position: absolute; top: 0; left: 0;
+  width: var(--w); height: var(--h);
+  border-radius: calc(var(--w) * 0.11);
+}
+.card-side {
+  position: relative; height: 100%; overflow: hidden;
+  border-radius: inherit;
+  background: var(--open); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--card-edge), 0 1px 2px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.15s;
+}
+.playing-card.red .card-side { color: var(--n3); }
+.card-side > * { pointer-events: none; }
+/* The corner is all that shows in a column. */
+.card-side span { position: absolute; top: 4.5%; left: 8%; right: 8%; display: flex; align-items: center; justify-content: space-between; }
+.card-side b { font-size: min(var(--w) * 0.48, max(var(--w) * 0.32, 21px)); line-height: 1; font-weight: 750; letter-spacing: -0.06em; }
+.card-side span svg { width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.27); flex: none; }
+.card-side > svg { position: absolute; left: 24%; bottom: 8%; width: 52%; }
+
+/* The back: the theme's drawing, in its colors, inside a plain edge. See card-backs/index.css. */
+.playing-card.down .card-side::before, .playing-card.down .card-side::after {
+  content: ""; position: absolute; inset: calc(var(--w) * 0.055); border-radius: calc(var(--w) * 0.065);
+}
+.playing-card.down .card-side::before { background: var(--back); }
+.playing-card.down .card-side::after {
+  background: var(--back-ink);
+  -webkit-mask: var(--back-art, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+  mask: var(--back-art, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat;
+}
+.playing-card.down .card-side > * { display: none; }
+
+/* Marks. */
+.playing-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.playing-card.hint::after { box-shadow: inset 0 0 0 3px var(--gold); }
+.playing-card.cursor::after { box-shadow: inset 0 0 0 2.5px var(--ink); }

@@ -1,0 +1,82 @@
+/* Everything on the table is placed by tricks.ts, which also sets --w and --h. */
+.tr-table { position: relative; flex: 1; align-self: center; width: 100%; max-width: 1000px; min-height: 0; touch-action: manipulation; outline: none; cursor: default; }
+.tricks .playing-card { transform-origin: 0 0; transition: transform 0.32s var(--ease), opacity 0.32s, filter 0.2s; will-change: transform; }
+.tr-table.still .playing-card { transition: none; }
+.tricks .playing-card.mine { cursor: pointer; }
+/* The next card covers the right side, so the suit goes under the rank. */
+.tricks .card-side span { flex-direction: column; align-items: flex-start; gap: calc(var(--w) * 0.04); }
+.tricks .card-side > svg { left: 40%; }
+/* Can't be played now. It's also lower than the ones that can. */
+.tricks .playing-card.off .card-side { background: color-mix(in srgb, var(--open) 45%, var(--bg)); }
+.tricks .playing-card.off .card-side > * { opacity: 0.42; }
+.tricks .playing-card.off { cursor: default; }
+.tricks .playing-card.gone { opacity: 0; pointer-events: none; }
+.tricks .playing-card.down { pointer-events: none; }
+/* Passed to you this hand. */
+.tricks .playing-card.new::after { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.tricks .playing-card.won::after { box-shadow: inset 0 0 0 3px var(--accent); }
+.tricks .playing-card.hint::after { box-shadow: inset 0 0 0 3px var(--gold); }
+.tricks .playing-card.cursor::after { box-shadow: inset 0 0 0 2.5px var(--ink); }
+
+/* ---------- Seats ---------- */
+.tr-seat {
+  position: absolute; top: 0; left: 0; width: 88px; height: 44px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border-radius: 12px; pointer-events: none;
+  background: var(--card); box-shadow: 0 0 0 1px var(--line);
+  font-size: 14px; line-height: 1.15; font-variant-numeric: tabular-nums;
+  transition: box-shadow 0.2s;
+}
+.tr-seat .name { font-weight: 650; font-size: 13px; color: var(--ink-2); }
+.tr-seat .status { display: flex; align-items: center; gap: 6px; min-height: 16px; }
+.tr-seat .status b { font-weight: 750; font-size: 15px; }
+.tr-seat .status span { display: inline-flex; align-items: center; gap: 3px; }
+.tr-seat svg { width: 12px; height: 12px; color: var(--n3); }
+.tr-seat.turn { box-shadow: 0 0 0 2.5px var(--accent); }
+.tr-seat.turn .name { color: var(--ink); }
+
+/* Partners' scores, in the top corners. */
+.tr-side { position: absolute; top: 0; left: 0; max-width: 32%; display: flex; flex-direction: column; font-size: 13px; line-height: 1.25; color: var(--ink-2); pointer-events: none; font-variant-numeric: tabular-nums; }
+.tr-side + .tr-side { left: auto; right: 0; text-align: right; }
+.tr-side b { font-size: 20px; color: var(--ink); }
+.tr-side small { font-size: 12px; }
+
+/* ---------- Bids ---------- */
+.tr-bids { position: absolute; left: 50%; translate: -50%; z-index: 90; display: none; grid-template-columns: repeat(7, 44px); gap: 6px; }
+.tr-table.bidding .tr-bids { display: grid; }
+.tr-bids .btn { padding: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.tr-bids .btn.hint { box-shadow: 0 0 0 3px var(--gold); }
+.tr-bids .btn.cursor { box-shadow: 0 0 0 2.5px var(--ink); }
+/* Your own name is behind them. */
+.tr-table.bidding .tr-seat[data-seat="0"] { visibility: hidden; }
+@media (max-width: 360px) { .tr-bids { grid-template-columns: repeat(7, 38px); gap: 4px; } .tr-bids .btn { min-width: 38px; height: 38px; } }
+
+/* ---------- The end of a hand ---------- */
+.tr-result { position: absolute; left: 50%; bottom: 0; translate: -50%; width: min(100%, 420px); display: none; }
+.tr-table.ended .tr-result { display: block; animation: screen-in 0.35s var(--ease); }
+.tr-table.ended .tr-seat[data-seat="0"] { visibility: hidden; }
+.tr-result table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); }
+.tr-result th, .tr-result td { padding: 8px 14px; text-align: right; font-weight: 500; }
+.tr-result tbody th { text-align: left; font-weight: 650; }
+.tr-result thead th { font-size: 13px; color: var(--ink-2); }
+.tr-result tbody tr { border-top: 1px solid var(--line); }
+.tr-result td:last-child { font-weight: 750; }
+.tr-result .won { background: var(--accent-soft); }
+
+.tricks .message { min-height: 48px; }
+.tricks .message p:empty { margin-right: -12px; }
+.tricks .message-actions .btn { flex: none; height: 40px; }
+.tricks .options-row { grid-template-columns: 1fr; }
+/* Nothing else is in the bar, so the title fits on any phone. */
+.tricks .topbar h1 { display: block; visibility: visible; }
+
+/* Short windows: one row for the message and the buttons, to leave the cards more room. */
+@media (max-height: 480px) and (min-width: 520px) {
+  .tricks { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+  .tricks .topbar, .tr-table { grid-column: 1 / -1; }
+  .tr-table { align-self: stretch; justify-self: center; }
+  .tricks .message { justify-content: flex-start; }
+  .tricks .toolbar { flex-wrap: nowrap; }
+  .tricks .toolbar .label { display: none; }
+}
+@media (max-width: 520px) { .tr-table { width: calc(100% + 16px); } }
