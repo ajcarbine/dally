@@ -1,23 +1,27 @@
-//! Playable game state: the balls, the paddle, the bricks, the power-ups, and
-//! the top that comes down.
+//! Playable game state: the balls, the paddle, the power-ups, and the bricks
+//! that come down.
 
 use crate::brick::{Brick, Kind, Power};
-use crate::generate::{self, Board};
+use crate::generate::{self, Board, DEEPEST};
 use crate::paint::Paint;
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 3;
+const SAVE_VERSION: u8 = 4;
 
-/// Lengths are in bricks' widths. The top starts at 0, and down is positive.
+/// Lengths are in bricks' widths. The top is at 0, and down is positive.
 pub const WIDTH: usize = 10;
 pub const HEIGHT: f64 = 12.7;
 /// How tall a row of bricks is.
 pub const ROW: f64 = 0.6;
-/// Rows between the top, before it comes down, and the line.
-pub const ROWS: usize = 16;
+/// Rows of bricks that start out of sight, above the top.
+pub const HIDDEN: usize = 4;
+/// All the rows a board can fill. They move together, so a brick keeps its cell.
+pub const ROWS: usize = HIDDEN + DEEPEST;
 pub const CELLS: usize = WIDTH * ROWS;
-/// A brick past this ends the board.
-pub const LINE: f64 = ROWS as f64 * ROW;
+/// Rows between the top and the line.
+pub const VIEW: usize = 16;
+/// A brick past this ends the board, unless it can't be broken.
+pub const LINE: f64 = VIEW as f64 * ROW;
 /// The paddle's upper side.
 pub const PADDLE_Y: f64 = 11.7;
 /// How thick the paddle is.
@@ -37,32 +41,38 @@ const SPREAD: f64 = 60.0;
 /// The least of a ball's speed that goes up or down. It keeps a ball from
 /// bouncing between the side walls without ever coming back.
 const MIN_RISE: f64 = 0.3;
-/// Bounces off solid bricks, with nothing else in between, before a ball is
+/// Bounces off solid bricks and the top, with nothing else in between, before a ball is
 /// sent on a new path, and how far that can be from straight off the brick.
-const PATIENCE: u8 = 6;
+const PATIENCE: u8 = 4;
 /// After this many, the brick gives way. New angles nearly always get a ball out
 /// long before. This makes sure of it, whatever the layout.
-const GIVES_WAY: u8 = 30;
+const GIVES_WAY: u8 = 18;
 const MOST_LEAN: f64 = 65.0;
 
-/// How fast the top moves, a moving brick, and a falling power-up.
-const TOP_SPEED: f64 = 2.4;
+/// How fast the bricks come down, a moving one slides, and a power-up falls. A
+/// ball on its way down is always faster than the bricks.
+const DOWN_SPEED: f64 = 2.0;
 const MOVER_SPEED: f64 = 1.5;
 const FALL_SPEED: f64 = 3.2;
 /// Half as wide, and half as tall, as a falling power-up.
 pub const DROP: (f64, f64) = (0.42, 0.26);
 
 /// How many balls can be in play at once.
-pub const MOST_BALLS: usize = 3;
+pub const MOST_BALLS: usize = 9;
 /// How many can be left, however many are caught.
 const MOST_LEFT: u8 = 9;
-/// Degrees between the ball that splits and the new ones.
+/// Degrees between the balls that one splits into.
 const SPLIT: f64 = 22.0;
-/// How long these last, in seconds, and how much they change.
+/// How long a wider paddle lasts, in seconds, and how much wider it is.
 pub const WIDE_FOR: f64 = 15.0;
 const WIDE: f64 = 1.5;
-pub const SLOW_FOR: f64 = 10.0;
-const SLOW: f64 = 0.65;
+/// With several balls in play, only one bounce in this many seconds counts. It's
+/// about how long one ball takes to come back, so more balls don't bring the
+/// bricks down any faster.
+const APART: f64 = 1.5;
+/// Where bounces bring the bricks down, they also come down by themselves when
+/// none are left below this row. Counted from the top.
+const HIGHEST: usize = 3;
 
 struct Level {
     /// How far a ball goes in a second.
@@ -70,8 +80,8 @@ struct Level {
     /// How wide the paddle is.
     paddle: f64,
     balls: u8,
-    /// Bounces off the paddle before the top comes down a row. 0 if it never
-    /// does.
+    /// Bounces off the paddle before the bricks come down a row. 0 if they only
+    /// come down as the lowest ones are cleared.
     patience: u8,
     /// The most hits a brick can take. Tougher ones on a board take this many.
     tough: u8,
@@ -85,7 +95,7 @@ const LEVELS: [Level; 3] = [
     Level { speed: 11.0, paddle: 1.7, balls: 3, patience: 6, tough: 3, scarcity: 10 },
 ];
 
-/// By row and then column. Rows count from the top, wherever it is.
+/// By row and then column, hidden rows first.
 type Bricks = [Option<Brick>; CELLS];
 
 /// What happened as time passed.
@@ -105,7 +115,8 @@ struct Ball {
     y: f64,
     vx: f64,
     vy: f64,
-    /// Bounces off solid bricks since it last did anything else.
+    /// Bounces off solid bricks, and the top after them, since it last did
+    /// anything else.
     dull: u8,
 }
 
@@ -160,14 +171,15 @@ pub struct Game {
     dropped: u8,
     /// Balls left. However many are in play, they count as one.
     balls: u8,
-    /// Off the paddle, since the top last came down.
+    /// Off the paddle, since they last brought the bricks down.
     bounces: u8,
-    /// Rows the top has come down, and how far it has got.
+    /// Seconds since the last one that counted, up to `APART`.
+    since: f64,
+    /// Rows the bricks have come down, and how far they have got.
     lowered: u8,
     depth: f64,
-    /// Seconds left of each.
+    /// Seconds left of the wider paddle.
     wide: f64,
-    slow: f64,
     /// Time passed that doesn't fill a step yet.
     owed: f64,
 }
@@ -221,10 +233,10 @@ impl Game {
             dropped: 0,
             balls: LEVELS[level as usize].balls,
             bounces: 0,
+            since: APART,
             lowered: 0,
             depth: 0.0,
             wide: 0.0,
-            slow: 0.0,
             owed: 0.0,
         }
     }
@@ -268,16 +280,16 @@ impl Game {
     pub fn balls(&self) -> u8 {
         self.balls
     }
-    /// Rows the top has come down.
+    /// Rows the bricks have come down.
     pub fn lowered(&self) -> usize {
         self.lowered as usize
     }
-    /// Where the top is right now, on its way there.
+    /// How far they have come right now, on their way there.
     pub fn depth(&self) -> f64 {
         self.depth
     }
-    /// Bounces off the paddle since the top last came down, and how many it
-    /// takes. The second is 0 if it never does.
+    /// Bounces off the paddle that count toward bringing the bricks down, and how
+    /// many it takes. The second is 0 if bounces never do.
     pub fn bounces(&self) -> (u8, u8) {
         (self.bounces, self.rules().patience)
     }
@@ -288,12 +300,9 @@ impl Game {
     fn width(&self) -> f64 {
         self.rules().paddle * if self.wide > 0.0 { WIDE } else { 1.0 }
     }
-    /// Seconds left of the wider paddle, and of the slower ball.
-    pub fn effects(&self) -> (f64, f64) {
-        (self.wide, self.slow)
-    }
-    fn pace(&self) -> f64 {
-        if self.slow > 0.0 { SLOW } else { 1.0 }
+    /// Seconds left of the wider paddle.
+    pub fn wide(&self) -> f64 {
+        self.wide
     }
     /// The middle of each ball right now. There's always one, unless the board
     /// is finished: at rest, it's on the paddle.
@@ -301,8 +310,7 @@ impl Game {
         if self.flying.is_empty() {
             return vec![(MIDDLE, PADDLE_Y - RADIUS)];
         }
-        let owed = self.owed * self.pace();
-        self.flying.iter().map(|b| (b.x + b.vx * owed, b.y + b.vy * owed)).collect()
+        self.flying.iter().map(|b| (b.x + b.vx * self.owed, b.y + b.vy * self.owed)).collect()
     }
 
     /// Only solid bricks are left, if any.
@@ -310,11 +318,19 @@ impl Game {
         let gone = |b: &Option<Brick>| b.is_none_or(|b| b.kind == Kind::Solid);
         self.bricks.iter().all(gone) && self.movers.iter().all(|m| m.brick.is_none())
     }
+    /// The first row that's past the line, or `ROWS`.
+    fn past_line(&self) -> usize {
+        (HIDDEN + VIEW).saturating_sub(self.lowered()).min(ROWS)
+    }
+    /// The lowest row with a brick that can be broken.
+    fn lowest(&self) -> Option<usize> {
+        let still = self.bricks.iter().rposition(|b| b.is_some_and(|b| b.kind != Kind::Solid)).map(|c| c / WIDTH);
+        let sliding = self.movers.iter().filter(|m| m.brick.is_some()).map(|m| m.row as usize).max();
+        still.max(sliding)
+    }
     /// A brick is past the line.
     pub fn crushed(&self) -> bool {
-        let last = ROWS - self.lowered();
-        self.bricks[last * WIDTH..].iter().any(|b| b.is_some())
-            || self.movers.iter().any(|m| m.brick.is_some() && m.row as usize >= last)
+        self.lowest().is_some_and(|row| row >= self.past_line())
     }
     /// Lost: out of balls, or a brick is past the line.
     pub fn over(&self) -> bool {
@@ -379,21 +395,23 @@ impl Game {
     /// `from` is where the paddle was a step ago.
     fn step(&mut self, from: f64, events: &mut Vec<Event>) {
         self.move_bricks();
-        let pace = self.pace();
+        self.since = (self.since + STEP).min(APART);
         let mut balls = std::mem::take(&mut self.flying);
         let alone = balls.len() == 1;
         for b in &mut balls {
-            self.travel(b, pace);
+            travel(b);
             self.strike(b, events);
             if self.meets_paddle(b, from) {
                 let landed = b.vy > 0.0;
                 *b = self.returned(*b, from);
-                if landed && alone {
+                if landed && (alone || self.since == APART) {
                     self.bounce();
                 }
             }
         }
         balls.retain(|b| b.y - RADIUS <= HEIGHT);
+        self.fill_in();
+        self.shed(events);
         if self.solved() || self.crushed() {
             self.rest();
         } else if balls.is_empty() {
@@ -411,14 +429,55 @@ impl Game {
         self.flying.clear();
         self.drops.clear();
         (self.paddle, self.goal) = (MIDDLE, MIDDLE);
-        (self.wide, self.slow, self.owed) = (0.0, 0.0, 0.0);
+        (self.wide, self.owed) = (0.0, 0.0);
+        self.since = APART;
         self.depth = self.lowered as f64 * ROW;
     }
 
-    /// The top on its way up or down, and the bricks that slide.
+    /// Bring the bricks down if there aren't any low enough, so the hidden ones
+    /// come into view and the last few aren't out of the way. Where bounces never
+    /// bring them down, that's as low as they started.
+    fn fill_in(&mut self) {
+        let started = self.start.iter().rposition(|b| b.is_some_and(|b| b.kind != Kind::Solid)).map_or(0, |c| c / WIDTH);
+        let least = if self.rules().patience == 0 { started } else { started.min(HIDDEN + HIGHEST) };
+        if let Some(lowest) = self.lowest() {
+            self.lowered = self.lowered.max(least.saturating_sub(lowest) as u8);
+        }
+    }
+
+    /// Bricks that can't be broken fall apart at the line. Nobody could have kept
+    /// them from getting there, so they don't end the board.
+    fn shed(&mut self, events: &mut Vec<Event>) {
+        for cell in self.past_line() * WIDTH..CELLS {
+            if self.bricks[cell].take_if(|b| b.kind == Kind::Solid).is_some() {
+                events.push(Event::Hit(cell, None));
+            }
+        }
+    }
+
+    /// Whether the bricks can go up this far without pressing a ball that's above
+    /// them against the top.
+    fn can_rise(&self, by: f64) -> bool {
+        let room = 2.0 * RADIUS + 0.02;
+        self.flying.iter().all(|b| {
+            // The highest that a brick under the ball can be now.
+            let least = room + by;
+            let under = |row: usize| {
+                let y = (row as f64 - HIDDEN as f64) * ROW + self.depth;
+                y > b.y && y < least
+            };
+            let columns = (b.x - RADIUS).max(0.0) as usize..=((b.x + RADIUS) as usize).min(WIDTH - 1);
+            let still = (0..ROWS).filter(|&r| under(r)).any(|r| columns.clone().any(|c| self.bricks[r * WIDTH + c].is_some()));
+            !still && !self.movers.iter().any(|m| m.brick.is_some() && under(m.row as usize))
+        })
+    }
+
+    /// All the bricks on their way up or down, and the ones that slide.
     fn move_bricks(&mut self) {
         let gap = self.lowered as f64 * ROW - self.depth;
-        self.depth += gap.clamp(-TOP_SPEED * STEP, TOP_SPEED * STEP);
+        if gap > 0.0 || (gap < 0.0 && self.can_rise(-gap)) {
+            self.depth += gap.clamp(-DOWN_SPEED * STEP, DOWN_SPEED * STEP);
+        }
         for i in 0..self.movers.len() {
             let m = self.movers[i];
             if m.brick.is_none() {
@@ -444,28 +503,10 @@ impl Game {
         }
     }
 
-    /// One step along its way, bouncing off the walls and the top.
-    fn travel(&self, b: &mut Ball, pace: f64) {
-        b.x += b.vx * STEP * pace;
-        b.y += b.vy * STEP * pace;
-        let right = WIDTH as f64 - RADIUS;
-        if b.x < RADIUS {
-            b.x = 2.0 * RADIUS - b.x;
-            b.vx = b.vx.abs();
-        } else if b.x > right {
-            b.x = 2.0 * right - b.x;
-            b.vx = -b.vx.abs();
-        }
-        let top = self.depth + RADIUS;
-        if b.y < top {
-            b.y = 2.0 * top - b.y;
-            b.vy = b.vy.abs();
-        }
-    }
-
     /// Bounce off the nearest brick the ball touches, if any.
     fn strike(&mut self, b: &mut Ball, events: &mut Vec<Event>) {
-        let y = b.y - self.depth;
+        // As if the first hidden row started at 0.
+        let y = b.y - self.depth + HIDDEN as f64 * ROW;
         let reach = |v: f64, size: f64, most: usize| {
             let at = |v: f64| ((v / size).floor().max(0.0) as usize).min(most - 1);
             at(v - RADIUS)..=at(v + RADIUS)
@@ -554,12 +595,14 @@ impl Game {
             }
             if let Some(power) = brick.holds {
                 self.dropped = self.dropped.wrapping_add(1);
-                let y = self.depth + (row as f64 + 0.5) * ROW;
+                let y = self.depth + (row as f64 - HIDDEN as f64 + 0.5) * ROW;
                 self.drops.push(Drop { id: self.dropped, power, x: x + 0.5, y });
             }
             if brick.kind == Kind::Burst {
                 let c = x as usize;
-                for r in row.saturating_sub(1)..=(row + 1).min(ROWS - 1) {
+                // Not the ones still out of sight.
+                let first = (HIDDEN as f64 - self.depth / ROW).round().max(0.0) as usize;
+                for r in row.saturating_sub(1).max(first)..=(row + 1).min(ROWS - 1) {
                     for c in c.saturating_sub(1)..=(c + 1).min(WIDTH - 1) {
                         let near = self.bricks[r * WIDTH + c];
                         hit.extend(near.filter(|b| b.kind != Kind::Solid).map(|_| Target::Cell(r * WIDTH + c)));
@@ -615,13 +658,13 @@ impl Game {
         next
     }
 
-    /// Count a bounce off the paddle. It isn't called with several balls in
-    /// play: they would bring the top down that much faster.
+    /// Count a bounce off the paddle.
     fn bounce(&mut self) {
         let patience = self.rules().patience;
         if patience == 0 {
             return;
         }
+        self.since = 0.0;
         self.bounces += 1;
         if self.bounces == patience {
             self.bounces = 0;
@@ -646,7 +689,6 @@ impl Game {
             events.push(Event::Caught(power));
             match power {
                 Power::Wide => self.wide = WIDE_FOR,
-                Power::Slow => self.slow = SLOW_FOR,
                 Power::Extra => self.balls = (self.balls + 1).min(MOST_LEFT),
                 Power::Split => self.split(),
                 Power::Raise => {
@@ -657,23 +699,24 @@ impl Game {
         }
     }
 
-    /// Split the first ball, up to as many as there can be.
+    /// Split the lowest ball in three, and send them all up. It's the one closest
+    /// to being lost.
     fn split(&mut self) {
-        let b = self.flying[0];
-        for side in [1.0, -1.0] {
-            if self.flying.len() < MOST_BALLS {
-                let up = if b.vy < 0.0 { 1.0 } else { -1.0 };
-                let degrees = (b.vx.atan2(b.vy.abs()).to_degrees() + side * SPLIT).clamp(-LIMIT, LIMIT);
-                let new = self.sent(b.x, b.y, degrees);
-                self.flying.push(Ball { vy: new.vy * up, ..new });
-            }
+        let Some(low) = (0..self.flying.len()).max_by(|&a, &b| self.flying[a].y.total_cmp(&self.flying[b].y)) else { return };
+        let b = &mut self.flying[low];
+        b.vy = -b.vy.abs();
+        let b = *b;
+        let degrees = b.vx.atan2(-b.vy).to_degrees();
+        // One on each side, or both on one side if the other is too close to level.
+        let turns = if degrees.abs() + SPLIT <= LIMIT { [SPLIT, -SPLIT] } else { [1.0, 2.0].map(|n| -n * SPLIT.copysign(degrees)) };
+        for turn in turns.into_iter().take(MOST_BALLS - self.flying.len()) {
+            self.flying.push(self.sent(b.x, b.y, degrees + turn));
         }
     }
 
     fn wear_off(&mut self) {
         let wide = self.wide > 0.0;
         self.wide = (self.wide - STEP).max(0.0);
-        self.slow = (self.slow - STEP).max(0.0);
         if wide && self.wide == 0.0 {
             // A narrower paddle can't go as far past the walls.
             self.steer(self.goal);
@@ -690,7 +733,7 @@ impl Game {
         out.extend(self.movers.iter().flat_map(|m| [Brick::pack(m.brick), m.row]));
         out.extend(self.flying.iter().map(|b| b.dull));
         out.extend(self.drops.iter().flat_map(|d| [d.id, d.power as u8]));
-        let mut numbers = vec![self.goal, self.depth, self.wide, self.slow];
+        let mut numbers = vec![self.goal, self.depth, self.wide, self.since];
         numbers.extend(self.movers.iter().flat_map(|m| [m.x, m.way]));
         numbers.extend(self.flying.iter().flat_map(|b| [b.x, b.y, b.vx, b.vy]));
         numbers.extend(self.drops.iter().flat_map(|d| [d.x, d.y]));
@@ -706,8 +749,7 @@ impl Game {
         if version != SAVE_VERSION
             || balls > MOST_LEFT
             || (bounces > 0 && bounces >= rules.patience)
-            || (lowered > 0 && rules.patience == 0)
-            || lowered as usize > ROWS
+            || lowered as usize > HIDDEN + VIEW
             || flying as usize > MOST_BALLS
         {
             return None;
@@ -739,9 +781,9 @@ impl Game {
         let across = 0.0..=WIDTH as f64;
         let down = 0.0..=HEIGHT + 1.0;
         let goal = r.number()?;
-        game.depth = r.number().filter(|d| (0.0..=LINE).contains(d))?;
+        game.depth = r.number().filter(|d| (0.0..=(HIDDEN + VIEW) as f64 * ROW).contains(d))?;
         game.wide = r.number().filter(|s| (0.0..=WIDE_FOR).contains(s))?;
-        game.slow = r.number().filter(|s| (0.0..=SLOW_FOR).contains(s))?;
+        game.since = r.number().filter(|s| (0.0..=APART).contains(s))?;
         for m in &mut game.movers {
             m.x = r.number().filter(|x| (0.0..=WIDTH as f64 - 1.0).contains(x))?;
             m.way = r.number().filter(|w| w.abs() == 1.0)?;
@@ -774,10 +816,30 @@ impl Game {
     }
 }
 
+/// One step along its way, bouncing off the walls and the top.
+fn travel(b: &mut Ball) {
+    b.x += b.vx * STEP;
+    b.y += b.vy * STEP;
+    let right = WIDTH as f64 - RADIUS;
+    if b.x < RADIUS {
+        b.x = 2.0 * RADIUS - b.x;
+        b.vx = b.vx.abs();
+    } else if b.x > right {
+        b.x = 2.0 * right - b.x;
+        b.vx = -b.vx.abs();
+    }
+    if b.y < RADIUS {
+        b.y = 2.0 * RADIUS - b.y;
+        b.vy = b.vy.abs();
+        if (1..GIVES_WAY - 1).contains(&b.dull) {
+            b.dull += 1;
+        }
+    }
+}
+
 /// Put power-ups in some of the bricks, as varied as they can be.
 fn fill(bricks: &mut Bricks, rules: &Level, rng: &mut Rng) {
-    // On a sliding brick, the arrows leave no room for both a gem and a number.
-    let holds = |b: &Option<Brick>| b.is_some_and(|b| b.kind == Kind::Plain || (b.kind == Kind::Mover && b.hits == 1));
+    let holds = |b: &Option<Brick>| b.is_some_and(|b| matches!(b.kind, Kind::Plain | Kind::Mover));
     let mut cells: Vec<usize> = (0..CELLS).filter(|&c| holds(&bricks[c])).collect();
     let powers: Vec<Power> = Power::ALL.into_iter().filter(|&p| p != Power::Raise || rules.patience > 0).collect();
     let mut bag = Vec::new();

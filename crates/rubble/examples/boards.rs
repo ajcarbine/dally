@@ -14,17 +14,16 @@ macro_rules! css {
     };
 }
 
-fn face(brick: Brick, paint: u8, gem: &str, x: usize, y: usize) -> String {
+fn face(brick: Brick, paint: u8, x: usize, y: usize) -> String {
     let (kind, icon) = match brick.kind {
         Kind::Plain => ("", ""),
         Kind::Burst => (" burst", r#"<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.700 7.200 7-3.200-3.200 7L24 12l-5.500 2.900 3.200 6.800-7-3.200L12 24l-2.700-5.500-7 3.200 3.200-6.800L0 12l5.500-1L2.300 4l7 3.200z"/></svg>"#),
         Kind::Solid => (" solid", ""),
         Kind::Mover => (" mover", ""),
     };
-    let gem = if brick.holds.is_some() { gem } else { "" };
     let hits = if brick.hits > 1 { brick.hits.to_string() } else { String::new() };
     format!(
-        r#"<div class="rb-brick k{}{kind} p{paint}" style="left:{}cqw;top:{}cqw">{icon}{gem}{hits}</div>"#,
+        r#"<div class="rb-brick k{}{kind} p{paint}" style="left:{}cqw;top:{}cqw">{icon}{hits}</div>"#,
         brick.hits, x * 10, (y as f64 * ROW + 0.2) * 10.0
     )
 }
@@ -34,25 +33,18 @@ fn main() {
     let mut number = |or: u64| args.next().map_or(or, |a| a.parse().expect("a number"));
     let (many, first) = (number(100), number(1));
     let only = args.next().map(|name| STYLES.iter().position(|s| s.name.eq_ignore_ascii_case(&name)).expect("a style"));
-    let corners: Vec<(f64, f64)> = (0..6).map(|i| (i as f64 * 60.0).to_radians().sin_cos()).map(|(s, c)| (c, s)).collect();
-    let at = |i: usize, r: f64| format!("{:.1},{:.1}", corners[i % 6].0 * r, corners[i % 6].1 * r);
-    let rim: String = (0..6).map(|i| at(i, 46.0) + " ").collect();
-    let facets: String = (0..6)
-        .map(|i| format!(r#"<polygon class="f{i}" points="{} {} {} {}"/>"#, at(i, 46.0), at(i + 1, 46.0), at(i + 1, 35.0), at(i, 35.0)))
-        .collect();
-    let gem = format!(r#"<svg class="rb-gem g0" viewBox="-50 -44 100 88"><polygon class="rim" points="{rim}"/>{facets}</svg>"#);
     let mut figures = String::new();
     for i in 0..many {
         let seed = first + i;
         let made = only.map_or_else(|| board(seed), |style| board_of(style, &mut Rng::new(seed)));
-        // On Medium, with power-ups dealt.
-        let start = Game::with_board(1, &made, Some(seed));
+        // On Medium. The hidden rows are at the top.
+        let start = Game::with_board(1, &made, None);
         let mut bricks: Vec<Option<Brick>> = start.bricks().to_vec();
         for (brick, row, x) in start.movers() {
             bricks[row * WIDTH + x as usize] = brick;
         }
         let drawn: String = (0..CELLS)
-            .filter_map(|c| bricks[c].map(|b| face(b, made.paints[c], &gem, c % WIDTH, c / WIDTH)))
+            .filter_map(|c| bricks[c].map(|b| face(b, made.paints[c], c % WIDTH, c / WIDTH)))
             .collect();
         figures += &format!(
             r#"<button aria-pressed="false" data-n="{seed}"><span class="board"><span>{drawn}</span></span><span class="name"><b>{seed}</b> {}</span></button>"#,
@@ -80,7 +72,7 @@ main {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px
 main button {{ display: block; padding: 6px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }}
 main button[aria-pressed="true"] {{ background: var(--ink); color: var(--card); }}
 .board {{ display: block; container-type: inline-size; border-radius: 8px; background: var(--open); overflow: hidden; }}
-.board > span {{ display: block; position: relative; height: 60cqw; }}
+.board > span {{ display: block; position: relative; height: 82cqw; }}
 .name {{ display: block; padding: 5px 4px 0; font-size: 13px; }}
 </style></head><body>
 <header>{themes}<button data-m>Dark</button><input id="picks" readonly aria-label="Picks" placeholder="Picks"></header><main class="rubble">{figures}</main>

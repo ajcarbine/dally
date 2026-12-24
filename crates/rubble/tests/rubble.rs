@@ -1,6 +1,10 @@
 use dally_rng::Rng;
-use dally_rubble::generate::{self, Board, DEEPEST, STYLES};
-use dally_rubble::{Brick, Event, Game, Kind, Power, CELLS, HEIGHT, LAYOUTS, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, WIDTH};
+use dally_rubble::generate::{self, Board, STYLES};
+use dally_rubble::layouts::FRIEZES;
+use dally_rubble::{
+    Brick, Event, Game, Kind, Power, CELLS, HEIGHT, HIDDEN, LAYOUTS, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW,
+    ROWS, VIEW, WIDTH,
+};
 
 const FRAME: f64 = 1.0 / 60.0;
 const LEVELS: [u8; 3] = [0, 1, 2];
@@ -35,6 +39,32 @@ struct Played {
     /// The longest without a ball coming back or breaking anything.
     idle: f64,
     caught: u32,
+    /// The most balls in play.
+    most: usize,
+    /// The furthest a ball got into a brick, and how long any spent above them all.
+    pressed: f64,
+    above: f64,
+}
+
+/// The upper side of a row of cells.
+fn top_of(g: &Game, row: usize) -> f64 {
+    (row as f64 - HIDDEN as f64) * ROW + g.depth()
+}
+
+/// How far any ball is into a brick, or past the top.
+fn overlap(g: &Game) -> f64 {
+    let still = (0..CELLS).filter(|&c| g.bricks()[c].is_some()).map(|c| (c / WIDTH, (c % WIDTH) as f64));
+    let sliding = g.movers().filter(|m| m.0.is_some()).map(|(_, row, x)| (row, x));
+    let bricks: Vec<(f64, f64)> = still.chain(sliding).map(|(row, x)| (x, top_of(g, row))).collect();
+    let mut worst: f64 = 0.0;
+    for (x, y) in g.in_play() {
+        worst = worst.max(RADIUS - y);
+        for &(left, top) in &bricks {
+            let (dx, dy) = (x - x.clamp(left, left + 1.0), y - y.clamp(top, top + ROW));
+            worst = worst.max(RADIUS - dx.hypot(dy));
+        }
+    }
+    worst
 }
 
 impl Player {
@@ -44,12 +74,20 @@ impl Player {
 
     /// Where on the paddle to take the ball, from -1 to 1.
     fn plan(&mut self, g: &Game, x: f64) -> f64 {
+        if self.rng.below(10) == 0 {
+            // Any angle, in case the brick it wants is behind a solid one.
+            return chance(&mut self.rng) * 1.9 - 0.95;
+        }
         let breakable = |b: &Option<Brick>| b.is_some_and(|b| b.kind != Kind::Solid);
         let still = (0..CELLS).filter(|&c| breakable(&g.bricks()[c])).map(|c| (c / WIDTH, (c % WIDTH) as f64));
         let sliding = g.movers().filter(|m| m.0.is_some()).map(|(_, row, x)| (row, x));
-        let left: Vec<(usize, f64)> = still.chain(sliding).collect();
+        // Of those in view. There's always one, or one on its way.
+        let mut left: Vec<(usize, f64)> = still.chain(sliding).collect();
+        if left.iter().any(|&(row, _)| top_of(g, row) > -0.1) {
+            left.retain(|&(row, _)| top_of(g, row) > -0.1);
+        }
         let (row, bx) = left[self.rng.below(left.len())];
-        let by = g.depth() + (row as f64 + 0.5) * ROW;
+        let by = top_of(g, row) + 0.5 * ROW;
         let degrees = (bx + 0.5 - x).atan2(PADDLE_Y - RADIUS - by).to_degrees();
         (degrees / 60.0 + (chance(&mut self.rng) * 2.0 - 1.0) * self.slip).clamp(-0.95, 0.95)
     }
@@ -85,8 +123,14 @@ impl Player {
             played.seconds += FRAME;
             played.caught += events.iter().filter(|e| matches!(e, Event::Caught(_))).count() as u32;
             let now = g.in_play();
+            if g.flying() {
+                played.most = played.most.max(now.len());
+                played.pressed = played.pressed.max(overlap(g));
+                let highest = (0..CELLS).find(|&c| g.bricks()[c].is_some()).map_or(HEIGHT, |c| top_of(g, c / WIDTH));
+                played.above += if now.iter().any(|n| n.1 < highest) { FRAME } else { 0.0 };
+            }
             for (x, y) in &now {
-                assert!(*y > g.depth() && *y < HEIGHT + 1.0 && *x > 0.0 && *x < WIDTH as f64, "left the board at {x}, {y}");
+                assert!(*y > 0.0 && *y < HEIGHT + 1.0 && *x > 0.0 && *x < WIDTH as f64, "left the board at {x}, {y}");
             }
             let returned = coming.is_some_and(|c| now.iter().any(|n| n.1 < c.1 && n.1 > LINE && (n.0 - c.0).abs() < 0.8));
             played.returns += returned as u32;
@@ -107,9 +151,17 @@ fn layouts_fit() {
         }
         for level in LEVELS {
             let g = plain(level, i);
+            assert!(g.bricks()[..HIDDEN * WIDTH].iter().all(|b| b.is_none()));
             assert!(!g.solved() && !g.over() && !g.started());
         }
         assert!(all_in_reach(&plain(0, i)), "layout {i}: a brick is shut in");
+    }
+    for (i, rows) in FRIEZES.iter().enumerate() {
+        assert!((1..=HIDDEN).contains(&rows.len()), "frieze {i}");
+        for row in *rows {
+            assert!(row.len() == WIDTH && row.bytes().all(|k| b".abc*".contains(&k)), "frieze {i}: {row}");
+            assert!(row.bytes().any(|k| k != b'.'), "frieze {i}: an empty row looks like the end");
+        }
     }
 }
 
@@ -117,7 +169,7 @@ fn layouts_fit() {
 fn all_in_reach(g: &Game) -> bool {
     let solid = |c: usize| g.bricks()[c].is_some_and(|b| b.kind == Kind::Solid);
     let mut reached = [false; CELLS];
-    let mut next = vec![CELLS - 1];
+    let mut next: Vec<usize> = (CELLS - WIDTH..CELLS).collect();
     while let Some(c) = next.pop() {
         if solid(c) || std::mem::replace(&mut reached[c], true) {
             continue;
@@ -133,8 +185,8 @@ fn all_in_reach(g: &Game) -> bool {
 /// and no ball goes long without doing something.
 #[test]
 fn every_board_can_be_cleared() {
-    let mut worst: f64 = 0.0;
-    for level in LEVELS {
+    let worst = at_once(LEVELS, |level| {
+        let mut worst: f64 = 0.0;
         for layout in 0..LAYOUTS.len() {
             let cleared = (0..20).filter(|&seed| {
                 let mut g = Game::with_board(level, &Board::drawn(layout), Some(seed));
@@ -146,8 +198,18 @@ fn every_board_can_be_cleared() {
             }).count();
             assert!(cleared > 0, "level {level}, layout {layout}: never cleared");
         }
-    }
-    println!("at most {worst:.1} s with nothing happening");
+        worst
+    });
+    println!("at most {worst:.1?} s with nothing happening");
+}
+
+/// Plays each of these on a thread of its own.
+fn at_once<T: Send, R: Send>(all: impl IntoIterator<Item = T>, play: impl Fn(T) -> R + Sync) -> Vec<R> {
+    let play = &play;
+    std::thread::scope(|s| {
+        let running: Vec<_> = all.into_iter().map(|one| s.spawn(move || play(one))).collect();
+        running.into_iter().map(|r| r.join().expect("no failures")).collect()
+    })
 }
 
 /// The same seed gives the same board, and all of them are fit to play.
@@ -158,10 +220,11 @@ fn generated_boards_are_sound() {
         assert_eq!(made, generate::board(seed));
         for c in 0..CELLS {
             assert_eq!(made.bricks[c].is_some(), (1..=10).contains(&made.paints[c]), "board {seed}: a color without a brick");
-            assert!(made.bricks[c].is_none() || c / WIDTH < DEEPEST, "board {seed} is too deep");
         }
         let count = made.bricks.iter().flatten().filter(|b| b.kind != Kind::Solid).count();
-        assert!((20..=72).contains(&count), "board {seed} has {count} bricks to break");
+        assert!((36..=104).contains(&count), "board {seed} has {count} bricks to break");
+        assert!((0..WIDTH).any(|c| made.bricks[(HIDDEN - 1) * WIDTH + c].is_some()), "board {seed}: nothing above");
+        assert!((0..WIDTH).all(|c| made.bricks[HIDDEN * WIDTH + c].is_none()), "board {seed}: no way over the top row");
         let g = Game::with_board(1, &made, Some(seed));
         assert!(!g.solved() && !g.over() && !g.started());
         assert!(all_in_reach(&g), "board {seed}: a brick is shut in");
@@ -174,8 +237,9 @@ fn generated_boards_are_sound() {
 /// The player who never misses clears generated boards too.
 #[test]
 fn generated_boards_can_be_cleared() {
-    let (mut worst, mut longest, mut again): (f64, f64, u32) = (0.0, 0.0, 0);
-    for level in LEVELS {
+    at_once(LEVELS, |level| {
+        let (mut worst, mut longest, mut again): (f64, f64, u32) = (0.0, 0.0, 0);
+        let (mut most, mut pressed): (usize, f64) = (0, 0.0);
         for seed in 0..300 {
             let made = generate::board(seed);
             let cleared = (0..20).any(|turn| {
@@ -183,6 +247,9 @@ fn generated_boards_can_be_cleared() {
                 let played = Player::new(seed + 1000 * turn, 0.1, 0.0).play(&mut g, 1200.0);
                 worst = worst.max(played.idle);
                 longest = longest.max(played.seconds);
+                most = most.max(played.most);
+                pressed = pressed.max(played.pressed);
+                assert!(played.pressed < 0.12, "level {level}, board {seed}: a ball {} into a brick", played.pressed);
                 again += (!g.solved()) as u32;
                 assert!(played.idle < 12.0, "level {level}, board {seed}: {} s with nothing happening", played.idle);
                 assert!(g.solved() || g.over(), "level {level}, board {seed}: went on for 20 minutes");
@@ -190,39 +257,41 @@ fn generated_boards_can_be_cleared() {
             });
             assert!(cleared, "level {level}, board {seed}: never cleared");
         }
-    }
-    println!("at most {worst:.1} s with nothing happening, and {longest:.0} s in all; {again} lost along the way");
+        println!(
+            "level {level}: at most {worst:.1} s with nothing happening, {longest:.0} s in all, {most} balls, and {pressed:.3} into a brick; {again} lost along the way"
+        );
+    });
 }
 
 /// How hard each level is for a careful player and a careless one, with and
 /// without power-ups. Run with `--nocapture` to see it.
 #[test]
 fn levels_get_harder() {
-    let mut rates = Vec::new();
-    for (name, slip, misses) in [("careful", 0.25, 0.02), ("careless", 0.5, 0.08)] {
-        for level in LEVELS {
-            for powered in [false, true] {
-                let (mut won, mut crushed, mut all) = (0, 0, Played::default());
-                let games = 400;
-                for i in 0..games {
-                    let mut g = Game::with_board(level, &generate::board(i), powered.then_some(i));
-                    let played = Player::new(i, slip, misses).play(&mut g, 3600.0);
-                    won += g.solved() as u32;
-                    crushed += g.crushed() as u32;
-                    all.seconds += played.seconds;
-                    all.returns += played.returns;
-                    all.caught += played.caught;
-                }
-                let n = games as f64;
-                println!(
-                    "{name}, level {level}, {}: won {:.0}%, crushed {:.0}%, {:.0} s, {:.0} returns, {:.1} caught",
-                    if powered { "power-ups" } else { "plain" },
-                    100.0 * won as f64 / n, 100.0 * crushed as f64 / n, all.seconds / n, all.returns as f64 / n, all.caught as f64 / n
-                );
-                rates.push(won);
-            }
+    let players = [("careful", 0.25, 0.02), ("careless", 0.5, 0.08)];
+    let ways = players.into_iter().flat_map(|p| LEVELS.into_iter().flat_map(move |l| [false, true].map(|powered| (p, l, powered))));
+    let rates = at_once(ways, |((name, slip, misses), level, powered)| {
+        let (mut won, mut crushed, mut all) = (0, 0, Played::default());
+        let games = 400;
+        for i in 0..games {
+            let mut g = Game::with_board(level, &generate::board(i), powered.then_some(i));
+            let played = Player::new(i, slip, misses).play(&mut g, 3600.0);
+            won += g.solved() as u32;
+            crushed += g.crushed() as u32;
+            all.seconds += played.seconds;
+            all.returns += played.returns;
+            all.caught += played.caught;
+            all.above += played.above;
+            all.most += played.most;
         }
-    }
+        let n = games as f64;
+        println!(
+            "{name}, level {level}, {}: won {:.0}%, crushed {:.0}%, {:.0} s, {:.0} returns, {:.1} caught, {:.0} s above, {:.1} balls at most",
+            if powered { "power-ups" } else { "plain" },
+            100.0 * won as f64 / n, 100.0 * crushed as f64 / n, all.seconds / n, all.returns as f64 / n, all.caught as f64 / n,
+            all.above / n, all.most as f64 / n
+        );
+        won
+    });
     for r in rates.chunks(6) {
         assert!(r[1] >= r[3] && r[3] > r[5], "{rates:?}");
         assert!(r[3] > r[2] && r[5] > r[4], "power-ups should help: {rates:?}");
@@ -295,7 +364,8 @@ fn gap(g: &Game) -> f64 {
 }
 
 /// Where the numbers start in the save of a board with nothing but one ball in
-/// motion: the paddle, the top, the two effects, then the ball.
+/// motion: the paddle, how far the bricks have come, the wider paddle, the last
+/// bounce that counted, then the ball.
 fn numbers(save: &[u8]) -> usize {
     save.len() - 8 * 8
 }
@@ -400,7 +470,7 @@ fn a_missed_ball_comes_back_until_there_are_none() {
 }
 
 #[test]
-fn the_top_comes_down_only_off_the_paddle() {
+fn bounces_bring_the_bricks_down() {
     for level in LEVELS {
         let mut g = plain(level, 5);
         let patience = g.bounces().1;
@@ -416,7 +486,11 @@ fn the_top_comes_down_only_off_the_paddle() {
             let (x, _) = ball(&g);
             g.steer(x - 0.4);
             g.advance(FRAME);
-            if g.lowered() > rows {
+            if level == 0 {
+                // The lowest ones never go past where the lowest started.
+                let lowest = |g: &Game| g.bricks().iter().rposition(|b| b.is_some()).map_or(0, |c| c / WIDTH);
+                assert!(lowest(&g) + g.lowered() <= lowest(&plain(0, 5)));
+            } else if g.lowered() > rows {
                 rows += 1;
                 assert_eq!((g.lowered(), g.bounces().0), (rows, 0));
                 assert!(ball(&g).1 > LINE);
@@ -444,7 +518,7 @@ fn bricks_past_the_line_end_the_board() {
     }
     if g.crushed() {
         let lowest = g.bricks().iter().rposition(|k| k.is_some()).unwrap() / WIDTH;
-        assert_eq!(lowest + g.lowered(), ROWS);
+        assert_eq!(lowest + g.lowered(), HIDDEN + VIEW);
         assert!(!g.flying() && !g.launch(0.0));
     }
 }
@@ -507,13 +581,13 @@ fn a_new_board_has_a_new_style() {
     assert_eq!(Game::new(9, 1).level(), 2);
 }
 
-/// A board made of just these rows, with the ball sent straight up from the
+/// A board made of just these rows below the top, with the ball sent straight up from the
 /// middle. Its bytes go in a save, since no layout is this small.
 fn board(level: u8, rows: &[&str], holds: &[(usize, Power)], x: f64) -> Game {
     let mut bricks = [None; CELLS];
     for (r, row) in rows.iter().enumerate() {
         for (c, k) in row.bytes().enumerate() {
-            bricks[r * WIDTH + c] = Brick::parse(k);
+            bricks[at(r, c)] = Brick::parse(k);
         }
     }
     for &(cell, power) in holds {
@@ -539,6 +613,11 @@ fn board(level: u8, rows: &[&str], holds: &[(usize, Power)], x: f64) -> Game {
     Game::load(&save).expect("a good save")
 }
 
+/// A cell, by its row below where the top starts.
+fn at(row: usize, column: usize) -> usize {
+    (HIDDEN + row) * WIDTH + column
+}
+
 /// Let time pass until something is hit or caught.
 fn until(g: &mut Game, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
     for _ in 0..240 * 20 {
@@ -556,7 +635,7 @@ fn bursts_hit_the_bricks_around_them() {
     let mut g = board(0, &["", "3.......#.", "3112*.....", ".22*#2....", "..1*3....."], &[], 3.5);
     let events = until(&mut g, |e| matches!(e, Event::Hit(..)));
     // The bottom one sets off the one above it, and so on to the last.
-    let left = |r: usize, c: usize| g.bricks()[r * WIDTH + c].map(|b| b.hits);
+    let left = |r: usize, c: usize| g.bricks()[at(r, c)].map(|b| b.hits);
     assert_eq!([left(4, 3), left(3, 3), left(2, 4)], [None; 3]);
     assert_eq!(left(4, 2), None);
     assert_eq!((left(3, 2), left(3, 1)), (None, Some(2)), "hit twice, and out of reach");
@@ -570,7 +649,7 @@ fn bursts_hit_the_bricks_around_them() {
 fn solid_bricks_stay_and_dont_count() {
     let mut g = board(0, &["", "....1.....", "...###...."], &[], 4.5);
     let events = until(&mut g, |e| matches!(e, Event::Hit(..)));
-    assert!(matches!(events[0], Event::Hit(24, Some(Brick { kind: Kind::Solid, .. }))));
+    assert!(matches!(events[0], Event::Hit(c, Some(Brick { kind: Kind::Solid, .. })) if c == at(2, 4)));
     assert!(!g.solved());
     let mut g = board(0, &["", "....1.....", "#........#"], &[], 4.5);
     until(&mut g, |e| matches!(e, Event::Hit(_, None)));
@@ -601,7 +680,7 @@ fn balls_find_a_way_out_of_solid_bricks() {
                 while g.flying() && ball(&g).1 < 5.0 * ROW + RADIUS {
                     g.advance(FRAME);
                     seconds += FRAME;
-                    if g.bricks()[0].is_none() {
+                    if g.bricks()[at(0, 0)].is_none() {
                         break; // It got out through the top instead.
                     }
                     assert!(seconds < 90.0, "{rows:?}, level {level}, start {start}: trapped");
@@ -623,7 +702,7 @@ fn moving_bricks_turn_back_and_can_be_hit() {
         let first = g.movers().next().unwrap();
         (least, most) = (least.min(first.2), most.max(first.2));
     }
-    assert!((1.0 - 1e-9..1.1).contains(&least) || g.bricks()[WIDTH].is_none(), "{least}");
+    assert!((1.0 - 1e-9..1.1).contains(&least) || g.bricks()[at(1, 0)].is_none(), "{least}");
     assert!((5.9..=6.0).contains(&most), "{most}");
     let mut g = board(0, &["", "..........", "....=....."], &[], 5.3);
     let events = until(&mut g, |e| matches!(e, Event::HitMover(..)));
@@ -637,8 +716,8 @@ fn moving_bricks_turn_back_and_can_be_hit() {
 
 /// Break the one brick that holds something, and catch it.
 fn catch(level: u8, power: Power) -> Game {
-    let mut g = board(level, &["", "1111111111", "1111111111", "1111111111"], &[(34, power)], 4.5);
-    until(&mut g, |e| matches!(e, Event::Hit(34, None)));
+    let mut g = board(level, &["", "1111111111", "1111111111", "1111111111"], &[(at(3, 4), power)], 4.5);
+    until(&mut g, |e| *e == Event::Hit(at(3, 4), None));
     assert_eq!(g.drops().len(), 1);
     for _ in 0..240 * 10 {
         // Under it, and under the ball too, since that comes down in the same place.
@@ -659,17 +738,11 @@ fn power_ups_do_what_they_say() {
         assert!((g.paddle().1 - 1.5 * fresh.paddle().1).abs() < 1e-9);
         assert_eq!(catch(level, Power::Extra).balls(), fresh.balls() + 1);
 
-        let mut g = catch(level, Power::Slow);
-        let was = ball(&g);
-        g.advance(0.01);
-        let speed = (ball(&g).0 - was.0).hypot(ball(&g).1 - was.1) / 0.01;
-        assert!(speed < 0.7 * [8.0, 9.5, 11.0][level as usize], "{speed}");
-
         let mut g = catch(level, Power::Split);
-        assert_eq!(g.in_play().len(), MOST_BALLS);
+        assert_eq!(g.in_play().len(), 3);
         // Losing some costs nothing. Losing the last does.
         let balls = g.balls();
-        let mut most = MOST_BALLS;
+        let mut most = 3;
         while g.flying() {
             assert_eq!(g.balls(), balls);
             g.steer(-9.0);
@@ -700,8 +773,157 @@ fn power_ups_wear_off() {
     assert!(x + width / 2.0 >= RADIUS - 1e-9);
 }
 
+/// A board with this many balls, and a power-up about to be caught.
+fn about_to_catch(power: Power, balls: &[(f64, f64, f64)]) -> Game {
+    let speed = 9.5;
+    let from = board(1, &["", "1111111111"], &[], 4.5).save();
+    let mut save = from[..numbers(&from) - 1].to_vec();
+    (save[8], save[9]) = (balls.len() as u8, 1);
+    save.extend(balls.iter().map(|_| 0));
+    save.extend([1, power as u8]);
+    save.extend(&from[numbers(&from)..numbers(&from) + 8 * 4]);
+    let moving = balls.iter().flat_map(|&(x, y, degrees)| {
+        let (sin, cos) = f64::to_radians(degrees).sin_cos();
+        [x, y, speed * sin, -speed * cos]
+    });
+    save.extend(moving.chain([5.0, PADDLE_Y - 0.3]).flat_map(f64::to_le_bytes));
+    Game::load(&save).expect("a good save")
+}
+
+/// The lowest ball always becomes three, and they all go up different ways.
 #[test]
-fn raising_the_top_takes_back_a_row() {
+fn three_balls_adds_two_to_however_many_there_are() {
+    let step = 1.0 / 240.0 + 1e-9;
+    let high = [(1.0, 3.0, 10.0), (3.0, 4.0, 160.0), (5.0, 5.0, 30.0), (7.0, 6.0, -20.0), (8.0, 7.0, 40.0), (2.0, 8.0, 0.0), (6.0, 8.5, 5.0)];
+    for others in 0..=high.len() {
+        for degrees in [180.0, 120.0, -112.0, 0.0, 68.0, -68.0, 150.0] {
+            let mut balls = high[..others].to_vec();
+            balls.push((2.5, 9.0, degrees));
+            let mut g = about_to_catch(Power::Split, &balls);
+            while !g.advance(step).contains(&Event::Caught(Power::Split)) {}
+            let was = g.in_play();
+            assert_eq!(was.len(), (others + 3).min(MOST_BALLS), "from {}", others + 1);
+            g.advance(step);
+            let now = g.in_play();
+            let mut ways: Vec<f64> = now
+                .iter()
+                .zip(&was)
+                .enumerate()
+                .filter(|(i, _)| *i >= others)
+                .map(|(_, (n, w))| {
+                    assert!(n.1 < w.1, "{degrees}: one goes down");
+                    (n.0 - w.0).atan2(w.1 - n.1).to_degrees()
+                })
+                .collect();
+            ways.sort_by(f64::total_cmp);
+            assert!(ways.windows(2).all(|w| w[1] - w[0] > 20.0), "{degrees}: {ways:?}");
+        }
+    }
+    // With as many as there can be, nothing changes.
+    let mut full: Vec<_> = high.to_vec();
+    full.extend([(2.5, 9.0, 0.0), (4.5, 9.0, 0.0)]);
+    let mut g = about_to_catch(Power::Split, &full);
+    while !g.advance(step).contains(&Event::Caught(Power::Split)) {}
+    assert_eq!(g.in_play().len(), MOST_BALLS);
+}
+
+/// However many balls are in play, the bricks come down about as often as with
+/// one.
+#[test]
+fn more_balls_dont_bring_the_bricks_down_faster() {
+    let mut g = about_to_catch(Power::Extra, &[(4.0, 9.0, 180.0), (4.5, 8.0, 180.0), (5.5, 9.5, 180.0), (6.0, 9.3, 180.0)]);
+    let mut landed = 0;
+    let mut before = g.in_play();
+    for _ in 0..90 {
+        g.steer(5.0);
+        g.advance(1.0 / 240.0 + 1e-9);
+        let now = g.in_play();
+        landed += now.iter().zip(&before).filter(|(n, b)| n.1 < b.1 && b.1 > 11.0).count();
+        before = now;
+    }
+    assert!(landed > 4, "all of them came back");
+    assert_eq!(g.bounces().0, 1);
+}
+
+/// With nothing left in view, the hidden rows don't wait for bounces.
+#[test]
+fn hidden_rows_come_into_view() {
+    for level in LEVELS {
+        let mut rows = vec![""; ROWS - HIDDEN];
+        rows[4] = "....1.....";
+        let mut save = board(level, &rows, &[], 4.5).save();
+        // The same brick again, in the lowest hidden row and the highest.
+        for part in 0..3 {
+            for row in [0, HIDDEN - 1] {
+                save[10 + part * CELLS + row * WIDTH + 2] = 1;
+            }
+        }
+        let mut g = Game::load(&save).expect("a good save");
+        until(&mut g, |e| *e == Event::Hit(at(4, 4), None));
+        assert!(!g.solved() && g.depth() < 0.1);
+        let bottom = if level == 0 { 4 } else { 3 };
+        assert_eq!(g.lowered(), bottom + 1, "level {level}");
+        for _ in 0..240 {
+            g.steer(ball(&g).0 + 0.3);
+            g.advance(1.0 / 60.0);
+        }
+        assert!(g.bricks()[2].is_none() || top_of(&g, 0) >= 0.0 || g.bricks()[(HIDDEN - 1) * WIDTH + 2].is_some());
+        let played = Player::new(1, 0.0, 0.0).play(&mut g, 600.0);
+        assert!(g.solved(), "level {level}: {} s", played.seconds);
+    }
+}
+
+/// Bricks that can't be broken don't end the board. They fall apart.
+#[test]
+fn solid_bricks_dont_end_the_board() {
+    let mut save = board(1, &["", "1.........", "", "", "", "", "", "", "....##...."], &[], 1.5).save();
+    // One bounce short of going past the line.
+    (save[4], save[5]) = (5, (VIEW - 9) as u8);
+    put(&mut save, 1, (VIEW - 9) as f64 * ROW);
+    let mut g = Game::load(&save).expect("a good save");
+    let mut gone = Vec::new();
+    while gone.is_empty() {
+        g.steer(ball(&g).0 + 0.5);
+        gone = g.advance(1.0 / 240.0 + 1e-9).into_iter().filter(|e| matches!(e, Event::Hit(_, None))).collect();
+        assert!(g.flying());
+    }
+    assert_eq!(gone, [Event::Hit(at(8, 4), None), Event::Hit(at(8, 5), None)]);
+    assert!(g.flying() && !g.over());
+}
+
+/// A ball above the bricks is never pressed against the top as they go back up.
+#[test]
+fn bricks_wait_to_rise_until_theres_room() {
+    let mut held = 0;
+    for rows in [["3333333333", ""], ["33.3333.33", "3333333333"], ["3.3..3.333", ""]] {
+        for x in 0..20 {
+            for degrees in [15.0, 50.0, 70.0, 160.0] {
+                let mut save = board(1, &rows, &[], 4.5).save();
+                // A row lower than they should be, with a ball in the space above.
+                put(&mut save, 1, ROW);
+                let (sin, cos) = f64::to_radians(degrees).sin_cos();
+                for (i, v) in [(4, 0.3 + x as f64 * 0.49), (5, 0.3), (6, 9.5 * sin), (7, -9.5 * cos)] {
+                    put(&mut save, i, v);
+                }
+                let mut g = Game::load(&save).expect("a good save");
+                let mut last = g.depth();
+                for _ in 0..240 * 3 {
+                    g.advance(1.0 / 240.0 + 1e-9);
+                    if !g.flying() {
+                        break;
+                    }
+                    assert!(overlap(&g) < 0.06, "{rows:?}, from {x} at {degrees}: {} in", overlap(&g));
+                    held += (g.depth() == last && g.depth() > g.lowered() as f64 * ROW + 0.01) as u32;
+                    last = g.depth();
+                }
+            }
+        }
+    }
+    assert!(held > 100, "only {held} steps");
+}
+
+#[test]
+fn raising_the_bricks_takes_back_a_row() {
     let mut g = plain(1, 0);
     g.launch(5.0);
     while g.lowered() < 2 {
@@ -709,7 +931,7 @@ fn raising_the_top_takes_back_a_row() {
         g.advance(FRAME);
         assert!(g.flying());
     }
-    // It gets there smoothly, and a ball on its way through isn't jumped over.
+    // They get there smoothly, and a ball on its way through isn't jumped over.
     let mut last = g.depth();
     for _ in 0..60 {
         g.steer(ball(&g).0);
@@ -731,10 +953,10 @@ fn power_ups_are_shared_out_evenly_and_come_back_the_same() {
                 g.bricks().iter().copied().chain(movers).flatten().filter_map(|b| b.holds).collect()
             };
             let powers = held(&g);
-            assert!((2..=8).contains(&powers.len()), "level {level}, seed {seed}: {}", powers.len());
+            assert!((4..=12).contains(&powers.len()), "level {level}, seed {seed}: {}", powers.len());
             assert!(level > 0 || !powers.contains(&Power::Raise), "nothing to raise on Easy");
             let most = Power::ALL.map(|p| powers.iter().filter(|&&q| q == p).count()).into_iter().max().unwrap();
-            assert!(most <= powers.len().div_ceil(4));
+            assert!(most <= powers.len().div_ceil(if level > 0 { 4 } else { 3 }));
             let whole = g.clone();
             Player::new(seed, 0.3, 0.1).play(&mut g, 20.0);
             g.restart();
@@ -746,7 +968,7 @@ fn power_ups_are_shared_out_evenly_and_come_back_the_same() {
 /// Whatever is in motion, a save carries on just as the game would have.
 #[test]
 fn saves_keep_everything_in_motion() {
-    let mut seen = [false; 4];
+    let mut seen = [false; 5];
     for seed in 0..40 {
         let mut g = Game::new(1 + (seed % 2) as u8, seed);
         let mut player = Player::new(seed, 0.2, 0.0);
@@ -755,10 +977,11 @@ fn saves_keep_everything_in_motion() {
             let old = Game::load(&g.save()).expect("a good save");
             seen[0] |= g.in_play().len() > 1;
             seen[1] |= !g.drops().is_empty();
-            seen[2] |= g.effects().0 > 0.0 && g.effects().1 > 0.0;
+            seen[2] |= g.wide() > 0.0;
             seen[3] |= g.movers().any(|m| m.0.is_some());
+            seen[4] |= g.lowered() > 0 && g.bricks()[..WIDTH].iter().any(|b| b.is_some());
             assert_eq!(old.save(), g.save());
-            assert_eq!((old.drops(), old.effects(), old.in_play().len()), (g.drops(), g.effects(), g.in_play().len()));
+            assert_eq!((old.drops(), old.wide(), old.in_play().len()), (g.drops(), g.wide(), g.in_play().len()));
             // Take the clock's leftovers out of it, then play both on.
             let (mut a, mut b) = (old.clone(), Game::load(&g.save()).unwrap());
             for _ in 0..60 {
@@ -767,5 +990,5 @@ fn saves_keep_everything_in_motion() {
             assert_eq!(a, b);
         }
     }
-    assert_eq!(seen, [true; 4], "the games never covered it all");
+    assert_eq!(seen, [true; 5], "the games never covered it all");
 }

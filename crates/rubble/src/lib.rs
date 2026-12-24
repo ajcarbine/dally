@@ -13,7 +13,7 @@ pub mod sprites;
 
 pub use brick::{Brick, Kind, Power};
 pub use game::{
-    Drop, Event, Game, CELLS, DROP, HEIGHT, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS, SLOW_FOR,
-    WIDE_FOR, WIDTH,
+    Drop, Event, Game, CELLS, DROP, HEIGHT, HIDDEN, LIMIT, LINE, MOST_BALLS, PADDLE_H, PADDLE_Y, RADIUS, ROW, ROWS,
+    VIEW, WIDE_FOR, WIDTH,
 };
 pub use layouts::LAYOUTS;

@@ -17,18 +17,16 @@ pub enum Kind {
 pub enum Power {
     /// A wider paddle, for a while.
     Wide = 1,
-    /// Slower balls, for a while.
-    Slow = 2,
     /// One more ball left.
-    Extra = 3,
-    /// Up to three balls in play.
-    Split = 4,
-    /// The top goes back up a row.
-    Raise = 5,
+    Extra = 2,
+    /// One ball becomes three.
+    Split = 3,
+    /// The bricks go back up a row.
+    Raise = 4,
 }
 
 impl Power {
-    pub const ALL: [Power; 5] = [Power::Wide, Power::Slow, Power::Extra, Power::Split, Power::Raise];
+    pub const ALL: [Power; 4] = [Power::Wide, Power::Extra, Power::Split, Power::Raise];
 
     pub fn from(n: u8) -> Option<Power> {
         Power::ALL.into_iter().find(|&p| p as u8 == n)
