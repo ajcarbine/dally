@@ -68,8 +68,8 @@ const OPTIONS_KEY = "dally.rubble.options";
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
 const WIDTH = 10;
 const MOST_BALLS = 9;
-/** Wider paddles that can add up. */
-const MOST_WIDE = 3;
+/** Seconds that each wider paddle lasts, as they add up. The last one runs out first. */
+const WIDE_FOR = [15, 10, 5];
 const ROW = 0.6;
 /** Rows of bricks that start out above the top. */
 const HIDDEN = 4;
@@ -77,6 +77,8 @@ const LINE = 9.6;
 const PADDLE_Y = 11.7;
 /** The top's height, above the bricks. */
 const TOP = 0.5;
+/** From the top's upper side to the bottom. */
+const HEIGHT = 13.2;
 /** The furthest from straight up that a ball can be launched, in degrees. */
 const LIMIT = 70;
 
@@ -144,7 +146,7 @@ export function mountRubble(root: HTMLElement): () => void {
               <div class="rb-top"></div>
               <div class="rb-spares" role="img"></div>
               <div class="rb-effects">
-                <span hidden>${gem(1)}<span class="rb-bars">${"<b><i></i></b>".repeat(MOST_WIDE)}</span></span>
+                <span hidden>${gem(1)}<span class="rb-bars">${WIDE_FOR.map((secs) => `<b style="width:${secs * 0.6}cqw"><i></i></b>`).join("")}</span></span>
               </div>
               <div class="rb-bits"></div>
               <div class="rb-aim"></div>
@@ -243,11 +245,20 @@ export function mountRubble(root: HTMLElement): () => void {
     const y = game.depth + rowY(set === bricks ? Math.floor(i / WIDTH) : now[3 * i + 1]);
     const color = getComputedStyle(el).backgroundColor;
     const burst = el.classList.contains("burst");
+    if (!el.classList.contains("solid")) lightFrom(x + 0.5, y + ROW / 2 + TOP);
     el.remove();
     set[i] = null;
     if (reducedMotion()) return;
     crumble(x, y, color);
     if (burst) boom(x + 0.5, y + ROW / 2);
+  }
+
+  /** A win lights up the board from the last brick, all the way to the farthest corner. */
+  function lightFrom(x: number, y: number) {
+    const reach = Math.hypot(Math.max(x, WIDTH - x), Math.max(y, HEIGHT - y));
+    for (const [name, share] of [["x", x / WIDTH], ["y", y / HEIGHT], ["reach", reach / WIDTH]] as const) {
+      boardEl.style.setProperty(`--${name}`, `${(100 * share).toFixed(1)}%`);
+    }
   }
 
   /** What's left of a brick falls away. */
@@ -328,10 +339,11 @@ export function mountRubble(root: HTMLElement): () => void {
     });
 
     wideEl.hidden = !game.wide;
+    let left = game.wide;
     wideBars.forEach((bar, i) => {
-      const left = Math.min(1, game.wide - i);
       bar.hidden = left <= 0;
-      if (!bar.hidden) (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${left})`;
+      if (!bar.hidden) (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, left / WIDE_FOR[i])})`;
+      left -= WIDE_FOR[i];
     });
   }
 
@@ -442,12 +454,12 @@ export function mountRubble(root: HTMLElement): () => void {
     else if (way && !game.flying) turn((aim ?? 0) + way * (fine ? KEY_TURN_FINE : KEY_TURN) * seconds);
     if (live()) {
       if (froze) resumedAt = now;
-      const { lowered, bounces, paddle } = game;
+      const { lowered, bounces, paddle, width } = game;
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
       for (let i = 0; i < events.length; i += 3) {
         const [what, which, left] = events.subarray(i, i + 3);
-        if (what === 2) caught(which);
+        if (what === 2) caught(which, width);
         else hit(what ? movers : bricks, which, left);
       }
       if (!game.flying) stopped(paddle);
@@ -459,8 +471,8 @@ export function mountRubble(root: HTMLElement): () => void {
     wake();
   }
 
-  /** Say what it was, for long enough to learn the symbols. */
-  function caught(power: number) {
+  /** Say what it was, for long enough to learn the symbols. `width` is how wide the paddle was. */
+  function caught(power: number, width: number) {
     const { name } = POWERS[power];
     say(name);
     clearTimeout(naming);
@@ -473,8 +485,7 @@ export function mountRubble(root: HTMLElement): () => void {
     bar.className = `g${power}`;
     bar.animate([{ background: "var(--gem)" }, { background: "var(--gem)", offset: 0.4 }, {}], { duration: 600 });
     if (reducedMotion()) return;
-    // Another wider paddle only adds time.
-    const from = power === 1 && game.wide <= 1 ? "scaleX(.67)" : "scaleY(1.6)";
+    const from = game.width > width ? `scaleX(${width / game.width})` : "scaleY(1.6)";
     bar.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "ease-out" });
   }
   let naming = 0;

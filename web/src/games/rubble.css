@@ -37,10 +37,15 @@
    at the top, and the rest in Options. */
 .rb-pad, .rb-phone { display: none; }
 .rb-pad {
-  flex: 1; min-height: 0; border-radius: 16px; touch-action: none;
+  position: relative; flex: 1; min-height: 0; border-radius: 16px; touch-action: none;
   --dot: color-mix(in srgb, var(--ink) 26%, var(--bg-2));
-  background: radial-gradient(circle, var(--dot) 1.8px, transparent 2.3px) 50% 50% / 18px 18px var(--bg-2);
-  box-shadow: inset 0 0 0 1.5px var(--line);
+  background: var(--bg-2); box-shadow: inset 0 0 0 1.5px var(--line);
+}
+/* As many whole dots as fit clear of the edges, in the middle. */
+.rb-pad::before {
+  content: ""; position: absolute; inset: 0; margin: auto;
+  width: round(down, 100% - 16px, 18px); height: round(down, 100% - 16px, 18px);
+  background: radial-gradient(circle, var(--dot) 1.8px, transparent 2.3px) 0 0 / 18px 18px;
 }
 .rb-pad.on { --dot: color-mix(in srgb, var(--ink) 60%, var(--bg-2)); }
 .rb-pad.off { opacity: 0.38; }
@@ -94,6 +99,14 @@
   border-radius: 12px; background: var(--open);
 }
 .rb-board::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--rb-line); pointer-events: none; }
+/* A win sends a ring of light out from the last brick. By the end, the clear middle has
+   passed the farthest corner, which is --reach away. */
+.rb-board.solved::before {
+  content: ""; position: absolute; left: var(--x); top: var(--y); width: calc(var(--reach) * 2 / 0.35); aspect-ratio: 1;
+  background: radial-gradient(circle closest-side, transparent 35%, color-mix(in srgb, var(--accent) 60%, transparent) 70%, transparent);
+  transform: translate(-50%, -50%) scale(0); animation: rb-ring 0.9s linear;
+}
+@keyframes rb-ring { to { transform: translate(-50%, -50%) scale(1); } }
 .rb-board:focus-visible { outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { .rb-board.live { cursor: none; } }
 /* From here down, 0 is the bottom of the top. */
@@ -182,9 +195,9 @@
 .rb-field > .rb-effects { left: auto; top: auto; right: 3cqw; bottom: 1cqw; display: flex; gap: 2.4cqw; }
 .rb-effects > span:not([hidden]) { display: flex; align-items: center; gap: 1.2cqw; }
 .rb-effects .rb-gem { width: 5.6cqw; }
-/* One for each wider paddle caught, and the top one runs out first. */
+/* One for each wider paddle caught, as long as it lasts. The top one runs out first. */
 .rb-bars { display: flex; flex-direction: column-reverse; gap: 0.6cqw; }
-.rb-effects b { width: 9cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--rb-line); overflow: hidden; }
+.rb-effects b { height: 1.4cqw; border-radius: 0.7cqw; background: var(--rb-line); overflow: hidden; }
 .rb-effects i { display: block; height: 100%; background: var(--ink-2); transform-origin: 0 50%; }
 
 /* In Options, sized as on a phone's board. */

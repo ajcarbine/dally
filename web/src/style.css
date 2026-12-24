@@ -354,8 +354,8 @@ button { font: inherit; color: inherit; }
    `ripple` in ui.ts sets each one's --d. */
 @keyframes win-light { from { background-color: var(--open); } 35% { background-color: color-mix(in srgb, var(--accent) 60%, var(--open)); } }
 @keyframes win-pop { 35% { transform: scale(1.22); } }
-/* These end up empty, so a ring of light crosses them instead. */
-.wf-board.solved, .rb-board.solved {
+/* This ends up empty, so a ring of light crosses it instead. So does Rubble's, in rubble.css. */
+.wf-board.solved {
   background-image: radial-gradient(circle closest-side, transparent 35%, color-mix(in srgb, var(--accent) 60%, transparent) 70%, transparent);
   background-position: center; background-repeat: no-repeat; background-size: 0 0;
   animation: win-ring 0.9s linear;

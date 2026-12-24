@@ -215,7 +215,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
   - A striped brick can't be broken, and doesn't have to be. A ball that keeps bouncing between them is sent off at another angle, and if that doesn't free it, the brick gives way.
   - A rounded brick with arrows slides back and forth, and turns at whatever is in its way.
 - **Power-ups.** Nothing shows which bricks hold one. Break the brick, and a gem falls. Catch it with the paddle. They all help. Options lists them.
-  - Wider paddle lasts 15 seconds. Catching another while it lasts adds 15 more, up to 45, but doesn't make it any wider. A bar in the corner for each shows how much is left.
+  - Wider paddle makes it half its usual width longer, for 15 seconds. Up to three add up. The second lasts 10 seconds and the third 5, and they run out one at a time, the last one first. Catching one also gives the ones before it their full time back. A bar in the corner for each shows how much is left.
   - Extra ball gives you one more to lose.
   - Three balls splits the lowest ball in three and sends them all up, so three become five. There can be nine at most. You only lose one when the last of them is gone.
   - Bricks raised takes the bricks back up a row and clears the marks. It isn't on Easy.

@@ -773,32 +773,47 @@ fn power_ups_wear_off() {
     assert!(x + width / 2.0 >= RADIUS - 1e-9);
 }
 
-/// Another wider paddle adds time, not width, and only so much.
+/// Each wider paddle adds as much width as the first, for less time. Then they
+/// run out one by one.
 #[test]
 fn wider_paddles_add_up() {
-    let caught = |left: f64| {
+    let step = 1.0 / 240.0 + 1e-9;
+    let usual = plain(1, 0).paddle().1;
+    // Seconds left before, how much wider the paddle is then and after another,
+    // and the seconds left after.
+    for (left, before, after, total) in [(0.0, 1.0, 1.5, 15.0), (1.0, 1.5, 2.0, 25.0), (15.0, 1.5, 2.0, 25.0), (16.0, 2.0, 2.5, 30.0), (28.0, 2.5, 2.5, 30.0)] {
         let mut save = about_to_catch(Power::Wide, &[(5.0, 3.0, 0.0)]).save();
-        // Before it come the paddle and how far the bricks have come. After it,
-        // the last bounce, the ball, and the power-up.
+        // From there on: the wider paddle, the last bounce, the ball, and the power-up.
         let at = save.len() - 8 * 8;
-        save[at..at + 8].copy_from_slice(&left.to_le_bytes());
+        save[at..at + 8].copy_from_slice(&f64::to_le_bytes(left));
         let mut g = Game::load(&save).expect("a good save");
-        assert_eq!(g.wide(), left);
-        for _ in 0..240 {
-            g.steer(5.0);
-            if g.advance(1.0 / 240.0 + 1e-9).contains(&Event::Caught(Power::Wide)) {
-                assert_eq!(Game::load(&g.save()).expect("a good save").wide(), g.wide());
-                return (g.wide(), g.paddle().1);
-            }
+        assert!((g.paddle().1 - before * usual).abs() < 1e-9, "{left}");
+        while !g.advance(step).contains(&Event::Caught(Power::Wide)) {
+            assert!(g.flying());
         }
-        panic!("never caught");
-    };
-    let (first, width) = caught(0.0);
-    assert!((14.9..=15.0).contains(&first), "{first}");
-    for (left, total) in [(5.0, 20.0), (15.0, 30.0), (28.0, 43.0), (40.0, 45.0)] {
-        let (wide, wider) = caught(left);
-        assert!((total - 0.1..=total).contains(&wide), "{left} became {wide}");
-        assert_eq!(wider, width);
+        assert!((g.paddle().1 - after * usual).abs() < 1e-9, "{left}");
+        assert!((total - 0.1..=total).contains(&g.wide()), "{left} became {}", g.wide());
+        assert_eq!(Game::load(&g.save()).expect("a good save").wide(), g.wide());
+    }
+
+    // Keep one ball up, and time each width.
+    let mut save = about_to_catch(Power::Wide, &[(5.0, 3.0, 0.0)]).save();
+    let at = save.len() - 8 * 8;
+    save[at..at + 8].copy_from_slice(&f64::to_le_bytes(20.0));
+    let mut g = Game::load(&save).expect("a good save");
+    while !g.advance(step).contains(&Event::Caught(Power::Wide)) {}
+    let mut lasted = [0.0; 6];
+    while lasted[2] == 0.0 {
+        let (x, y) = ball(&g);
+        g.steer(if y > 9.0 { x } else { -99.0 });
+        g.advance(FRAME);
+        assert!(g.flying());
+        let (paddle, width) = g.paddle();
+        assert!(paddle + width / 2.0 >= RADIUS - 1e-9);
+        lasted[(width / usual * 2.0).round() as usize] += FRAME;
+    }
+    for (width, seconds) in [(5, 5.0), (4, 10.0), (3, 15.0)] {
+        assert!((lasted[width] - seconds).abs() < 0.5, "{lasted:?}");
     }
 }
 
