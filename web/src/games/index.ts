@@ -2,7 +2,9 @@
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
 import { bubble } from "../bubble-sets";
 import { suits } from "../icons";
+import { light } from "../lights";
 import { mountHearts } from "./hearts";
+import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
 import { mountMinesweeper } from "./minesweeper";
 import { mountRubble } from "./rubble";
@@ -26,6 +28,12 @@ export interface Game {
   /** Being tried out: its address works, but it isn't on the home screen. */
   unlisted?: boolean;
 }
+
+const lightUpArt = () => {
+  // Two lights in, and a few squares still dark.
+  const squares: Record<string, string> = { "#": "wall", "1": "wall", o: "lit bulb", "-": "lit", ".": "" };
+  return `<div class="art-lightup">${[..."-o-#1-..o--#--.."].map((k) => `<i class="${squares[k]}">${k === "o" ? light : k === "1" ? k : ""}</i>`).join("")}</div>`;
+};
 
 const loopyArt = () => {
   // Three squares by two, with the loop around all but one. One edge is ruled out, and the
@@ -97,6 +105,7 @@ const windfallArt = () => {
 
 export const GAMES: Game[] = [
   { id: "hearts", name: "Hearts", about: "Take no points, or take them all.", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
+  { id: "lightup", name: "Light Up", about: "Light every square, but never another light.", art: lightUpArt, mount: mountLightUp },
   { id: "loopy", name: "Loopy", about: "Draw one loop, on 18 kinds of board.", art: loopyArt, mount: mountLoopy },
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
   { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },

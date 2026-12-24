@@ -69,6 +69,21 @@ export function setAppearance(patch: Partial<Appearance>) {
   apply();
 }
 
+/**
+ * Artwork that goes with the theme, as SVG symbols for `<use>` to refer to by id. `draw` gives
+ * the current theme's, and runs again whenever the theme changes.
+ */
+export function themedSymbols(draw: (theme: ThemeName) => string) {
+  // Out of sight, but not `display: none`, which would take the gradients with it.
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+  holder.setAttribute("aria-hidden", "true");
+  document.body.append(holder);
+  const show = () => (holder.innerHTML = draw((document.documentElement.dataset.theme as ThemeName) ?? DEFAULT.theme));
+  new MutationObserver(show).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  show();
+}
+
 /** Apply the saved appearance and keep "Auto" in step with the system setting. */
 export function initTheme() {
   apply();
