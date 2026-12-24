@@ -63,8 +63,10 @@ pub const MOST_BALLS: usize = 9;
 const MOST_LEFT: u8 = 9;
 /// Degrees between the balls that one splits into.
 const SPLIT: f64 = 22.0;
-/// How long a wider paddle lasts, in seconds, and how much wider it is.
+/// How long a wider paddle lasts, in seconds, and how much wider it is. Catching
+/// another adds as long again, up to the longest.
 pub const WIDE_FOR: f64 = 15.0;
+const LONGEST_WIDE: f64 = 3.0 * WIDE_FOR;
 const WIDE: f64 = 1.5;
 /// With several balls in play, only one bounce in this many seconds counts. It's
 /// about how long one ball takes to come back, so more balls don't bring the
@@ -688,7 +690,7 @@ impl Game {
         for power in caught {
             events.push(Event::Caught(power));
             match power {
-                Power::Wide => self.wide = WIDE_FOR,
+                Power::Wide => self.wide = (self.wide + WIDE_FOR).min(LONGEST_WIDE),
                 Power::Extra => self.balls = (self.balls + 1).min(MOST_LEFT),
                 Power::Split => self.split(),
                 Power::Raise => {
@@ -782,7 +784,7 @@ impl Game {
         let down = 0.0..=HEIGHT + 1.0;
         let goal = r.number()?;
         game.depth = r.number().filter(|d| (0.0..=(HIDDEN + VIEW) as f64 * ROW).contains(d))?;
-        game.wide = r.number().filter(|s| (0.0..=WIDE_FOR).contains(s))?;
+        game.wide = r.number().filter(|s| (0.0..=LONGEST_WIDE).contains(s))?;
         game.since = r.number().filter(|s| (0.0..=APART).contains(s))?;
         for m in &mut game.movers {
             m.x = r.number().filter(|x| (0.0..=WIDTH as f64 - 1.0).contains(x))?;

@@ -180,8 +180,10 @@
 
 /* What's still active, and how much of it is left. */
 .rb-field > .rb-effects { left: auto; top: auto; right: 3cqw; bottom: 1cqw; display: flex; gap: 2.4cqw; }
-.rb-effects span:not([hidden]) { display: flex; align-items: center; gap: 1.2cqw; }
+.rb-effects > span:not([hidden]) { display: flex; align-items: center; gap: 1.2cqw; }
 .rb-effects .rb-gem { width: 5.6cqw; }
+/* One for each wider paddle caught, and the top one runs out first. */
+.rb-bars { display: flex; flex-direction: column-reverse; gap: 0.6cqw; }
 .rb-effects b { width: 9cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--rb-line); overflow: hidden; }
 .rb-effects i { display: block; height: 100%; background: var(--ink-2); transform-origin: 0 50%; }
 

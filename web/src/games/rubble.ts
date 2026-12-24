@@ -68,6 +68,8 @@ const OPTIONS_KEY = "dally.rubble.options";
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
 const WIDTH = 10;
 const MOST_BALLS = 9;
+/** Wider paddles that can add up. */
+const MOST_WIDE = 3;
 const ROW = 0.6;
 /** Rows of bricks that start out above the top. */
 const HIDDEN = 4;
@@ -90,6 +92,8 @@ const SLOW = 0.65;
 const LONGEST_FRAME = 0.05;
 /** Milliseconds for the ball to get back up to speed after a pause, so there's time to reach it. */
 const EASE = 1000;
+/** Milliseconds between frames that count as a freeze. The ball gets back up to speed after one too. */
+const FREEZE = 200;
 /** Milliseconds between saves while the ball is in motion. */
 const SAVE_EVERY = 2000;
 
@@ -140,7 +144,7 @@ export function mountRubble(root: HTMLElement): () => void {
               <div class="rb-top"></div>
               <div class="rb-spares" role="img"></div>
               <div class="rb-effects">
-                <span hidden>${gem(1)}<b><i></i></b></span>
+                <span hidden>${gem(1)}<span class="rb-bars">${"<b><i></i></b>".repeat(MOST_WIDE)}</span></span>
               </div>
               <div class="rb-bits"></div>
               <div class="rb-aim"></div>
@@ -174,6 +178,7 @@ export function mountRubble(root: HTMLElement): () => void {
   ].map((sel) => $(sel));
   const ballEls = [...root.querySelectorAll<HTMLElement>(".rb-ball")];
   const wideEl = $(".rb-effects > span");
+  const wideBars = [...wideEl.querySelectorAll<HTMLElement>("b")];
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
@@ -323,7 +328,11 @@ export function mountRubble(root: HTMLElement): () => void {
     });
 
     wideEl.hidden = !game.wide;
-    wideEl.querySelector("i")!.style.transform = `scaleX(${game.wide})`;
+    wideBars.forEach((bar, i) => {
+      const left = Math.min(1, game.wide - i);
+      bar.hidden = left <= 0;
+      if (!bar.hidden) (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${left})`;
+    });
   }
 
   /** Everything but the bricks. */
@@ -426,11 +435,13 @@ export function mountRubble(root: HTMLElement): () => void {
   function frame(now: number) {
     frameId = 0;
     const seconds = last ? Math.min((now - last) / 1000, LONGEST_FRAME) : 0;
+    const froze = last > 0 && now - last > FREEZE;
     last = now;
     const way = Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"));
     if (way && live()) game.steer(game.paddle + way * (fine ? KEY_SPEED_FINE : KEY_SPEED) * seconds);
     else if (way && !game.flying) turn((aim ?? 0) + way * (fine ? KEY_TURN_FINE : KEY_TURN) * seconds);
     if (live()) {
+      if (froze) resumedAt = now;
       const { lowered, bounces, paddle } = game;
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
@@ -462,7 +473,8 @@ export function mountRubble(root: HTMLElement): () => void {
     bar.className = `g${power}`;
     bar.animate([{ background: "var(--gem)" }, { background: "var(--gem)", offset: 0.4 }, {}], { duration: 600 });
     if (reducedMotion()) return;
-    const from = power === 1 ? "scaleX(.67)" : "scaleY(1.6)";
+    // Another wider paddle only adds time.
+    const from = power === 1 && game.wide <= 1 ? "scaleX(.67)" : "scaleY(1.6)";
     bar.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "ease-out" });
   }
   let naming = 0;

@@ -773,6 +773,35 @@ fn power_ups_wear_off() {
     assert!(x + width / 2.0 >= RADIUS - 1e-9);
 }
 
+/// Another wider paddle adds time, not width, and only so much.
+#[test]
+fn wider_paddles_add_up() {
+    let caught = |left: f64| {
+        let mut save = about_to_catch(Power::Wide, &[(5.0, 3.0, 0.0)]).save();
+        // Before it come the paddle and how far the bricks have come. After it,
+        // the last bounce, the ball, and the power-up.
+        let at = save.len() - 8 * 8;
+        save[at..at + 8].copy_from_slice(&left.to_le_bytes());
+        let mut g = Game::load(&save).expect("a good save");
+        assert_eq!(g.wide(), left);
+        for _ in 0..240 {
+            g.steer(5.0);
+            if g.advance(1.0 / 240.0 + 1e-9).contains(&Event::Caught(Power::Wide)) {
+                assert_eq!(Game::load(&g.save()).expect("a good save").wide(), g.wide());
+                return (g.wide(), g.paddle().1);
+            }
+        }
+        panic!("never caught");
+    };
+    let (first, width) = caught(0.0);
+    assert!((14.9..=15.0).contains(&first), "{first}");
+    for (left, total) in [(5.0, 20.0), (15.0, 30.0), (28.0, 43.0), (40.0, 45.0)] {
+        let (wide, wider) = caught(left);
+        assert!((total - 0.1..=total).contains(&wide), "{left} became {wide}");
+        assert_eq!(wider, width);
+    }
+}
+
 /// A board with this many balls, and a power-up about to be caught.
 fn about_to_catch(power: Power, balls: &[(f64, f64, f64)]) -> Game {
     let speed = 9.5;

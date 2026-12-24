@@ -729,7 +729,7 @@ impl Rubble {
     pub fn depth(&self) -> f64 {
         self.game.depth()
     }
-    /// How much is left of the wider paddle, from 1 to 0.
+    /// How much is left of the wider paddle: 1 for each one caught, down to 0.
     #[wasm_bindgen(getter)]
     pub fn wide(&self) -> f64 {
         self.game.wide() / rb::WIDE_FOR
