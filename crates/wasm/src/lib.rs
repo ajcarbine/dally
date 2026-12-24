@@ -729,10 +729,10 @@ impl Rubble {
     pub fn depth(&self) -> f64 {
         self.game.depth()
     }
-    /// How much is left of the wider paddle, from 1 to 0.
+    /// Seconds until the paddle is back to its usual width.
     #[wasm_bindgen(getter)]
     pub fn wide(&self) -> f64 {
-        self.game.wide() / rb::WIDE_FOR
+        self.game.wide()
     }
     /// x and y of the middle of each ball in play, or of the one at rest.
     #[wasm_bindgen(js_name = inPlay)]

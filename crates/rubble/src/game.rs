@@ -63,9 +63,11 @@ pub const MOST_BALLS: usize = 9;
 const MOST_LEFT: u8 = 9;
 /// Degrees between the balls that one splits into.
 const SPLIT: f64 = 22.0;
-/// How long a wider paddle lasts, in seconds, and how much wider it is.
-pub const WIDE_FOR: f64 = 15.0;
-const WIDE: f64 = 1.5;
+/// Wider paddles add up. Each makes the paddle this much wider, as a share of its
+/// usual width, and lasts this many seconds. The last one caught runs out first, and
+/// lasts the least.
+const WIDER: f64 = 0.5;
+pub const WIDE_FOR: [f64; 3] = [15.0, 10.0, 5.0];
 /// With several balls in play, only one bounce in this many seconds counts. It's
 /// about how long one ball takes to come back, so more balls don't bring the
 /// bricks down any faster.
@@ -178,7 +180,7 @@ pub struct Game {
     /// Rows the bricks have come down, and how far they have got.
     lowered: u8,
     depth: f64,
-    /// Seconds left of the wider paddle.
+    /// Seconds until the paddle is back to its usual width.
     wide: f64,
     /// Time passed that doesn't fill a step yet.
     owed: f64,
@@ -298,9 +300,13 @@ impl Game {
         (self.goal, self.width())
     }
     fn width(&self) -> f64 {
-        self.rules().paddle * if self.wide > 0.0 { WIDE } else { 1.0 }
+        self.rules().paddle * (1.0 + WIDER * self.widened() as f64)
     }
-    /// Seconds left of the wider paddle.
+    /// How many wider paddles have added up right now.
+    fn widened(&self) -> usize {
+        (0..WIDE_FOR.len()).filter(|&n| self.wide > wide_for(n)).count()
+    }
+    /// Seconds until the paddle is back to its usual width.
     pub fn wide(&self) -> f64 {
         self.wide
     }
@@ -688,7 +694,7 @@ impl Game {
         for power in caught {
             events.push(Event::Caught(power));
             match power {
-                Power::Wide => self.wide = WIDE_FOR,
+                Power::Wide => self.wide = wide_for(self.widened() + 1),
                 Power::Extra => self.balls = (self.balls + 1).min(MOST_LEFT),
                 Power::Split => self.split(),
                 Power::Raise => {
@@ -715,9 +721,9 @@ impl Game {
     }
 
     fn wear_off(&mut self) {
-        let wide = self.wide > 0.0;
+        let before = self.widened();
         self.wide = (self.wide - STEP).max(0.0);
-        if wide && self.wide == 0.0 {
+        if self.widened() < before {
             // A narrower paddle can't go as far past the walls.
             self.steer(self.goal);
         }
@@ -782,7 +788,7 @@ impl Game {
         let down = 0.0..=HEIGHT + 1.0;
         let goal = r.number()?;
         game.depth = r.number().filter(|d| (0.0..=(HIDDEN + VIEW) as f64 * ROW).contains(d))?;
-        game.wide = r.number().filter(|s| (0.0..=WIDE_FOR).contains(s))?;
+        game.wide = r.number().filter(|s| (0.0..=wide_for(WIDE_FOR.len())).contains(s))?;
         game.since = r.number().filter(|s| (0.0..=APART).contains(s))?;
         for m in &mut game.movers {
             m.x = r.number().filter(|x| (0.0..=WIDTH as f64 - 1.0).contains(x))?;
@@ -814,6 +820,11 @@ impl Game {
         }
         Some(game)
     }
+}
+
+/// Seconds that this many wider paddles last, one after another.
+fn wide_for(caught: usize) -> f64 {
+    WIDE_FOR.iter().take(caught).sum()
 }
 
 /// One step along its way, bouncing off the walls and the top.
