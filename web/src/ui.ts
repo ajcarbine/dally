@@ -62,7 +62,11 @@ const RIPPLE_MS = 550;
  * long on every size. Each cell's share is `--d`, and the styles for `.solved` do the rest.
  */
 export function ripple(cells: HTMLElement[], width: number, from: number) {
-  const away = cells.map((_, i) => Math.hypot((i % width) - (from % width), Math.floor(i / width) - Math.floor(from / width)));
+  stagger(cells, cells.map((_, i) => Math.hypot((i % width) - (from % width), Math.floor(i / width) - Math.floor(from / width))));
+}
+
+/** The same for cells of any shape, given how far away each one is. */
+export function stagger(cells: (HTMLElement | SVGElement)[], away: number[]) {
   const farthest = Math.max(...away);
   cells.forEach((c, i) => c.style.setProperty("--d", `${Math.round((away[i] / farthest) * RIPPLE_MS)}ms`));
 }

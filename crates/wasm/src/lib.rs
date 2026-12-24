@@ -1,6 +1,7 @@
 //! WebAssembly bindings. Each game core gets a thin `#[wasm_bindgen]`
 //! wrapper here; the UI talks only to these.
 
+use dally_loopy as lp;
 use dally_minesweeper as ms;
 use dally_rubble as rb;
 use dally_signpost as sp;
@@ -929,6 +930,147 @@ impl Unruly {
             let line = step.line.map_or(0, |l| l as u32 + 1);
             let head = [step.cell as u32, step.color as u32, step.reason as u32, line];
             head.into_iter().chain(indices(support)).collect()
+        })
+    }
+}
+
+#[wasm_bindgen]
+pub struct Loopy {
+    game: lp::Game,
+}
+
+/// `kind` is a board type, in the core's order. `size` is 0 to 2. A `tall` board suits a tall
+/// screen. `patch` is where to cut it from, for a pattern that never repeats.
+fn loopy_shape(kind: u8, size: u8, tall: bool, patch: u16) -> lp::Shape {
+    lp::Shape::sized(lp::Kind::from_u8(kind).unwrap_or(lp::Kind::Squares), size as usize, tall, patch)
+}
+
+#[wasm_bindgen]
+impl Loopy {
+    /// `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(kind: u8, size: u8, tall: bool, level: u8, seed_hi: u32, seed_lo: u32) -> Loopy {
+        let level = lp::Level::from_u8(level).unwrap_or(lp::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = lp::Game::new(loopy_shape(kind, size, tall, seed as u16), level, seed);
+        Loopy { game: game.expect("every size on offer is in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Loopy> {
+        lp::Game::load(data).map(|game| Loopy { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    /// A small board of a type, for its picture: each edge as x and y, twice.
+    pub fn picture(kind: u8) -> Vec<f32> {
+        let Some(grid) = lp::Grid::new(loopy_shape(kind, 0, true, 0)) else { return Vec::new() };
+        let ends = grid.edges.iter().flat_map(|e| e.dots).map(|d| grid.dots[d].at);
+        ends.flat_map(|at| [at.x as f32, at.y as f32]).collect()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn kind(&self) -> u8 {
+        self.game.grid().shape.kind as u8
+    }
+    /// 0 to 2.
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> u8 {
+        self.game.grid().shape.size().unwrap_or(0) as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Each dot's x and y. The shortest edges are about 1 long.
+    pub fn dots(&self) -> Vec<f32> {
+        self.game.grid().dots.iter().flat_map(|d| [d.at.x as f32, d.at.y as f32]).collect()
+    }
+    /// Each edge's two dots, then the faces on either side. Off the board is one more face,
+    /// after the rest.
+    pub fn edges(&self) -> Vec<u32> {
+        indices(self.game.grid().edges.iter().flat_map(|e| [e.dots[0], e.dots[1], e.faces[0], e.faces[1]]).collect())
+    }
+    /// Each face's number of dots, then the dots.
+    pub fn faces(&self) -> Vec<u32> {
+        indices(self.game.grid().faces.iter().flat_map(|f| std::iter::once(f.dots.len()).chain(f.dots.iter().copied())).collect())
+    }
+    /// Where each face's number goes, as x and y, and how far that is from the nearest edge.
+    pub fn middles(&self) -> Vec<f32> {
+        self.game.grid().faces.iter().flat_map(|f| [f.middle.x as f32, f.middle.y as f32, f.room as f32]).collect()
+    }
+    /// Each face's number, or 255 for none.
+    pub fn clues(&self) -> Vec<u8> {
+        self.game.puzzle().clues.iter().map(|c| c.unwrap_or(255)).collect()
+    }
+    /// Each edge: 0 undecided, 1 drawn, 2 ruled out.
+    pub fn board(&self) -> Vec<u8> {
+        self.game.board().to_vec()
+    }
+    /// What breaks a rule: how many faces, the faces, how many dots, the dots, then the edges
+    /// of loops that leave something out.
+    pub fn clashes(&self) -> Vec<u32> {
+        let lp::Clashes { faces, dots, edges } = self.game.clashes();
+        indices([vec![faces.len()], faces, vec![dots.len()], dots, edges].concat())
+    }
+    /// Edges that are drawn or ruled out, and shouldn't be.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// Draw edges, rule them out, or clear them, as one move.
+    pub fn fill(&mut self, edges: &[u32], what: u8) -> bool {
+        self.game.fill(&cells(edges), what)
+    }
+    /// `fill` in place of the last move.
+    pub fn refill(&mut self, edges: &[u32], what: u8) -> bool {
+        self.game.refill(&cells(edges), what)
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the edges that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the edges that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next step, or undefined if solved or an edge is wrong. As the reason, what
+    /// the edges have to be, 0 or 1 plus the dot it's about, how many edges, the edges, then
+    /// the faces it follows from. Reasons: 0 a number that's settled, 1 a dot that is, 2 would
+    /// close the loop early, 3 around one number, 4 around numbers that touch, 5 inside and
+    /// outside the loop, 6 around any number of them.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|step| {
+            // Around one number, some may be drawn and others ruled out. One kind at a time.
+            let what = step.edges[0].1;
+            let edges: Vec<usize> = step.edges.iter().filter(|e| e.1 == what).map(|e| e.0).collect();
+            let head = vec![step.reason as usize, what as usize, step.dot.map_or(0, |d| d + 1), edges.len()];
+            indices([head, edges, step.faces].concat())
         })
     }
 }

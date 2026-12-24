@@ -14,6 +14,7 @@ crates/
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, power-ups, hints, game state, tests
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
+  loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -295,6 +296,37 @@ Fill the grid so that every row and column has the same number of each color, wi
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzles you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps to the next color, Shift+Space to the previous one, 1–3 pick a color, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Loopy
+
+Draw a single closed loop along the edges. A number says how many of its cell's edges are part of the loop.
+
+- **Board types.** All 18 from the original: Squares, Triangular, Honeycomb, Snub-square, Cairo, Great-hexagonal, Octagonal, Kites, Floret, Dodecagonal, Great-dodecagonal, Penrose kites, Penrose rhombs, Great-great-dodecagonal, Kagome, Compass-dodecagonal, Hats, and Spectres. The button at the top shows the type you're on, and opens a sheet with a picture of each, along with three sizes and three levels.
+- **Tilings.** `crates/loopy/src/tiling.rs` makes each pattern as polygons, and `grid.rs` cuts a board from it and turns it into dots, edges, and faces. The rest of the game only sees those, so a new pattern needs no other code in the core.
+  - Most patterns repeat, so they're one cell and two steps. The Penrose tilings, Hats, and Spectres never do, so each new board is cut from a different part.
+  - Penrose tilings come from cutting tiles into smaller ones over and over. Hats are fitted together one at a time by search. Spectres are grouped into bigger and bigger clusters, with the table from [A chiral aperiodic monotile](https://arxiv.org/abs/2305.17743), by David Smith, Joseph Samuel Myers, Craig S. Kaplan, and Chaim Goodman-Strauss.
+  - They use only arithmetic and square roots. Sines and cosines aren't rounded the same everywhere, and a saved board has to come back the same.
+  - Boards are cut taller for a tall screen, and wider for a wide one.
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The tilings, generator, and solver are Dally's own. A region is grown at random, and its outline is the loop. Then numbers are taken away for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic. The tests check this for every board type, and count the solutions of small boards by brute force.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it.
+  - Easy: one number or one dot at a time, and not closing the loop too soon.
+  - Medium: also numbers that touch, taken together.
+  - Hard: also longer chains of numbers, and working out what's inside the loop and what's outside.
+- **Telling edges apart.** An edge that's drawn is a thick line, one that's ruled out is a small cross, and one that's undecided is faint dots. They differ in shape, so nothing depends on color. In every theme, light and dark, lines are at least 6.7:1 against the board, and crosses at least 3.7:1.
+- **Play.**
+  - Tap an edge for a line, again for a cross, and again to clear it. Hold it, or right-click, to go the other way. Several quick taps on one edge are one undo. A tap counts for the closest edge, so you don't have to hit it exactly.
+  - Drag from dot to dot to draw several lines at once, and back over them to take them away. Starting on a line erases instead. Dragging with the right button does the same with crosses.
+  - Broken rules are marked: a number with too many lines or too few edges left turns red and underlined, a dot where the loop branches or stops short turns red and grows, and a loop that closes too soon turns red and thin. So do the wrong edges that Check finds.
+  - A number dims once it has all its lines.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it draws the line or cross if you ask. The numbers it follows from are highlighted, and never more than it needs. The cross, or Esc, dismisses it.
+  - Check says whether any edge so far is wrong. Nothing is checked unless you ask, apart from the broken rules.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - It's solved once the loop is drawn. Crosses are only for you. The inside then fills with color, starting from the last line.
+  - Options cover those marks, the dimming, and which side the buttons sit on.
+- **Looking at boards.** To judge boards by eye, write a page of them: `cargo run --release -p dally-loopy --example tilings -- 1 > boards.html`. The number is the seed. It also prints how long each took to make.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space steps from line to cross to clear, Shift+Space goes the other way, L draws a line, X makes a cross, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, which opens from the ball in the theme's colors at the top right of the home screen and every game.
@@ -305,13 +337,13 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, and Unruly share. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, and Loopy share. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly is a puzzle from the collection, with a generator and solver written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly and Loopy are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 

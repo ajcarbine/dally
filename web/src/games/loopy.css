@@ -1,0 +1,140 @@
+/* ---------- Colors ---------- */
+/* An edge's three states differ in shape as well as shade: a solid line, a small cross, and
+   faint dots. Out here on the root because the home screen's picture uses them. */
+:root {
+  --lp-line: color-mix(in srgb, var(--accent) 55%, var(--ink));
+  --lp-cross: color-mix(in srgb, var(--ink) 62%, var(--open));
+  --lp-dots: color-mix(in srgb, var(--ink) 42%, var(--open));
+  --lp-bad: #c8102e;
+}
+[data-mode="dark"] {
+  /* Thin marks look dimmer on dark, so all three are further from the board. */
+  --lp-line: color-mix(in srgb, var(--accent) 60%, white);
+  --lp-cross: color-mix(in srgb, var(--ink) 74%, var(--open));
+  --lp-dots: color-mix(in srgb, var(--ink) 50%, var(--open));
+  --lp-bad: #ff7b7b;
+}
+.loopy { --lp-hint: var(--gold); --u: 1; }
+/* These themes' highlights are too close to the line. */
+:is([data-theme="dalliance"], [data-theme="ember"], [data-theme="ocean"]) .loopy { --lp-hint: #1f7a8c; }
+:is([data-theme="dalliance"], [data-theme="ember"])[data-mode="dark"] .loopy { --lp-hint: #4fc3d9; }
+[data-theme="ocean"] .loopy { --lp-hint: #d97706; }
+[data-theme="ocean"][data-mode="dark"] .loopy { --lp-hint: #fbbf24; }
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. --w and --h are the board's sides. */
+.lp-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.lp-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.lp-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.lp-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.lp-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) {
+  /* The board sits low, nearer the thumb. */
+  .lp-stage { margin-inline: -12px; place-items: end center; }
+}
+/* Wide: panel beside the board. loopy.ts uses the same query to choose which way up to cut it. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .lp-play {
+    --panel: 260px;
+    --board: minmax(0, min(860px, (100dvh - 78px) * var(--w) / var(--h)));
+    grid-template: minmax(0, 1fr) / var(--board) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .lp-stage { height: 100%; }
+  .lp-tools { grid-template-columns: repeat(3, 1fr); }
+  .loopy.left .lp-play { grid-template-columns: var(--panel) var(--board); }
+  .loopy.left .lp-panel { order: -1; }
+  .loopy .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+/* Everything drawn is in the board's own units, about one to an edge. --u makes it heavier on
+   boards so big that it would be thin. */
+.lp-board {
+  width: min(100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h);
+  touch-action: none; cursor: pointer; outline: none;
+}
+.lp-board path, .lp-legend path { fill: none; stroke-linecap: round; }
+.lp-face { fill: var(--open); }
+.lp-dot { fill: color-mix(in srgb, var(--ink) 58%, var(--open)); }
+
+.lp-line { stroke: var(--lp-dots); stroke-width: calc(0.046px * var(--u)); stroke-dasharray: 0 calc(0.145px * var(--u)); }
+.lp-glow, .lp-cross { visibility: hidden; }
+.lp-edge.line .lp-line { stroke: var(--lp-line); stroke-width: calc(0.17px * var(--u)); stroke-dasharray: none; }
+.lp-edge.none .lp-line { visibility: hidden; }
+.lp-edge.none .lp-cross { visibility: visible; stroke: var(--lp-cross); stroke-width: calc(0.055px * var(--u)); }
+
+/* Wrong, or part of a loop that leaves something out: thinner, as well as red. */
+.lp-edge.bad.line .lp-line { stroke: var(--lp-bad); stroke-width: calc(0.1px * var(--u)); }
+.lp-edge.bad.none .lp-cross { stroke: var(--lp-bad); stroke-width: calc(0.075px * var(--u)); }
+
+.lp-glow { stroke-width: calc(0.34px * var(--u)); }
+.lp-edge.near .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--accent) 28%, transparent); }
+.lp-edge.key .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--lp-hint) 55%, var(--open)); }
+.lp-edge.cursor .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--ink) 38%, transparent); stroke-width: calc(0.42px * var(--u)); }
+
+.lp-clue text { font-weight: 750; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+/* An underline. Browsers drop text-decoration at this scale. */
+.lp-clue path { visibility: hidden; stroke: var(--lp-bad); stroke-width: calc(0.045px * var(--u)); }
+.lp-clue.dim text { opacity: 0.42; }
+.lp-clue.bad text { fill: var(--lp-bad); }
+.lp-clue.bad path { visibility: visible; }
+.lp-dot.on { fill: var(--lp-line); }
+.lp-dot.red { fill: var(--lp-bad); }
+.lp-dot.bad { fill: var(--lp-bad); r: calc(0.13px * var(--u)); }
+.lp-dot.key { fill: var(--lp-hint); r: calc(0.15px * var(--u)); }
+.lp-face.key { fill: color-mix(in srgb, var(--lp-hint) 24%, var(--open)); }
+
+/* The inside of the loop fills in, and everything that isn't the loop goes. */
+.lp-board.solved { cursor: default; }
+.lp-board.solved .lp-face[data-inside] {
+  fill: color-mix(in srgb, var(--accent) 34%, var(--open));
+  animation: lp-win 0.6s var(--d, 0ms) ease-out backwards;
+}
+.lp-board.solved .lp-edge:not(.line), .lp-board.solved .lp-dot { opacity: 0; transition: opacity 0.4s 0.3s; }
+.lp-board.solved .lp-clue text { opacity: 0.5; transition: opacity 0.4s 0.3s; }
+@keyframes lp-win { from { fill: var(--open); } 45% { fill: color-mix(in srgb, var(--accent) 70%, var(--open)); } }
+
+/* ---------- New puzzle ---------- */
+.lp-picture { fill: none; stroke: currentColor; stroke-linecap: round; }
+.lp-picture path { stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
+.loopy .lp-kind { flex: none; gap: 8px; padding: 0 8px 0 7px; white-space: nowrap; }
+.loopy .lp-kind .lp-picture { width: 30px; height: 30px; border-radius: 7px; background: var(--open); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line); }
+.loopy .lp-kind svg:last-child { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+.lp-kind span span { margin-left: 4px; font-weight: 500; color: var(--ink-2); }
+/* On two lines. It takes what the icons leave. */
+@media (max-width: 520px) {
+  .loopy .lp-kind { flex: 1; min-width: 0; justify-content: flex-start; font-size: 14px; line-height: 1.2; text-align: left; }
+  .lp-kind > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lp-kind span span { display: block; margin: 0; font-size: 12px; }
+}
+
+/* The size, level, and Start stay in view while the types scroll. */
+.lp-new { width: min(94vw, 620px); overflow: hidden; }
+.lp-new .options-sheet { max-height: 88dvh; gap: 10px; padding-bottom: 16px; }
+.lp-new header { flex: none; }
+.lp-kinds {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px;
+  margin: 0 -8px; padding: 3px 8px;
+}
+.lp-kinds button {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 7px 3px;
+  border: 0; border-radius: 14px; background: none; color: var(--ink-2); cursor: pointer;
+  font-size: 12px; font-weight: 600; line-height: 1.15;
+}
+.lp-kinds button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.lp-kinds .lp-picture { width: 62px; height: 62px; flex: none; border-radius: 10px; background: var(--open); box-shadow: 0 0 0 1px var(--line); }
+.lp-kinds button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); color: var(--ink); }
+.lp-choices { flex: none; display: grid; gap: 8px; }
+.lp-choices .segmented button { flex: 1; padding: 0 6px; }
+@media (min-width: 560px) {
+  .lp-choices { grid-template-columns: 1fr 1fr auto; }
+  .lp-choices .btn { height: 40px; }
+}
+
+/* ---------- Legend ---------- */
+.lp-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.lp-legend li { display: flex; align-items: center; gap: 12px; }
+.lp-legend svg { flex: none; width: 48px; height: 24px; border-radius: 6px; background: var(--open); }
+.lp-legend b { flex: none; color: var(--ink); font-weight: 650; }
