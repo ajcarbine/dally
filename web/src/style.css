@@ -178,6 +178,7 @@ button { font: inherit; color: inherit; }
 .art-lightup .bulb { background: radial-gradient(circle, #fff 20%, var(--lu-lit) 72%); }
 .art-lightup .wall { background: var(--lu-wall); }
 .art-lightup svg { width: 90%; height: 90%; }
+.art-mahjong { position: relative; --w: 34px; --h: 46px; --d: 5px; --left: 0px; --top: 5px; width: 107px; height: 56px; }
 .art-loopy { width: 66%; height: 84%; fill: color-mix(in srgb, var(--ink) 62%, var(--open)); }
 .art-loopy path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .art-loopy .open { stroke: var(--lp-dots); stroke-width: 0.055; stroke-dasharray: 0 0.145; }

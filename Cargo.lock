@@ -484,6 +484,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-mahjong"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-minesweeper"
 version = "0.1.0"
 dependencies = [
@@ -542,6 +549,7 @@ version = "0.1.0"
 dependencies = [
  "dally-lightup",
  "dally-loopy",
+ "dally-mahjong",
  "dally-minesweeper",
  "dally-rubble",
  "dally-signpost",

@@ -16,6 +16,7 @@ crates/
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
   lightup/       Pure-Rust game core: generator and explaining solver, game state, tests
+  mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -367,6 +368,32 @@ Place lights so that every open square is lit, and no light shines on another. A
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps from light to ruled out to empty, Shift+Space goes the other way, L places a light, X rules a square out, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Mahjong Solitaire
+
+Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
+
+- **Dealing.** `crates/mahjong/src/deal.rs` takes the full stack apart face down, two free tiles at a time, then gives each pair its faces. Every board can be cleared, since that order clears it. The tests check this for every shape at every level.
+- **Levels.** What makes a board hard is how many tiles share a face. With two, there's no choice to get wrong. With four, you choose which to pair, and the wrong choice can block you.
+  - Easy: two of each, so any order of matches clears the board.
+  - Medium: a few faces have four, or more on a large board.
+  - Hard: as many as possible have four, as in a full set.
+  - Matching at random clears every Easy board, about 55% to 90% of Medium ones, and 35% to 80% of Hard ones, depending on the shape.
+- **Shapes.** Lantern, Pagoda, Gate, Butterfly, and Fortress are 8 or 9 tiles wide, for phones held upright. Bridge, Islands, Fish, and Turtle are for wider screens. The New board sheet leaves out any whose tiles would be too small to read on your screen. There are enough faces for 72 tiles at Easy and 108 at Medium, so Fortress and Fish start at Medium, and Turtle is always Hard.
+- **Adding a shape.** Shapes are data, in `crates/mahjong/src/shapes.txt`, and the top of the file explains the format. A new one needs no code. The tests check that it's sound. A saved game keeps its own copy of where its tiles are, so changing a shape never spoils one.
+- **Solver.** Once it's settled which tile goes with which, the order hardly matters: taking a free pair never hurts. So `solver.rs` searches over ways to pair each set of four, not over moves. It's exact, apart from a limit on how long it looks. The tests compare it with trying every move on small stacks.
+- **Tiles.** The 42 faces are an original set, in `web/src/tiles/`. They take their colors from the theme. No two differ only by color. The characters have small numerals and the winds have letters, so nobody has to read Chinese to play. The drawings aren't covered by the MIT license: see [License](#license).
+- **Telling layers apart.** Each layer is lighter than the one below, and sits a tile's thickness up and to the left, so the sides of every tile show. The colors on the faces are at least 4.5:1 against the tile in every theme, light and dark, down to the lowest layer.
+- **Play.**
+  - Tap a free tile to select it, then one that matches. Tap it again to let go of it. A tile that isn't free shakes.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint points out a pair that leaves a board you can still clear, then matches it if you ask. The cross, or Esc, dismisses it.
+  - If there's no way to clear the board from here, or no moves are left, Go back undoes to the latest point where there is one.
+  - Starting a new board by accident is fine: Restore last board brings the old one back.
+  - Options cover dimming the tiles that aren't free, and which side the buttons sit on.
+- **Looking at shapes.** `cargo run --release -p dally-mahjong --example shapes -- 1` draws every shape, and shows how often random play clears it and how long the solver takes. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or count of moves. Only the board you're on and your options are stored.
+- **Keyboard.** Arrow keys move between free tiles, Space selects or matches, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc clears the selection.
+
 ## Hearts and Spades
 
 Card games for you and three computer players: West, North, and East. They share a core, `crates/tricks`, and a table, `web/src/games/tricks.ts`. What differs is in `hearts.ts` and `spades.ts`.
@@ -408,7 +435,7 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Light Up, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Light Up, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
@@ -424,9 +451,10 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
+- **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back, bubble, and light notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, bubble, light, and Mahjong tile notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

@@ -3,9 +3,11 @@
 import { bubble } from "../bubble-sets";
 import { suits } from "../icons";
 import { light } from "../lights";
+import { face } from "../tiles";
 import { mountHearts } from "./hearts";
 import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
+import { mountMahjong } from "./mahjong";
 import { mountMinesweeper } from "./minesweeper";
 import { mountRubble } from "./rubble";
 import { mountSignpost } from "./signpost";
@@ -42,6 +44,12 @@ const loopyArt = () => {
   const numbers = [[0, 0, 3], [2, 0, 3], [1, 1, 2]].map(([x, y, n]) => `<text x="${x + 0.5}" y="${y + 0.7}">${n}</text>`);
   return `<svg class="art-loopy" viewBox="-.2 -.2 3.4 2.4" aria-hidden="true"><path class="open" d="M0 1H1M2 1H3M1 1V2M2 1V2"/>${dots.join("")}<path class="line" d="M0 0H1V1H2V0H3V2H0Z"/>${numbers.join("")}</svg>`;
 };
+
+/** Three tiles in a row, with one on top. */
+const mahjongArt = () =>
+  `<div class="art-mahjong">${[[0, 0, 0, 34], [1, 0, 0, 13], [2, 0, 0, 40], [0.5, 0, 1, 31]]
+    .map(([x, y, z, k], n) => `<i class="mj-tile" style="--x:${x};--y:${y};--z:${z};--l:${1 - z};z-index:${n}">${face(k)}</i>`)
+    .join("")}</div>`;
 
 const minesArt = () => {
   // A tiny frozen game: opened area with numbers, glazed tiles around it.
@@ -107,6 +115,7 @@ export const GAMES: Game[] = [
   { id: "hearts", name: "Hearts", about: "Take no points, or take them all.", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
   { id: "lightup", name: "Light Up", about: "Light every square, but never another light.", art: lightUpArt, mount: mountLightUp },
   { id: "loopy", name: "Loopy", about: "Draw one loop, on 18 kinds of board.", art: loopyArt, mount: mountLoopy },
+  { id: "mahjong", name: "Mahjong Solitaire", about: "Match free pairs to clear the stack.", art: mahjongArt, mount: mountMahjong },
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
   { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
