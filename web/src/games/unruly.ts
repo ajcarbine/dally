@@ -144,10 +144,6 @@ export function mountUnruly(root: HTMLElement): () => void {
   const shape = (k: number) => (wide.matches ? [...SIZES[count][k]].reverse() : SIZES[count][k]);
   const sizeOf = (g: Unruly) => Math.max(0, SIZES[count].findIndex(([a, b]) => a * b === g.width * g.height));
 
-  /** The rules aren't on the board, and differ with the colors, so a new one starts with them. */
-  const rules = () =>
-    `Equal colors per line, no ${count === 2 ? "three" : "two"} together${game.unique ? ", no matching lines" : ""}`;
-
   const lineName = (line: number) => (line < h ? "row" : "column");
   const LineName = (line: number) => (line < h ? "Row" : "Column");
   const inLine = (i: number, line: number) => (line < h ? Math.floor(i / w) === line : i % w === line - h);
@@ -288,7 +284,6 @@ export function mountUnruly(root: HTMLElement): () => void {
     build();
     paint();
     persist();
-    if (!game.canUndo && !game.canRedo) say(rules());
   }
 
   function newGame(k = sizeOf(game), level = game.level) {

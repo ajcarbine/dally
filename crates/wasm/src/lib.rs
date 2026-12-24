@@ -838,10 +838,6 @@ impl Unruly {
         self.game.puzzle().level as u8
     }
     #[wasm_bindgen(getter)]
-    pub fn unique(&self) -> bool {
-        self.game.rules().unique
-    }
-    #[wasm_bindgen(getter)]
     pub fn solved(&self) -> bool {
         self.game.solved()
     }
