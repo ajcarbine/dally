@@ -172,6 +172,12 @@ button { font: inherit; color: inherit; }
 .art-mines i { aspect-ratio: 1; border-radius: 22%; background: var(--tile-top); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 .art-mines i.o { background: var(--open); box-shadow: none; }
 .art-mines i b { display: grid; place-items: center; height: 100%; font-size: 12px; font-style: normal; font-weight: 800; }
+.art-loopy { width: 66%; height: 84%; fill: color-mix(in srgb, var(--ink) 62%, var(--open)); }
+.art-loopy path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.art-loopy .open { stroke: var(--lp-dots); stroke-width: 0.055; stroke-dasharray: 0 0.145; }
+.art-loopy .none { stroke: var(--lp-cross); stroke-width: 0.055; }
+.art-loopy .line { stroke: var(--lp-line); stroke-width: 0.17; }
+.art-loopy text { fill: var(--ink); font-size: 0.55px; font-weight: 750; text-anchor: middle; }
 .art-sudoku { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 44%; aspect-ratio: 1; }
 .art-sudoku i { background: var(--open); border-radius: 4px; display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--ink-2); font-size: 13px; }
 .art-cards { position: relative; width: 60%; height: 70%; }

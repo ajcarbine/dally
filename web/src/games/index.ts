@@ -1,6 +1,7 @@
 // Every game Dally has. The home screen and the routes both come from this list, so a new
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
 import { bubble } from "../bubble-sets";
+import { mountLoopy } from "./loopy";
 import { mountMinesweeper } from "./minesweeper";
 import { mountRubble } from "./rubble";
 import { mountSignpost } from "./signpost";
@@ -22,6 +23,14 @@ export interface Game {
   /** Being tried out: its address works, but it isn't on the home screen. */
   unlisted?: boolean;
 }
+
+const loopyArt = () => {
+  // Three squares by two, with the loop around all but one. One edge is ruled out, and the
+  // rest are undecided.
+  const dots = [0, 1, 2].flatMap((y) => [0, 1, 2, 3].map((x) => `<circle cx="${x}" cy="${y}" r=".07"/>`));
+  const numbers = [[0, 0, 3], [2, 0, 3], [1, 1, 2]].map(([x, y, n]) => `<text x="${x + 0.5}" y="${y + 0.7}">${n}</text>`);
+  return `<svg class="art-loopy" viewBox="-.2 -.2 3.4 2.4" aria-hidden="true"><path class="open" d="M0 1H1M2 1H3M1 1V2M2 1V2"/><path class="none" d="M1.4-.1l.2 .2M1.6-.1l-.2 .2"/>${dots.join("")}<path class="line" d="M0 0H1V1H2V0H3V2H0Z"/>${numbers.join("")}</svg>`;
+};
 
 const minesArt = () => {
   // A tiny frozen game: opened area with numbers, glazed tiles around it.
@@ -80,6 +89,7 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
+  { id: "loopy", name: "Loopy", about: "Draw one loop, on 18 kinds of board.", art: loopyArt, mount: mountLoopy },
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
   { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },

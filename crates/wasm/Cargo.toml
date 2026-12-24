@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+dally-loopy = { path = "../loopy" }
 dally-minesweeper = { path = "../minesweeper" }
 dally-rubble = { path = "../rubble" }
 dally-signpost = { path = "../signpost" }
