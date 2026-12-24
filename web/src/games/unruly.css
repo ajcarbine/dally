@@ -1,27 +1,30 @@
 /* ---------- Colors ---------- */
-/* Each theme has its own: a light and a dark of its hue, and a muted third in between them in
-   lightness. The third takes its hue from the theme's success, warning, or error color, apart
-   from Ember, which has only warm ones. Each is at least 2:1 from the others, for the common
-   kinds of color blindness too, so nothing depends on hue. Out here on the root because the
-   home screen's picture uses them. */
+/* Each theme has its own: a light and a dark of its hue, and a gold in between them in
+   lightness. Each is at least 2:1 from the others, for the common kinds of color blindness
+   too, so nothing depends on hue. Out here on the root because the home screen's picture
+   uses them. */
 :root,
-[data-theme="dalliance"] { --un-light: #f0d9a3; --un-dark: #4a3324; --un-medium: #71855f; }
-[data-theme="amethyst"] { --un-light: #e8cdf3; --un-dark: #46215c; --un-medium: #93763b; }
-[data-theme="ember"] { --un-light: #ffcf86; --un-dark: #6b2214; --un-medium: #4f8883; }
-[data-theme="ocean"] { --un-light: #b3e3f8; --un-dark: #113a6b; --un-medium: #bb7052; }
-[data-theme="sage"] { --un-light: #d6e7ac; --un-dark: #22452c; --un-medium: #b97468; }
+[data-theme="dalliance"] { --un-light: #f1e5c9; --un-dark: #4a3324; --un-medium: #c2983b; }
+[data-theme="amethyst"] { --un-light: #e8cdf3; --un-dark: #46215c; --un-medium: #b58c2c; }
+[data-theme="ember"] { --un-light: #f6e3c9; --un-dark: #6b2214; --un-medium: #c2983b; }
+[data-theme="ocean"] { --un-light: #b3e3f8; --un-dark: #113a6b; --un-medium: #b78d2e; }
+[data-theme="sage"] { --un-light: #d6e7ac; --un-dark: #22452c; --un-medium: #bc9234; }
 /* In dark mode the dark one has to stand out from an empty square, so all are lighter. */
 [data-mode="dark"],
-[data-theme="dalliance"][data-mode="dark"] { --un-light: #f3e2ba; --un-dark: #7d4f30; --un-medium: #899d76; }
-[data-theme="amethyst"][data-mode="dark"] { --un-light: #f0dcf8; --un-dark: #713c8f; --un-medium: #ab8e53; }
-[data-theme="ember"][data-mode="dark"] { --un-light: #ffdda6; --un-dark: #8c351f; --un-medium: #639b96; }
-[data-theme="ocean"][data-mode="dark"] { --un-light: #cdeefb; --un-dark: #1d5287; --un-medium: #d08365; }
-[data-theme="sage"][data-mode="dark"] { --un-light: #e2efc2; --un-dark: #356642; --un-medium: #d28b7e; }
+[data-theme="dalliance"][data-mode="dark"] { --un-light: #f6eace; --un-dark: #7d4f30; --un-medium: #c69c3f; }
+[data-theme="amethyst"][data-mode="dark"] { --un-light: #f0dcf8; --un-dark: #713c8f; --un-medium: #bf9537; }
+[data-theme="ember"][data-mode="dark"] { --un-light: #fae9ce; --un-dark: #8c351f; --un-medium: #c69c3f; }
+[data-theme="ocean"][data-mode="dark"] { --un-light: #cdeefb; --un-dark: #1d5287; --un-medium: #c2973a; }
+[data-theme="sage"][data-mode="dark"] { --un-light: #e2efc2; --un-dark: #356642; --un-medium: #c49a3d; }
 
 .unruly {
   --un-line: color-mix(in srgb, var(--ink) 20%, var(--open));
   --un-box: color-mix(in srgb, var(--ink) 62%, var(--open));
+  --un-hint: var(--gold);
 }
+/* These two themes' highlights are too close to the gold tiles. */
+:is([data-theme="dalliance"], [data-theme="ember"]) .unruly { --un-hint: #1f7a8c; }
+:is([data-theme="dalliance"], [data-theme="ember"])[data-mode="dark"] .unruly { --un-hint: #4fc3d9; }
 
 /* ---------- Layout ---------- */
 /* Narrow: board above, buttons in reach of the thumb. --w and --h are the board's sides. */
@@ -65,12 +68,12 @@
 }
 .un-board > div { display: contents; }
 .un { position: relative; container-type: size; background: var(--open); }
-.un-light { --fill: var(--un-light); }
-.un-medium { --fill: var(--un-medium); }
-.un-dark { --fill: var(--un-dark); }
+.un-light { --fill: var(--un-light); --un-x: #7f0c18; }
+.un-medium { --fill: var(--un-medium); --un-x: #7f0c18; }
+.un-dark { --fill: var(--un-dark); --un-x: #ffaca2; }
 
 /* The outline keeps the palest and darkest apart from empty. */
-.un-tile { position: absolute; inset: 0; background: var(--fill, transparent); transition: opacity 0.12s; }
+.un-tile { position: absolute; inset: 0; background: var(--fill, transparent); }
 .un-light > .un-tile, .un-medium > .un-tile, .un-dark > .un-tile, .un-colors i {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill) 48%, var(--ink));
 }
@@ -80,26 +83,23 @@
   border-color: color-mix(in srgb, var(--fill) 65%, black) color-mix(in srgb, var(--fill) 65%, white) color-mix(in srgb, var(--fill) 65%, white) color-mix(in srgb, var(--fill) 65%, black);
 }
 
-/* An X across a bad square, in the theme's own red. The mask is a little wider than the
-   strokes, which leaves a thin edge to keep it clear of every color. */
+/* An X from corner to corner of a bad square. No one red stands out from every color, so it's
+   a dark red on the light and gold, and a light red on the dark. Tiles are often a fraction of
+   a pixel off square, so it stretches, and reaches just past the edge to be sure to meet it. */
 .un.clash::before, .un.wrong::before {
-  --stroke: transparent 45.6%, var(--danger) 45.6% 54.4%, transparent 54.4%;
-  content: ""; position: absolute; inset: 0; z-index: 1;
-  background: linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke)), var(--open);
-  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4l16 16M20 4L4 20" stroke="%23000" stroke-width="4.4" stroke-linecap="round"/></svg>') center / 100% no-repeat;
+  content: ""; position: absolute; inset: -0.5px; z-index: 1;
+  background: var(--un-x);
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" preserveAspectRatio="none"><path d="M-1-1l26 26M25-1L-1 25" stroke="%23000" stroke-width="1.6"/></svg>') center / 100% 100% no-repeat;
 }
-/* Tapping through the colors can break a rule on the way, so this one waits a moment. */
-.un.clash::before { animation: un-appear 0.15s 0.6s both; }
-@keyframes un-appear { from { opacity: 0; } }
 
 /* A hint: the square, then what it follows from. */
 .un::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-.un.key { background: color-mix(in srgb, var(--gold) 26%, var(--open)); z-index: 1; }
-.un.key::after { border: 4px solid var(--gold); }
+.un.key { background: color-mix(in srgb, var(--un-hint) 26%, var(--open)); z-index: 1; }
+.un.key::after { border: 4px solid var(--un-hint); }
 .un.key > .un-tile { inset: 27%; }
 .un.dim > .un-tile { opacity: 0.3; }
 .un.cursor { outline: 3px solid var(--ink); outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--open); z-index: 2; }
-.un.cursor > .un-tile { inset: 5px; }
+.un.cursor > .un-tile, .un.cursor::before { inset: 5px; }
 
 .un-board.solved { cursor: default; }
 /* Each tile lights up in turn. Then the grid, outlines, and bevels go, which leaves the colors
