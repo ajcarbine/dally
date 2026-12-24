@@ -14,6 +14,9 @@ export type ThemeName = keyof typeof THEMES;
 export type Mode = "system" | "light" | "dark";
 export const MODES: Record<Mode, string> = { system: "Auto", light: "Light", dark: "Dark" };
 
+/** The colors of the ball that stands for a theme, for its `style`. */
+export const swatchStyle = (theme: ThemeName) => `--ball-a:${THEMES[theme].swatch[0]};--ball-b:${THEMES[theme].swatch[1]}`;
+
 export interface Appearance {
   theme: ThemeName;
   mode: Mode;
@@ -42,6 +45,10 @@ function apply() {
   root.dataset.theme = current.theme;
   root.dataset.mode = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
+  // The ball in the top bar. The ones in the Appearance sheet set their own.
+  const [a, b] = THEMES[current.theme].swatch;
+  root.style.setProperty("--ball-a", a);
+  root.style.setProperty("--ball-b", b);
   // Match the browser/OS chrome to the page background.
   const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

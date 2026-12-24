@@ -1,4 +1,5 @@
 import "./solitaire.css";
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons, suits } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
@@ -63,6 +64,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
           ${Object.entries(FAMILIES).map(([k, label]) => `<button data-family="${k}">${label}</button>`).join("")}
         </div>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="so-table" role="application" tabindex="0"></div>
       <div class="sr-only" aria-live="polite"></div>

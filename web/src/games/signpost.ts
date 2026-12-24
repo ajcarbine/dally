@@ -1,4 +1,5 @@
 import "./signpost.css";
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
@@ -80,6 +81,7 @@ export function mountSignpost(root: HTMLElement): () => void {
           ${SIZES.map((s) => `<button data-size="${s}" title="New ${s} by ${s} puzzle">${s}×${s}</button>`).join("")}
         </div>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="sp-play">
         <div class="sp-stage">

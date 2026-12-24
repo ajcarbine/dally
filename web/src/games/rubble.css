@@ -40,15 +40,9 @@
   /* Clear of the swipe at the bottom of the screen, and the ones at its sides. */
   .rb-panel { padding: 0 8px 12px; }
   .rb-tools { display: none; }
-  .rubble .topbar .btn { padding: 0 12px; }
 }
 @media (max-width: 520px) {
   .rb-stage { margin-inline: -8px; place-items: end center; }
-  .rubble .topbar { gap: 4px; }
-}
-@media (pointer: coarse) and (max-width: 350px) {
-  .rubble .topbar .btn { min-width: 36px; padding: 0 8px; }
-  .rubble .topbar .segmented button { padding: 0 6px; }
 }
 
 /* Wide: panel beside the board. */

@@ -1,6 +1,6 @@
+import { appearanceButton } from "./appearance";
 import { GAMES, type Game } from "./games";
 import { icons } from "./icons";
-import { appearance, MODES, setAppearance, THEMES, type Mode, type ThemeName } from "./theme";
 import { store } from "./ui";
 import { bindUpdate, updateHtml } from "./update";
 
@@ -73,56 +73,12 @@ export function renderHome(root: HTMLElement) {
         <div class="wordmark"><img src="/icon.svg" alt="" />Dally</div>
         <div class="header-actions">
           ${updateHtml}
-          <button class="btn ghost" data-act="appearance" aria-label="Appearance" title="Appearance">${icons.palette}</button>
+          ${appearanceButton}
         </div>
       </header>
       <ul class="shelf" role="list" aria-label="Games">${sorted(pins).map(cardHtml).join("")}</ul>
       <footer>Minesweeper, Signpost, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
-      <dialog class="options" aria-label="Appearance">
-        <div class="options-sheet appearance">
-          <header><h2>Appearance</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
-          <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
-            .map(
-              (t) =>
-                `<button class="swatch" data-theme-pick="${t}" title="${THEMES[t].label}" aria-label="${THEMES[t].label}" style="--a:${THEMES[t].swatch[0]};--b:${THEMES[t].swatch[1]}"></button>`,
-            )
-            .join("")}<span class="theme-name"></span></div>
-          <div class="segmented" role="group" aria-label="Light or dark">${(Object.keys(MODES) as Mode[])
-            .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
-            .join("")}</div>
-        </div>
-      </dialog>
     </main>`;
-  const syncAppearance = () => {
-    const { theme, mode } = appearance();
-    root.querySelectorAll<HTMLButtonElement>("[data-theme-pick]").forEach((b) =>
-      b.setAttribute("aria-pressed", String(b.dataset.themePick === theme)),
-    );
-    root.querySelectorAll<HTMLButtonElement>("[data-mode-pick]").forEach((b) =>
-      b.setAttribute("aria-pressed", String(b.dataset.modePick === mode)),
-    );
-    root.querySelector(".theme-name")!.textContent = THEMES[theme].label;
-  };
-  root.querySelectorAll<HTMLButtonElement>("[data-theme-pick]").forEach((b) =>
-    b.addEventListener("click", () => {
-      setAppearance({ theme: b.dataset.themePick as ThemeName });
-      syncAppearance();
-    }),
-  );
-  root.querySelectorAll<HTMLButtonElement>("[data-mode-pick]").forEach((b) =>
-    b.addEventListener("click", () => {
-      setAppearance({ mode: b.dataset.modePick as Mode });
-      syncAppearance();
-    }),
-  );
-  syncAppearance();
   bindUpdate(root);
   bindShelf(root.querySelector<HTMLElement>(".shelf")!, pins);
-
-  const dialog = root.querySelector("dialog")!;
-  root.querySelector('[data-act="appearance"]')!.addEventListener("click", () => dialog.showModal());
-  dialog.addEventListener("click", (e) => {
-    // The dialog itself is only hit on its backdrop.
-    if (e.target === dialog || (e.target as Element).closest('[data-act="close"]')) dialog.close();
-  });
 }

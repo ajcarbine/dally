@@ -101,10 +101,6 @@
 /* All nine placed: gray and flat, so it reads as finished. Still tappable, to find them on the board. */
 .su-pad .done:not([aria-pressed="true"]) { background: transparent; color: var(--ink-3); box-shadow: 0 0 0 1px var(--line); opacity: 0.45; }
 
-@media (max-width: 520px) {
-  .sudoku .topbar { gap: 4px; }
-  .sudoku .topbar .segmented button { padding: 0 8px; font-size: 13.5px; }
-}
 /* Roomy windows: a squarer keypad with bigger targets. */
 @media (min-width: 760px) and (min-height: 600px) {
   .su-play { --panel: 240px; }

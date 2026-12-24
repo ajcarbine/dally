@@ -50,7 +50,6 @@
 }
 @media (max-width: 520px) {
   .wf-stage { margin-inline: -8px; place-items: end center; }
-  .windfall .topbar { gap: 4px; }
 }
 
 /* Wide: panel beside the board. */
