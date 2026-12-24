@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 dally-lightup = { path = "../lightup" }
 dally-loopy = { path = "../loopy" }
+dally-mahjong = { path = "../mahjong" }
 dally-minesweeper = { path = "../minesweeper" }
 dally-rubble = { path = "../rubble" }
 dally-signpost = { path = "../signpost" }

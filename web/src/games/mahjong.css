@@ -1,0 +1,142 @@
+/* ---------- Colors ---------- */
+/* Each theme has its own tiles: the face, the colored back that shows along the bottom of its
+   sides, and four inks. The inks are at least 4.5:1 on the face, on the lowest layer too. Out here
+   on the root because the home screen's picture uses them. */
+:root,
+[data-theme="dalliance"] { --mj-face: #fffdf5; --mj-back: #a07c48; --mj-ink: #2c2825; --mj-red: #9c2a1b; --mj-green: #285f34; --mj-blue: #1f4c86; }
+[data-theme="amethyst"] { --mj-face: #fffaff; --mj-back: #83579c; --mj-ink: #30213a; --mj-red: #991a4c; --mj-green: #1b5a4a; --mj-blue: #523a9e; }
+[data-theme="ember"] { --mj-face: #fffaf0; --mj-back: #b9502a; --mj-ink: #3d2317; --mj-red: #9b220c; --mj-green: #455712; --mj-blue: #22506e; }
+[data-theme="ocean"] { --mj-face: #f9fdff; --mj-back: #1f78b0; --mj-ink: #14283f; --mj-red: #a02436; --mj-green: #085c51; --mj-blue: #0b509a; }
+[data-theme="sage"] { --mj-face: #fcfef4; --mj-back: #5f8450; --mj-ink: #24301f; --mj-red: #8f3619; --mj-green: #295e1d; --mj-blue: #265672; }
+[data-mode="dark"],
+[data-theme="dalliance"][data-mode="dark"] { --mj-face: #544d44; --mj-back: #a5844f; --mj-ink: #fbf4e8; --mj-red: #ffb3a1; --mj-green: #a5e0a4; --mj-blue: #a9d0ff; }
+[data-theme="amethyst"][data-mode="dark"] { --mj-face: #54465c; --mj-back: #9a6cb5; --mj-ink: #fbf0ff; --mj-red: #ffafcb; --mj-green: #9fe2cb; --mj-blue: #cbc0ff; }
+[data-theme="ember"][data-mode="dark"] { --mj-face: #594136; --mj-back: #c25a31; --mj-ink: #fff0e4; --mj-red: #ffb096; --mj-green: #cfdc84; --mj-blue: #a9d4ee; }
+[data-theme="ocean"][data-mode="dark"] { --mj-face: #364c66; --mj-back: #2d86bd; --mj-ink: #eef7ff; --mj-red: #ffb2ba; --mj-green: #92e4d3; --mj-blue: #a0d3ff; }
+[data-theme="sage"][data-mode="dark"] { --mj-face: #46543f; --mj-back: #729a61; --mj-ink: #f4fbec; --mj-red: #ffb99b; --mj-green: #b4e698; --mj-blue: #a8d8ee; }
+
+:root {
+  /* Lower layers are in the shade. */
+  --mj-shade: color-mix(in srgb, var(--mj-back) 60%, #000);
+  --mj-step: 6.5%;
+  --mj-line: color-mix(in srgb, var(--mj-back) 45%, #000);
+  --mj-side: color-mix(in srgb, var(--mj-face) 74%, var(--mj-back));
+  --mj-rim: var(--mj-line) 45%;
+  --mj-cast: rgba(0, 0, 0, 0.42);
+  --mj-pick: #0b62c4;
+  --mj-hint: #b3006b;
+}
+[data-mode="dark"] {
+  --mj-shade: #000;
+  --mj-step: 11%;
+  --mj-line: #0c0a08;
+  --mj-side: color-mix(in srgb, var(--mj-face) 70%, #fff);
+  /* Light along the edges, since a shadow hardly shows. */
+  --mj-rim: #fff 26%;
+  --mj-cast: rgba(0, 0, 0, 0.6);
+  --mj-pick: #7cc4ff;
+  --mj-hint: #ffd24a;
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. */
+.mj-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.mj-stage { display: grid; place-items: center; min-width: 0; min-height: 0; }
+.mj-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.mj-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mj-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) { .mj-stage { margin-inline: -10px; } }
+/* Wide: panel beside the board. mahjong.ts uses the same query to choose which shapes come first. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .mj-play { --panel: 220px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--panel); align-items: center; gap: 24px; }
+  .mj-stage { height: 100%; margin-inline: 0; }
+  .mj-tools { grid-template-columns: repeat(2, 1fr); }
+  .mahjong.left .mj-play { grid-template-columns: var(--panel) minmax(0, 1fr); }
+  .mahjong.left .mj-panel { order: -1; }
+  .mahjong .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Tiles ---------- */
+/* --w, --h, and --d are a tile's width, height, and thickness. Each layer is a thickness up and
+   to the left of the one below, so the right and bottom sides show. */
+.mj-board { position: relative; isolation: isolate; touch-action: manipulation; outline-offset: 6px; }
+.mj-tile {
+  position: absolute; width: var(--w); height: var(--h);
+  left: calc(var(--left) + var(--x) * var(--w) - var(--z) * var(--d));
+  top: calc(var(--top) + var(--y) * var(--h) - var(--z) * var(--d));
+  --top-face: color-mix(in srgb, var(--mj-shade) calc(var(--l) * var(--mj-step)), var(--mj-face));
+  --side: color-mix(in srgb, var(--mj-shade) calc(var(--l) * var(--mj-step)), var(--mj-side));
+  --edge: color-mix(in srgb, var(--mj-shade) calc(var(--l) * var(--mj-step)), var(--mj-back));
+  padding: calc(var(--w) * 0.05);
+  border-radius: calc(var(--w) * 0.13);
+  background: var(--top-face);
+  /* The sides, a sliver at a time, then the shadow on whatever's below. */
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--mj-rim), var(--top-face)),
+    calc(var(--d) * 0.14) calc(var(--d) * 0.14) 0 var(--side),
+    calc(var(--d) * 0.28) calc(var(--d) * 0.28) 0 var(--side),
+    calc(var(--d) * 0.42) calc(var(--d) * 0.42) 0 var(--side),
+    calc(var(--d) * 0.56) calc(var(--d) * 0.56) 0 var(--edge),
+    calc(var(--d) * 0.7) calc(var(--d) * 0.7) 0 var(--edge),
+    calc(var(--d) * 0.85) calc(var(--d) * 0.85) 0 var(--edge),
+    calc(var(--d) * 0.92) calc(var(--d) * 0.92) 0 0.8px var(--mj-line),
+    calc(var(--d) * 1.9) calc(var(--d) * 1.9) calc(var(--d) * 1.1) var(--mj-cast);
+  cursor: pointer;
+  transition: opacity 0.22s, scale 0.22s var(--ease), translate 0.15s var(--ease), visibility 0s;
+}
+.mj-tile svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.mj-tile.shut { cursor: default; }
+.dim .mj-tile.shut svg { opacity: 0.38; }
+
+/* Gone at once to the touch, and a moment later to the eye. */
+.mj-tile.gone { opacity: 0; scale: 1.12; visibility: hidden; pointer-events: none; transition: opacity 0.22s, scale 0.22s var(--ease), visibility 0s 0.22s; }
+
+/* Selected: lifted, and ringed. A hint's rings are dashed. */
+.mj-tile.picked { translate: calc(var(--d) * -0.6) calc(var(--d) * -0.6); }
+.mj-tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.mj-tile.picked::after { background: color-mix(in srgb, var(--mj-pick) 16%, transparent); box-shadow: inset 0 0 0 max(3px, calc(var(--w) * 0.07)) var(--mj-pick); }
+.mj-tile.hint::after { border: max(3px, calc(var(--w) * 0.07)) dashed var(--mj-hint); background: color-mix(in srgb, var(--mj-hint) 12%, transparent); }
+.mj-tile.cursor::after { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+/* ---------- Cleared ---------- */
+.mj-bloom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4%; --mj-face: var(--bg); }
+.mj-bloom i { width: min(17%, 110px); aspect-ratio: 3 / 4; animation: mj-bloom 0.7s calc(0.15s + var(--k) * 0.12s) var(--spring) backwards; transform-origin: 50% 100%; }
+.mj-bloom svg { width: 100%; height: 100%; }
+@keyframes mj-bloom { from { transform: scale(0); opacity: 0; } }
+
+/* ---------- New board ---------- */
+.mj-picture { flex: none; overflow: visible; }
+.mj-picture rect { fill: color-mix(in srgb, var(--mj-back) calc(16% + var(--l) * 24%), var(--mj-face)); stroke: var(--mj-line); stroke-width: 0.09; }
+.mahjong .mj-kind { flex: none; gap: 8px; padding: 0 8px 0 9px; white-space: nowrap; }
+.mahjong .mj-kind .mj-picture { width: 32px; height: 28px; }
+.mahjong .mj-kind > svg:last-child { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+.mj-kind span span { margin-left: 4px; font-weight: 500; color: var(--ink-2); }
+@media (max-width: 520px) { .mahjong .mj-kind { margin-right: auto; } }
+
+/* The level and Start stay in view while the shapes scroll. */
+.mj-new { width: min(94vw, 480px); overflow: hidden; }
+.mj-new .options-sheet { max-height: 88dvh; gap: 12px; }
+.mj-shapes {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 6px;
+  margin: 0 -8px; padding: 3px 8px;
+}
+.mj-shapes button {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 10px 4px 8px;
+  border: 0; border-radius: 14px; background: none; color: var(--ink-2); cursor: pointer;
+  font-size: 13px; font-weight: 600; line-height: 1.15;
+}
+.mj-shapes button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.mj-shapes button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); color: var(--ink); }
+.mj-shapes .mj-picture { width: 84px; height: 84px; }
+.mj-new .segmented { flex: none; }
+.mj-new .segmented button { flex: 1; }
+.mj-new .segmented button:disabled { opacity: 0.35; cursor: default; }
+.mj-new .btn.primary { flex: none; }
+
+/* ---------- Legend ---------- */
+.mj-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; color: var(--ink-2); }
+.mj-legend li { display: flex; align-items: center; gap: 5px; }
+.mj-legend i { flex: none; width: 27px; height: 36px; padding: 1.5px; border-radius: 4px; background: var(--mj-face); box-shadow: 0 0 0 1px var(--mj-line); }
+.mj-legend i:last-of-type { margin-right: 7px; }
+.mj-legend svg { display: block; width: 100%; height: 100%; }

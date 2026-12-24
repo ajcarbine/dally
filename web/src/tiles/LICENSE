@@ -1,0 +1,16 @@
+Mahjong tile artwork
+Copyright (c) 2026 We Deftly LLC. All rights reserved.
+
+This notice covers the drawings of tile faces in this folder: the characters,
+dots, bamboo, winds, dragons, flowers, and seasons, in every .svg file here, and
+any copy, rendering, or adaptation of them. That includes the copies inside a
+built version of Dally.
+
+They are not part of the software released under the MIT license in the LICENSE
+file at the root of this repository, and that license grants no rights in them.
+You may not copy, modify, distribute, or otherwise use them without written
+permission from We Deftly LLC.
+
+The script in this folder, index.ts, is code and is under the MIT license, as
+are the plain faces it draws itself. To build Dally without the artwork, delete
+the .svg files. Every tile then has a plain face.

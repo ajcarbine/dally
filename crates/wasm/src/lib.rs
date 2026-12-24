@@ -3,6 +3,7 @@
 
 use dally_lightup as lu;
 use dally_loopy as lp;
+use dally_mahjong as mj;
 use dally_minesweeper as ms;
 use dally_rubble as rb;
 use dally_signpost as sp;
@@ -1235,6 +1236,121 @@ impl LightUp {
             let head = [step.reason as u32, step.what as u32, dark, step.numbers.len() as u32];
             head.into_iter().chain(indices(step.numbers)).chain(indices(step.squares)).collect()
         })
+    }
+}
+
+/// Tiles are numbered from 0, in the same order throughout. Positions count half tiles.
+#[wasm_bindgen]
+pub struct Mahjong {
+    game: mj::Game,
+}
+
+/// Each tile's x, y, and layer.
+fn spots(spots: &[mj::Spot]) -> Vec<u8> {
+    spots.iter().flat_map(|s| [s.x, s.y, s.z]).collect()
+}
+
+#[wasm_bindgen]
+impl Mahjong {
+    /// `shape` is its place in `shapes()`; past the end is the first. `level`: 0 easy, 1 medium,
+    /// 2 hard, or the lowest the shape can have if that's higher.
+    #[wasm_bindgen(constructor)]
+    pub fn new(shape: usize, level: u8, seed_hi: u32, seed_lo: u32) -> Mahjong {
+        let level = mj::Level::from_u8(level).unwrap_or(mj::Level::Easy);
+        let shape = mj::shapes().get(shape).unwrap_or(&mj::shapes()[0]);
+        Mahjong { game: mj::Game::new(shape, level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// The names of the shapes to choose from.
+    pub fn shapes() -> Vec<String> {
+        mj::shapes().iter().map(|s| s.name.clone()).collect()
+    }
+    /// Where a shape's tiles are, as `spots` gives them.
+    #[wasm_bindgen(js_name = shapeSpots)]
+    pub fn shape_spots(shape: usize) -> Vec<u8> {
+        mj::shapes().get(shape).map_or(Vec::new(), |s| spots(&s.spots))
+    }
+    /// The easiest level a shape can have.
+    #[wasm_bindgen(js_name = lowestLevel)]
+    pub fn lowest_level(shape: usize) -> u8 {
+        mj::shapes().get(shape).map_or(0, |s| mj::Level::lowest(s.spots.len()) as u8)
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Mahjong> {
+        mj::Game::load(data).map(|game| Mahjong { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    /// Its place in `shapes()`, or undefined if it's no longer one of them.
+    #[wasm_bindgen(getter)]
+    pub fn shape(&self) -> Option<usize> {
+        self.game.shape()
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level() as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn won(&self) -> bool {
+        self.game.won()
+    }
+    /// Tiles are left, and no two of them can go.
+    #[wasm_bindgen(getter)]
+    pub fn stuck(&self) -> bool {
+        self.game.stuck()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Each tile's x, y, and layer, whether or not it's still there.
+    pub fn spots(&self) -> Vec<u8> {
+        spots(self.game.spots())
+    }
+    /// 0 to 8 are characters, 9 to 17 dots, 18 to 26 bamboo, 27 to 30 winds, 31 to 33 dragons,
+    /// 34 to 37 flowers, and 38 to 41 seasons.
+    pub fn faces(&self) -> Vec<u8> {
+        self.game.faces().to_vec()
+    }
+    /// The tiles still there.
+    pub fn left(&self) -> Vec<u32> {
+        indices(self.game.left().iter().collect())
+    }
+    /// The tiles that can go, given a match. (`free` is what releases the memory.)
+    #[wasm_bindgen(js_name = freeTiles)]
+    pub fn free_tiles(&self) -> Vec<u32> {
+        indices(self.game.free().iter().collect())
+    }
+
+    /// Take away two free tiles that match.
+    pub fn play(&mut self, a: usize, b: usize) -> bool {
+        self.game.play(a, b)
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Go back to the latest point the board can be cleared from.
+    pub fn rewind(&mut self) -> bool {
+        self.game.rewind()
+    }
+    /// Two tiles to take that leave a board that clears, or undefined if there's no way to clear it.
+    pub fn hint(&mut self) -> Option<Vec<u32>> {
+        self.game.hint().map(|p| indices(p.tiles().to_vec()))
     }
 }
 
