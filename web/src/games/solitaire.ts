@@ -1,6 +1,7 @@
 import "./solitaire.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
+import { cardElement, short, spoken, suitOf } from "../cards";
 import { icons, suits } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Solitaire } from "../wasm";
@@ -34,13 +35,6 @@ const KEYS = [
 const CELLS = 8, FOUNDATIONS = 12, WASTE = 16, STOCK = 17;
 const isColumn = (p: number) => p < CELLS;
 const isFoundation = (p: number) => p >= FOUNDATIONS && p < WASTE;
-
-const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
-const SUIT_NAMES = ["spades", "hearts", "clubs", "diamonds"];
-const suitOf = (c: number) => Math.floor(c / 13);
-// The last character asks for plain text, not an emoji.
-const short = (c: number) => `${RANKS[c % 13]}${"♠♥♣♦"[suitOf(c)]}\uFE0E`;
-const spoken = (c: number) => `${RANKS[c % 13]} of ${SUIT_NAMES[suitOf(c)]}`;
 
 const DRAG_PX = 6;
 const MOVE_MS = 240;
@@ -93,13 +87,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   let game!: Solitaire;
 
   /* ---------- Table ---------- */
-  const cards = Array.from({ length: 52 }, (_, c) => {
-    const el = document.createElement("div");
-    el.className = `so-card${suitOf(c) % 2 ? " red" : ""}`;
-    el.dataset.card = String(c);
-    el.innerHTML = `<div class="so-side"><span><b>${RANKS[c % 13]}</b>${suits[suitOf(c)]}</span>${suits[suitOf(c)]}</div>`;
-    return el;
-  });
+  const cards = Array.from({ length: 52 }, (_, c) => cardElement(c));
   const slots = Array.from({ length: 18 }, (_, p) => {
     const el = document.createElement("div");
     el.className = "so-slot";

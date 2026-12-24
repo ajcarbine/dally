@@ -15,6 +15,7 @@ crates/
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
+  tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -337,17 +338,48 @@ Draw a single closed loop along the edges. A number says how many of its cell's 
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps from line to ruled out to undecided, Shift+Space goes the other way, L draws a line, X rules an edge out, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Hearts and Spades
+
+Card games for you and three computer players: West, North, and East. They share a core, `crates/tricks`, and a table, `web/src/games/tricks.ts`. What differs is in `hearts.ts` and `spades.ts`.
+
+- **Hearts.** Take as few points as you can. Each heart is 1, and the Q♠ is 13.
+  - Pass three cards to the left, then to the right on the next hand, then across. On the fourth, everyone keeps theirs.
+  - The 2♣ leads, and no points can be played on the first trick unless there's nothing else. Hearts can't be led until one has been played, and the Q♠ doesn't count as one.
+  - Take every point, and everyone else gets 26 instead.
+  - The game ends when someone reaches 100, and the lowest score wins. Players can tie.
+- **Spades.** You and North are partners, against West and East. Spades are always trumps.
+  - Each player bids how many tricks they'll take, starting to the left of the dealer. Partners add their bids together. Making the total scores 10 for each trick bid, and missing it loses as much.
+  - Extra tricks are 1 point each, but every ten cost 100.
+  - A bid of nil is worth 100 if you take no tricks, and loses 100 if you take any. Those tricks count as extra, and don't help your partner's bid.
+  - Spades can't be led until one has been played.
+  - The game ends when a side reaches 500, and the higher score wins. If they're level, they play another hand.
+- **Shorter games.** An option ends Hearts at 50 and Spades at 250. A change waits for the next game if you've already started.
+- **Computer players.** `crates/tricks/src/player.rs` is Dally's own. For each card, a player deals out the cards it can't see at random, 240 times, tries each card it could play in every one of those deals, and plays the one that does best on average. Passing and bidding work in much the same way.
+  - The deals fit what it has seen: who has run out of a suit, which cards it passed and to whom, and what everyone bid.
+  - It gets a `View`, which has no one else's cards in it, and its random numbers come from that view too. The tests swap the hidden cards around and check that it still does the same thing.
+  - The players inside those deals follow a few fixed rules (`simple.rs`). The tests also use them as opponents, and check that the real ones beat them. To see by how much, run `cargo run --release -p dally-tricks --example match`.
+- **Play.**
+  - Tap a card to play it. On your turn, the cards you can play are raised, and the rest fade.
+  - On a phone held upright, your hand is in two rows, so there's room to tap each card.
+  - A finished trick stays for a moment, with the winning card outlined. Tap the table to move on sooner, or play your next card if it's your lead. An option waits for a tap every time.
+  - Cards passed to you are outlined until you play your first.
+  - Undo takes back your last card, and everything played since. Undo and redo are unlimited, go back through every hand, cover Start over, and survive closing the app. The computer players do the same again if you do.
+  - Hint says what a computer player would do in your place, going only by what you can see, and why. It does it if you ask. The cross, or Esc, dismisses it.
+  - Starting a new game by accident is fine: Go back returns to the old one, until you make a move in the new one.
+- **No record is kept.** The score lasts only as long as the game. Only the game you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space plays, picks, bids, or moves on, Enter presses the button under the table, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new game, Esc dismisses the hint. For screen readers, each card played is announced, and so is who took the trick.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, which opens from the ball in the theme's colors at the top right of the home screen and every game.
 
-Each theme has its own card back for Solitaire: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
+Each theme has its own card back for the card games: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
 ## Adding a game
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, and Loopy share. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 

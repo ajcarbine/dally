@@ -1,11 +1,14 @@
 // Every game Dally has. The home screen and the routes both come from this list, so a new
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
 import { bubble } from "../bubble-sets";
+import { suits } from "../icons";
+import { mountHearts } from "./hearts";
 import { mountLoopy } from "./loopy";
 import { mountMinesweeper } from "./minesweeper";
 import { mountRubble } from "./rubble";
 import { mountSignpost } from "./signpost";
 import { mountSolitaire } from "./solitaire";
+import { mountSpades } from "./spades";
 import { mountSudoku } from "./sudoku";
 import { mountUnruly } from "./unruly";
 import { mountWindfall } from "./windfall";
@@ -60,6 +63,10 @@ const sudokuArt = () =>
 const cardsArt = () =>
   `<div class="art-cards"><i style="left:4%;transform:rotate(-10deg)">A</i><i style="left:30%;color:var(--danger)">♥</i><i style="left:56%;transform:rotate(10deg)">K</i></div>`;
 
+/** Four cards to a trick, with the one that matters on top. */
+const trickArt = (cards: [string, number][]) =>
+  `<div class="art-trick">${cards.map(([rank, suit]) => `<i class="${suit % 2 ? "red" : ""}"><b>${rank}</b>${suits[suit]}</i>`).join("")}</div>`;
+
 const signpostArt = () => {
   // Turns are eighths, clockwise from up.
   const layout: [string, number][] = [["1", 2], ["2", 3], ["", 4], ["", 1], ["", 6], ["3", 4]];
@@ -89,11 +96,13 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
+  { id: "hearts", name: "Hearts", about: "Take no points, or take them all.", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
   { id: "loopy", name: "Loopy", about: "Draw one loop, on 18 kinds of board.", art: loopyArt, mount: mountLoopy },
   { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
   { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
+  { id: "spades", name: "Spades", about: "Bid your tricks, and count on your partner.", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },
   { id: "unruly", name: "Unruly", about: "Even colors in every row and column.", art: unrulyArt, mount: mountUnruly },
   { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall },
