@@ -116,8 +116,8 @@ const KEYS = [
 
 /** What phones have in Options instead of as buttons. */
 const PHONE_ACTIONS = `
-  <button class="btn rb-phone" data-act="restart">Start over</button>
-  <button class="btn rb-phone" data-act="new">New board</button>`;
+  <button class="btn phone" data-act="restart">Start over</button>
+  <button class="btn phone" data-act="new">New board</button>`;
 
 /** A length in bricks' widths, as CSS. */
 const u = (n: number) => `${n * 10}cqw`;
@@ -134,7 +134,7 @@ export function mountRubble(root: HTMLElement): () => void {
         <div class="segmented" role="group" aria-label="New board by level">
           ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} board">${name}</button>`).join("")}
         </div>
-        <button class="btn ghost rb-phone" data-act="pause"></button>
+        <button class="btn ghost phone" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
       </div>
       <div class="rb-play">
@@ -163,7 +163,7 @@ export function mountRubble(root: HTMLElement): () => void {
             ${tool("restart", icons.restart, "Start over")}
             ${tool("new", icons.refresh, "New", "N")}
           </div>
-          <div class="rb-pad" aria-hidden="true"></div>
+          <div class="pad" aria-hidden="true"></div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
@@ -174,7 +174,7 @@ export function mountRubble(root: HTMLElement): () => void {
   const screen = $(".rubble");
   const stage = $(".rb-stage");
   const boardEl = $(".rb-board");
-  const pad = $(".rb-pad");
+  const pad = $(".pad");
   const [top, wall, spares, bits, aimEl, paddleEl] = [
     ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle",
   ].map((sel) => $(sel));
@@ -366,7 +366,7 @@ export function mountRubble(root: HTMLElement): () => void {
     pauseBtns.forEach((b) => {
       b.disabled = !game.flying;
       if (b.title.startsWith(label)) return;
-      b.innerHTML = b.classList.contains("rb-phone") ? icon : `${icon}<span>${label}</span>`;
+      b.innerHTML = b.classList.contains("phone") ? icon : `${icon}<span>${label}</span>`;
       b.title = `${label} (Space)`;
       b.setAttribute("aria-label", label);
     });

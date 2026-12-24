@@ -11,7 +11,7 @@ crates/
   sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
   solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
-  windfall/      Pure-Rust game core: bubble shooter board, exact aiming, hints, game state, tests
+  windfall/      Pure-Rust game core: bubble shooter board, exact aiming, power-ups, hints, game state, tests
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
@@ -174,23 +174,41 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
 
-- **The ceiling.** On Medium and Hard, every fifth shot that pops nothing lowers the ceiling a row, and the bubbles with it. Marks on the ceiling fill with each miss, and turn red when one more would lower it. A shot that pops something never counts. On Easy, the ceiling stays where it is.
-- **No rush, and always a way back.** Nothing moves until you shoot, and you only get colors that are still on the board. If the ceiling pushes a bubble past the line, or there's no room for another shot, undo as far as you like. That raises the ceiling again too.
-- **Levels.** Easy has 6 rows and 4 colors, Medium has 8 rows and 5 colors, and Hard has 8 rows and 6 colors. On the first two, a bubble sometimes copies one beside it, which makes for bigger groups. The tests clear 100 boards at each level by following the hints, typically in 14, 22, and 42 shots, with the ceiling coming down on the harder two.
+- **Levels.** Harder levels have more colors, and take a more exact aim.
+
+  | | Colors | Rows in view | Rows out of sight | Rows come down | Power-ups |
+  |---|---|---|---|---|---|
+  | Easy | 4 | 5 | 3 | As you clear the lowest ones | 3 |
+  | Medium | 5 | 7 | 4 | Then, and every 5 misses | 4 |
+  | Hard | 6 | 8 | 5 | Then, and every 4 misses | 5 |
+
+- **Rows come down.** Some rows start out of sight above the ceiling. The next one shows through it, so you can tell when more are coming. They count toward clearing the board, but can't be hit or popped until they're in view.
+  - They come down by themselves when only the top few rows have any bubbles left.
+  - On Medium and Hard, shots that pop nothing bring everything down a row too. Marks on the ceiling fill with each miss, and turn red when one more would do it. A shot that pops something never counts. Once every row is in view, the ceiling itself comes down.
+- **Power-ups.** Nothing shows which bubbles hold one, and hints don't give it away. Pop the bubble or bring it down, and the power-up moves off the board: above the touch area on a phone, and beside the board on a wide screen. Tap it to load it. It goes before the colors in hand, which stay as they are. Swap puts it back. They don't need a match, and never stick. Options lists them.
+  - Bomb clears every bubble within two of where it lands.
+  - Matches any color pops every group it touches, even a single bubble.
+  - Clears a row takes the whole row of the bubble it hits.
+  - Clears a color takes every bubble in view with the color of the one it hits.
+- **Points.** A popped bubble is worth more in a bigger group, and one that falls is worth more still. A group of 3 makes 30, and a group of 6 makes 240. Bringing down 6 makes 420 more. They're only for the board you're on: a new board starts from 0, and undo takes them back.
+- **No rush, and always a way back.** Nothing moves until you shoot, and you only get colors that are in view. If a bubble comes down past the line, or there's no room for another shot, undo as far as you like. That takes everything back up again too, and puts power-ups back where they were.
+- **Balance.** The tests clear 100 boards at each level by following the hints, typically in 15, 20, and 27 shots. To compare the levels, including for a player whose aim is a little off, run `cargo run --release -p dally-windfall --example levels`.
 - **Aiming.** `crates/windfall/src/board.rs` works out where a shot goes exactly, bounces included. The aim line and the shot use the same code, so a bubble lands where the line says.
 - **Gaps.** A bubble squishes smaller while it moves, so it can slip through a gap one bubble wide, if the angle is right. It's 70% of full width on Easy, 75% on Medium, and 80% on Hard, so harder levels take a more exact aim. The bubbles on the board stay full size.
 - **Bubbles.** Each theme has its own set: marbles for Dalliance, cut gems for Amethyst, paper lanterns for Ember, soap bubbles for Ocean, and blossoms for Sage. They're SVG symbols in `web/src/bubble-sets/`, and `index.ts` there swaps the set with the theme. In every set, the six colors also differ in shape or pattern, and the colors were adjusted to stay apart for the common kinds of color blindness. The drawings aren't covered by the MIT license: see [License](#license).
 - **Play.**
   - Press or drag on the board to aim, and let go to shoot. Drag back below the line to call it off. With a mouse, the line follows the pointer, and a click shoots.
+  - Phones have a touch area below the board, or beside it when held sideways, so your thumb stays off the board. Drag sideways to aim, and let go to shoot. The line starts from where you last aimed, and a slow drag turns it less, for an exact shot. Slide off its top or bottom to call it off, and tap to swap.
   - The small bubble is the next one. Tap below the line, or Swap, to trade it for the one you're about to shoot.
+  - On an upright phone, New board is in Options with Start over. Everywhere else, New is a button.
   - On Easy, a pale bubble shows where yours will land. On Medium and Hard there's only the line.
   - A red line with a cross means there's no room for the bubble there.
   - Undo and redo are unlimited, cover Start over, and survive closing the app. The same shot always deals the same next bubble, so undo doesn't change your luck.
-  - Hint shows the shot that clears the most right now, then takes it if you ask. The cross, or Esc, dismisses it.
+  - Hint shows the shot that clears the most right now, with a ring around the bubble or power-up it's for. Press it again to take the shot. The cross, or Esc, dismisses it. On an upright phone, your next move does.
   - Starting a new board by accident is fine: Restore last board brings the old one back.
-  - With reduced motion on, bubbles land, pop, and fall without the animation, and the ceiling moves in one step.
-- **No record is kept.** There's no timer or score, and misses count only toward the ceiling on the board you're playing. Undo and Start over cost nothing. Only the board you're on and your options are stored.
-- **Keyboard.** Left and right aim, Shift makes that finer, Space shoots, S swaps, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc dismisses the hint or the aim line.
+  - With reduced motion on, bubbles land, pop, and fall without the animation, and rows come down in one step.
+- **No record is kept.** There's no timer or high score, and points aren't kept after the board. Undo and Start over cost nothing. Only the board you're on, with its points, and your options are stored.
+- **Keyboard.** Left and right aim, Shift makes that finer, Space shoots, S swaps, 1 to 5 load a power-up, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, Esc dismisses the hint or the aim line.
 
 ## Rubble
 
