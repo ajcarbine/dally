@@ -229,22 +229,6 @@ export function mountUnruly(root: HTMLElement): () => void {
     screen.classList.toggle("left", options.left);
   }
 
-  function flash(list: Iterable<number>, kind: "changed" | "deny") {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    for (const i of list) {
-      const tile = cells[i].firstElementChild!;
-      tile.getAnimations().forEach((a) => a.cancel());
-      if (kind === "changed") {
-        tile.animate([{ transform: "scale(0.7)" }, { transform: "none" }], { duration: 180, easing: "ease-out" });
-      } else {
-        tile.animate(
-          [{ transform: "none" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "none" }],
-          { duration: 180 },
-        );
-      }
-    }
-  }
-
   /** Drop whatever was being pointed out. */
   function quiet() {
     hint = null;
@@ -345,10 +329,7 @@ export function mountUnruly(root: HTMLElement): () => void {
 
   function put(i: number, color: number) {
     if (game.solved) return;
-    if (givens[i]) {
-      flash([i], "deny");
-      return announce("Given");
-    }
+    if (givens[i]) return announce("Given");
     // Getting to a later color takes a few taps, but only one undo.
     const now = performance.now();
     const again = lastTap?.cell === i && now - lastTap.at < TAPS_MS;
@@ -358,7 +339,6 @@ export function mountUnruly(root: HTMLElement): () => void {
     if (before === color) return;
     lastTap = moved ? { cell: i, at: now } : null;
     changed(i);
-    flash([i], "changed");
     if (keys) announce(color ? name(color) : "Empty");
   }
 
@@ -368,9 +348,7 @@ export function mountUnruly(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (!touched.length) return;
-    changed(touched[0]);
-    flash(touched, "changed");
+    if (touched.length) changed(touched[0]);
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());

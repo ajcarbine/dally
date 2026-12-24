@@ -261,11 +261,12 @@ Fill the grid so that every row and column has the same number of each color, wi
   - Easy: neighbors and counting.
   - Medium: also whole lines with one of a color left to place, or that would match another line.
   - Hard: also whole lines with two of a color left to place.
-- **Telling them apart.** Each theme has a light and a dark of its own hue, in light mode and dark. The third color is a muted one that contrasts with them, such as sage green for Dalliance and terracotta for Sage, in between them in lightness. All three are at least 2:1 apart, for the common kinds of color blindness too. As in the original, a thin bevel inside a square means it was given.
+- **Telling them apart.** Each theme has a light and a dark of its own hue, in light mode and dark. The third color is gold in every theme, in between them in lightness. All three are at least 2:1 apart, for the common kinds of color blindness too. As in the original, a thin bevel inside a square means it was given.
 - **Play.**
   - Tap a square to step through the colors and back to empty. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
   - Drag from a square to copy its color to the empty squares you pass over. Drag from an empty one to clear. Neither replaces one color with another.
   - Squares that break a rule together are marked with an X. So are the wrong ones that Check finds.
+  - Nothing on the board is animated until you solve it, so every tap shows at once.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint works in steps: where to look, then why, then it fills the square if you ask. The cross, or Esc, dismisses it.
   - Check says whether any square so far is wrong. Nothing is checked unless you ask, apart from the broken rules.
