@@ -1,17 +1,16 @@
 /* ---------- Colors ---------- */
-/* An edge's three states differ in shape as well as shade: a solid line, a small cross, and
-   faint dots. Out here on the root because the home screen's picture uses them. */
+/* An edge's three states differ in shape as well as shade: a solid line, dots, and nothing at
+   all. The dots are all that sets an undecided edge apart from a ruled-out one, so they can't be
+   too faint. Out here on the root because the home screen's picture uses them. */
 :root {
   --lp-line: color-mix(in srgb, var(--accent) 55%, var(--ink));
-  --lp-cross: color-mix(in srgb, var(--ink) 62%, var(--open));
-  --lp-dots: color-mix(in srgb, var(--ink) 42%, var(--open));
+  --lp-dots: color-mix(in srgb, var(--ink) 56%, var(--open));
   --lp-bad: #c8102e;
 }
 [data-mode="dark"] {
-  /* Thin marks look dimmer on dark, so all three are further from the board. */
+  /* Thin marks look dimmer on dark, so both are further from the board. */
   --lp-line: color-mix(in srgb, var(--accent) 60%, white);
-  --lp-cross: color-mix(in srgb, var(--ink) 74%, var(--open));
-  --lp-dots: color-mix(in srgb, var(--ink) 50%, var(--open));
+  --lp-dots: color-mix(in srgb, var(--ink) 60%, var(--open));
   --lp-bad: #ff7b7b;
 }
 .loopy { --lp-hint: var(--gold); --u: 1; }
@@ -55,18 +54,19 @@
   touch-action: none; cursor: pointer; outline: none;
 }
 .lp-board path, .lp-legend path { fill: none; stroke-linecap: round; }
-.lp-face { fill: var(--open); }
-.lp-dot { fill: color-mix(in srgb, var(--ink) 58%, var(--open)); }
+/* The stroke covers the hairline between two faces, which shows once the edge there is erased. */
+.lp-face { fill: var(--open); stroke: var(--open); stroke-width: calc(0.05px * var(--u)); }
+.lp-dot { fill: color-mix(in srgb, var(--ink) 66%, var(--open)); }
 
 .lp-line { stroke: var(--lp-dots); stroke-width: calc(0.046px * var(--u)); stroke-dasharray: 0 calc(0.145px * var(--u)); }
-.lp-glow, .lp-cross { visibility: hidden; }
+.lp-glow { visibility: hidden; }
 .lp-edge.line .lp-line { stroke: var(--lp-line); stroke-width: calc(0.17px * var(--u)); stroke-dasharray: none; }
 .lp-edge.none .lp-line { visibility: hidden; }
-.lp-edge.none .lp-cross { visibility: visible; stroke: var(--lp-cross); stroke-width: calc(0.055px * var(--u)); }
 
-/* Wrong, or part of a loop that leaves something out: thinner, as well as red. */
+/* Wrong, or part of a loop that leaves something out: thinner, as well as red.
+   If it was ruled out, its dots come back, heavier. */
 .lp-edge.bad.line .lp-line { stroke: var(--lp-bad); stroke-width: calc(0.1px * var(--u)); }
-.lp-edge.bad.none .lp-cross { stroke: var(--lp-bad); stroke-width: calc(0.075px * var(--u)); }
+.lp-edge.bad.none .lp-line { visibility: visible; stroke: var(--lp-bad); stroke-width: calc(0.085px * var(--u)); }
 
 .lp-glow { stroke-width: calc(0.34px * var(--u)); }
 .lp-edge.near .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--accent) 28%, transparent); }
@@ -83,17 +83,21 @@
 .lp-dot.red { fill: var(--lp-bad); }
 .lp-dot.bad { fill: var(--lp-bad); r: calc(0.13px * var(--u)); }
 .lp-dot.key { fill: var(--lp-hint); r: calc(0.15px * var(--u)); }
-.lp-face.key { fill: color-mix(in srgb, var(--lp-hint) 24%, var(--open)); }
+.lp-face.key { fill: color-mix(in srgb, var(--lp-hint) 24%, var(--open)); stroke: none; }
 
 /* The inside of the loop fills in, and everything that isn't the loop goes. */
 .lp-board.solved { cursor: default; }
 .lp-board.solved .lp-face[data-inside] {
-  fill: color-mix(in srgb, var(--accent) 34%, var(--open));
+  --in: color-mix(in srgb, var(--accent) 34%, var(--open));
+  fill: var(--in); stroke: var(--in);
   animation: lp-win 0.6s var(--d, 0ms) ease-out backwards;
 }
 .lp-board.solved .lp-edge:not(.line), .lp-board.solved .lp-dot { opacity: 0; transition: opacity 0.4s 0.3s; }
 .lp-board.solved .lp-clue text { opacity: 0.5; transition: opacity 0.4s 0.3s; }
-@keyframes lp-win { from { fill: var(--open); } 45% { fill: color-mix(in srgb, var(--accent) 70%, var(--open)); } }
+@keyframes lp-win {
+  from { fill: var(--open); stroke: var(--open); }
+  45% { fill: color-mix(in srgb, var(--accent) 70%, var(--open)); stroke: color-mix(in srgb, var(--accent) 70%, var(--open)); }
+}
 
 /* ---------- New puzzle ---------- */
 .lp-picture { fill: none; stroke: currentColor; stroke-linecap: round; }
@@ -134,7 +138,7 @@
 }
 
 /* ---------- Legend ---------- */
-.lp-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.lp-legend { --u: 1; grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
 .lp-legend li { display: flex; align-items: center; gap: 12px; }
 .lp-legend svg { flex: none; width: 48px; height: 24px; border-radius: 6px; background: var(--open); }
 .lp-legend b { flex: none; color: var(--ink); font-weight: 650; }

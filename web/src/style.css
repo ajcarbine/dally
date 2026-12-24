@@ -175,7 +175,6 @@ button { font: inherit; color: inherit; }
 .art-loopy { width: 66%; height: 84%; fill: color-mix(in srgb, var(--ink) 62%, var(--open)); }
 .art-loopy path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .art-loopy .open { stroke: var(--lp-dots); stroke-width: 0.055; stroke-dasharray: 0 0.145; }
-.art-loopy .none { stroke: var(--lp-cross); stroke-width: 0.055; }
 .art-loopy .line { stroke: var(--lp-line); stroke-width: 0.17; }
 .art-loopy text { fill: var(--ink); font-size: 0.55px; font-weight: 750; text-anchor: middle; }
 .art-sudoku { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 44%; aspect-ratio: 1; }

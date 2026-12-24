@@ -36,7 +36,7 @@ const OPTIONS = {
 const KEYS = [
   ["Arrows", "Move"],
   ["Space / Shift+Space", "Next / previous state"],
-  ["L / X", "Line / cross"],
+  ["L / X", "Line / rule out"],
   ["Backspace", "Clear"],
   ["U / R", "Undo / redo"],
   ["H", "Hint"],
@@ -89,6 +89,7 @@ export function mountLoopy(root: HTMLElement): () => void {
   const tool = (act: string, icon: string, label: string, key: string) =>
     `<button class="btn" data-act="${act}" title="${label} (${key})">${icon}<span>${label}</span></button>`;
   const pictures = KINDS.map((_, k) => picture(k));
+  const ends = `<circle class="lp-dot" cx="-.5" r=".062"/><circle class="lp-dot" cx=".5" r=".062"/>`;
 
   root.innerHTML = `
     <main class="screen game loopy">
@@ -117,13 +118,13 @@ export function mountLoopy(root: HTMLElement): () => void {
         OPTIONS,
         `<button class="btn" data-act="restart">Start over</button>
          <ul class="lp-legend">
-           <li><svg viewBox="-.6 -.3 1.2 .6">${edgeHtml("", -0.5, 0, 0.5, 0)}</svg> Undecided</li>
+           <li><svg viewBox="-.6 -.3 1.2 .6">${edgeHtml("", -0.5, 0, 0.5, 0)}${ends}</svg> Undecided</li>
            <li><svg viewBox="-.6 -.3 1.2 .6">${edgeHtml("line", -0.5, 0, 0.5, 0)}</svg> Line</li>
-           <li><svg viewBox="-.6 -.3 1.2 .6">${edgeHtml("none", -0.5, 0, 0.5, 0)}</svg> Ruled out</li>
-           <li><b>Tap</b> Line, cross, clear</li>
-           <li><b>Hold or right-click</b> Cross, line, clear</li>
-           <li><b>Drag</b> Several lines, or erase them</li>
-           <li><b>Right-drag</b> Several crosses</li>
+           <li><svg viewBox="-.6 -.3 1.2 .6">${edgeHtml("none", -0.5, 0, 0.5, 0)}${ends}</svg> Ruled out</li>
+           <li><b>Tap</b> Line, ruled out, undecided</li>
+           <li><b>Hold or right-click</b> Ruled out, line, undecided</li>
+           <li><b>Drag</b> Several lines, or clear them</li>
+           <li><b>Right-drag</b> Rule out several</li>
          </ul>`,
         KEYS,
       )}
@@ -204,7 +205,7 @@ export function mountLoopy(root: HTMLElement): () => void {
       const corners = [...faces.subarray(i + 1, i + 1 + faces[i])].map((d) => `${f2(dots[d * 2])},${f2(dots[d * 2 + 1])}`);
       html += `<polygon class="lp-face" points="${corners.join(" ")}"/>`;
     }
-    edges.forEach((e) => (html += edgeHtml("", e.ax, e.ay, e.bx, e.by, u)));
+    edges.forEach((e) => (html += edgeHtml("", e.ax, e.ay, e.bx, e.by)));
     ways.forEach((_, d) => (html += `<circle class="lp-dot" cx="${f2(dots[d * 2])}" cy="${f2(dots[d * 2 + 1])}" r="${f2(0.062 * u)}"/>`));
     clues.forEach((clue, f) => {
       if (clue === BLANK) return;
@@ -385,7 +386,7 @@ export function mountLoopy(root: HTMLElement): () => void {
 
   function put(e: number, what: number) {
     if (game.solved) return;
-    // A cross takes two taps, but only one undo.
+    // Ruling out takes two taps, but only one undo.
     const now = performance.now();
     const again = lastTap?.edge === e && now - lastTap.at < TAPS_MS;
     const before = game.board()[e];
@@ -489,9 +490,10 @@ export function mountLoopy(root: HTMLElement): () => void {
   }
 
   /* ---------- Pointer ---------- */
-  // A press that stays put steps its edge through line, cross, and clear. One that moves draws
-  // along the edges it follows, from dot to dot, and goes back over them to take them away. If
-  // the first is already a line, it erases instead. The right button does the same with crosses.
+  // A press that stays put steps its edge through line, ruled out, and undecided. One that moves
+  // draws along the edges it follows, from dot to dot, and goes back over them to take them away.
+  // If the first is already a line, it clears them instead. The right button rules edges out the
+  // same way.
   interface Drag {
     id: number;
     edge: number;
@@ -625,7 +627,7 @@ export function mountLoopy(root: HTMLElement): () => void {
     if (held) return;
     if (along.length) {
       lastTap = null;
-      // Erasing only takes away what it's for: lines, or crosses.
+      // Clearing only takes away what it's for: lines, or ruling out.
       const board = game.board();
       const all = what === OPEN ? along.filter((i) => board[i] === (right ? NONE : LINE)) : along;
       if (game.fill(Uint32Array.from(all), what)) return changed(all.at(-1));
@@ -780,10 +782,8 @@ export function mountLoopy(root: HTMLElement): () => void {
   };
 }
 
-/** One edge: what shows it's near, being hinted at, or under the cursor, then its line and its cross. */
-function edgeHtml(state: string, ax: number, ay: number, bx: number, by: number, u = 1): string {
+/** One edge: what shows it's near, being hinted at, or under the cursor, then its line. */
+function edgeHtml(state: string, ax: number, ay: number, bx: number, by: number): string {
   const line = `M${f2(ax)} ${f2(ay)}L${f2(bx)} ${f2(by)}`;
-  const [x, y, r] = [(ax + bx) / 2, (ay + by) / 2, 0.11 * u];
-  const cross = `M${f2(x - r)} ${f2(y - r)}L${f2(x + r)} ${f2(y + r)}M${f2(x + r)} ${f2(y - r)}L${f2(x - r)} ${f2(y + r)}`;
-  return `<g class="lp-edge ${state}"><path class="lp-glow" d="${line}"/><path class="lp-line" d="${line}"/><path class="lp-cross" d="${cross}"/></g>`;
+  return `<g class="lp-edge ${state}"><path class="lp-glow" d="${line}"/><path class="lp-line" d="${line}"/></g>`;
 }
