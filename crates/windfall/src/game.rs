@@ -1,29 +1,38 @@
-//! Playable game state: shooting, swapping, the ceiling, unlimited undo and
-//! redo, and hints. Nothing here keeps score.
+//! Playable game state: shooting, swapping, power-ups, points, the ceiling,
+//! unlimited undo and redo, and hints. Points are only for the board in play.
 
-use crate::board::{exists, neighbors, row_len, Board, Trace, CELLS, LIMIT, ROWS, SHOOTER, WIDTH};
+use crate::board::{exists, neighbors, Board, Cleared, Power, Trace, CELLS, LIMIT, ROWS, SHOOTER, WIDTH};
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 2;
+const SAVE_VERSION: u8 = 3;
+/// The most power-ups a board can hold.
+const MOST: usize = 5;
 
 /// How a level's boards are dealt.
 struct Level {
+    /// Rows in view at the start.
     rows: usize,
+    /// Rows above those, out of sight.
+    hidden: usize,
+    /// Hidden rows come down whenever fewer than this many are in view.
+    keep: usize,
     colors: u8,
     /// How often, in percent, a bubble copies one beside it.
     clumps: usize,
-    /// How many shots can pop nothing before the ceiling lowers by a row. 0 if
+    /// How many shots can pop nothing before everything comes down a row. 0 if
     /// it never does.
     patience: u8,
     /// How wide a bubble is while it moves. The smaller it is, the less exact
     /// the aim through a gap has to be.
     size: f64,
+    /// How many bubbles hold a power-up.
+    powers: usize,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { rows: 6, colors: 4, clumps: 20, patience: 0, size: 0.7 },
-    Level { rows: 8, colors: 5, clumps: 20, patience: 5, size: 0.75 },
-    Level { rows: 8, colors: 6, clumps: 0, patience: 5, size: 0.8 },
+    Level { rows: 5, hidden: 3, keep: 4, colors: 4, clumps: 20, patience: 0, size: 0.7, powers: 3 },
+    Level { rows: 7, hidden: 4, keep: 5, colors: 5, clumps: 20, patience: 5, size: 0.75, powers: 4 },
+    Level { rows: 8, hidden: 5, keep: 7, colors: 6, clumps: 20, patience: 4, size: 0.8, powers: 5 },
 ];
 
 /// Degrees between the shots a hint considers.
@@ -32,21 +41,48 @@ const SWEEP: f64 = 0.25;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct State {
     board: Board,
+    /// Bubbles that hold a power-up: the cell, and which it is. Then it's 0 once
+    /// the bubble is gone.
+    held: [(u8, u8); MOST],
+    /// Power-ups that were freed but don't fit in the hand yet. 0 is none.
+    waiting: [u8; MOST],
     /// The bubble to shoot, then the one after it. 0 once the board is clear.
     hand: [u8; 2],
     /// How many bubbles have been dealt. It picks the next one, so undoing and
     /// shooting again deals the same.
     dealt: u32,
-    /// Shots that popped nothing since the ceiling last moved.
+    /// Shots that popped nothing since they last brought everything down.
     misses: u8,
-    /// Rows the ceiling has come down.
-    lowered: u8,
+    points: u32,
 }
 
 impl State {
-    /// The ceiling has pushed a bubble past the last row.
+    /// A bubble has come down past the last row.
     fn over(&self) -> bool {
-        self.board.depth() + self.lowered as usize > ROWS
+        self.board.depth() > ROWS
+    }
+
+    /// Take the power-ups out of these cells.
+    fn free(&mut self, cells: impl Iterator<Item = usize>) -> Vec<(usize, u8)> {
+        let mut freed = Vec::new();
+        for cell in cells {
+            for (at, power) in self.held.iter_mut().filter(|(at, power)| *at as usize == cell && *power != 0) {
+                freed.push((*at as usize, std::mem::take(power)));
+            }
+        }
+        let mut places = self.waiting.iter_mut().filter(|w| **w == 0);
+        for (&(_, power), place) in freed.iter().zip(&mut places) {
+            *place = power;
+        }
+        freed
+    }
+
+    /// The next one waiting, if there is one.
+    fn take_waiting(&mut self) -> Option<u8> {
+        let first = self.waiting[0];
+        self.waiting.rotate_left(1);
+        self.waiting[MOST - 1] = 0;
+        (first != 0).then_some(first)
     }
 }
 
@@ -56,10 +92,19 @@ pub struct Outcome {
     pub color: u8,
     pub path: Vec<(f64, f64)>,
     pub cell: usize,
-    pub popped: Vec<usize>,
-    pub dropped: Vec<usize>,
-    /// The ceiling came down a row after it.
-    pub lowered: bool,
+    pub cleared: Cleared,
+    /// The power-ups it freed: the cell each was in, and the bubble it now is.
+    pub freed: Vec<(usize, u8)>,
+    pub points: u32,
+    /// Rows that everything came down after it.
+    pub rows: u8,
+}
+
+/// Each popped bubble is worth more in a bigger group, and each one that falls
+/// is worth more still.
+fn worth(cleared: &Cleared) -> u32 {
+    let (popped, dropped) = (cleared.popped.len() as u32, cleared.dropped.len() as u32);
+    10 * (popped * popped.saturating_sub(2).max(1) + dropped * (dropped + 1))
 }
 
 /// A good shot.
@@ -70,7 +115,7 @@ pub struct Hint {
     pub swap: bool,
     /// How many bubbles it clears, the one shot included.
     pub clears: usize,
-    /// How many of its color it would join, itself included.
+    /// How many of its color it would join, itself included. 0 for a power-up.
     pub group: usize,
 }
 
@@ -88,18 +133,30 @@ impl Game {
     /// `level` is 0 to 2, easiest first.
     pub fn new(level: u8, seed: u64) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
-        let Level { rows, colors, clumps, .. } = LEVELS[level as usize];
+        let Level { rows, hidden, colors, clumps, powers, .. } = LEVELS[level as usize];
         let mut rng = Rng::new(seed);
-        let mut board = Board([0; CELLS]);
-        for cell in (0..rows * WIDTH).filter(|&c| c % WIDTH < row_len(c / WIDTH)) {
-            let beside: Vec<u8> = neighbors(cell).map(|c| board.0[c]).filter(|&k| k != 0).collect();
-            board.0[cell] = if !beside.is_empty() && rng.below(100) < clumps {
+        let mut board = Board { cells: [0; CELLS], down: -(hidden as i8) };
+        let dealt: Vec<usize> = (0..(hidden + rows) * WIDTH).filter(|&c| exists(c)).collect();
+        for &cell in &dealt {
+            let beside: Vec<u8> = neighbors(cell).map(|c| board.cells[c]).filter(|&k| k != 0).collect();
+            board.cells[cell] = if !beside.is_empty() && rng.below(100) < clumps {
                 beside[rng.below(beside.len())]
             } else {
                 1 + rng.below(colors as usize) as u8
             };
         }
-        let mut start = State { board, hand: [0; 2], dealt: 0, misses: 0, lowered: 0 };
+        // Spread out over all the rows, with one of each before any repeats.
+        let mut held = [(0, 0); MOST];
+        let share = dealt.len() / powers;
+        let mut kinds = Vec::new();
+        for (i, place) in held.iter_mut().take(powers).enumerate() {
+            if kinds.is_empty() {
+                kinds.extend(Power::ALL);
+            }
+            let power = kinds.swap_remove(rng.below(kinds.len()));
+            *place = (dealt[i * share + rng.below(share)] as u8, power.bubble());
+        }
+        let mut start = State { board, held, waiting: [0; MOST], hand: [0; 2], dealt: 0, misses: 0, points: 0 };
         refill(&mut start, seed);
         Game { level, seed, start, state: start, undo: Vec::new(), redo: Vec::new() }
     }
@@ -114,12 +171,21 @@ impl Game {
     pub fn hand(&self) -> [u8; 2] {
         self.state.hand
     }
-    /// Rows the ceiling has come down.
-    pub fn lowered(&self) -> usize {
-        self.state.lowered as usize
+    /// Power-ups still in bubbles: the cell, and the bubble it will be. The player
+    /// isn't told, and hints don't use it.
+    pub fn held(&self) -> Vec<(usize, u8)> {
+        self.state.held.iter().filter(|h| h.1 != 0).map(|&(cell, power)| (cell as usize, power)).collect()
     }
-    /// Shots that popped nothing since it last moved, and how many it takes to
-    /// lower it. The second is 0 if nothing does.
+    /// Power-ups to come after the hand.
+    pub fn waiting(&self) -> Vec<u8> {
+        self.state.waiting.into_iter().filter(|&w| w != 0).collect()
+    }
+    /// For this board only.
+    pub fn points(&self) -> u32 {
+        self.state.points
+    }
+    /// Shots that popped nothing since they last brought everything down a row,
+    /// and how many it takes. The second is 0 if they never do.
     pub fn misses(&self) -> (u8, u8) {
         (self.state.misses, self.patience())
     }
@@ -131,7 +197,7 @@ impl Game {
         LEVELS[self.level as usize].size
     }
     fn trace(&self, degrees: f64) -> Trace {
-        self.state.board.trace(degrees, self.lowered(), self.size())
+        self.state.board.trace(degrees, self.size())
     }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -152,12 +218,12 @@ impl Game {
     /// Where a shot would go, and how many bubbles it would clear.
     pub fn aim(&self, degrees: f64) -> (Trace, usize) {
         if self.state.over() {
-            return (Trace { path: vec![SHOOTER], cell: None }, 0);
+            return (Trace { path: vec![SHOOTER], cell: None, hit: None }, 0);
         }
         let trace = self.trace(degrees);
         let clears = trace.cell.map_or(0, |cell| {
-            let (popped, dropped) = self.state.board.clone().place(cell, self.state.hand[0]);
-            popped.len() + dropped.len()
+            let mut board = self.state.board;
+            board.land(cell, trace.hit, self.state.hand[0]).len()
         });
         (trace, clears)
     }
@@ -167,21 +233,30 @@ impl Game {
         if self.solved() || self.state.over() {
             return None;
         }
-        let Trace { path, cell } = self.trace(degrees);
+        let Trace { path, cell, hit } = self.trace(degrees);
         let cell = cell?;
         let mut next = self.state;
         let color = next.hand[0];
-        let (popped, dropped) = next.board.place(cell, color);
+        let cleared = next.board.land(cell, hit, color);
+        let points = worth(&cleared);
+        next.points = next.points.saturating_add(points);
+        let freed = next.free(cleared.popped.iter().chain(&cleared.dropped).copied());
+
+        let before = next.board.down;
+        next.misses += (cleared.is_empty() && self.patience() > 0) as u8;
+        if next.misses > 0 && next.misses == self.patience() {
+            next.misses = 0;
+            next.board.down += 1;
+        }
+        while next.board.hidden() > 0 && next.board.depth() < LEVELS[self.level as usize].keep {
+            next.board.down += 1;
+        }
+        let rows = (next.board.down - before) as u8;
+
         next.hand = [next.hand[1], 0];
         refill(&mut next, self.seed);
-        next.misses += (popped.is_empty() && self.patience() > 0) as u8;
-        let lowered = next.misses > 0 && next.misses == self.patience();
-        if lowered {
-            next.misses = 0;
-            next.lowered += 1;
-        }
         self.commit(next);
-        Some(Outcome { color, path, cell, popped, dropped, lowered })
+        Some(Outcome { color, path, cell, cleared, freed, points, rows })
     }
 
     /// Trade the bubble to shoot for the next one. It undoes itself, so it
@@ -199,8 +274,7 @@ impl Game {
 
     /// Back to the board as it was dealt. Undoable like anything else.
     pub fn restart(&mut self) -> bool {
-        let ceiling = |s: &State| (s.misses, s.lowered);
-        let changed = self.state.board != self.start.board || ceiling(&self.state) != ceiling(&self.start);
+        let changed = self.state.board != self.start.board || self.state.misses != self.start.misses;
         if changed {
             self.commit(self.start);
         }
@@ -225,33 +299,42 @@ impl Game {
         if self.solved() || self.state.over() {
             return None;
         }
-        // The widest stretch of angles that reaches each cell.
-        let mut reach: Vec<(usize, f64, f64)> = Vec::new();
-        let mut last = None;
-        for d in sweep() {
-            let cell = self.trace(d).cell;
-            match (cell, reach.last_mut()) {
-                (Some(_), Some(r)) if cell == last => r.2 = d,
-                (Some(c), _) => reach.push((c, d, d)),
-                (None, _) => {}
-            }
-            last = cell;
-        }
-        reach.sort_by(|a, b| (b.2 - b.1).total_cmp(&(a.2 - a.1)));
-
+        let shots: Vec<(f64, Trace)> = sweep().map(|d| (d, self.trace(d))).collect();
         let mut best: Option<((usize, usize, usize), Hint)> = None;
-        let mut seen = [false; CELLS];
-        for (cell, from, to) in reach {
-            if std::mem::replace(&mut seen[cell], true) {
-                continue;
+        for (swap, bubble) in [(false, self.state.hand[0]), (true, self.state.hand[1])] {
+            // What a color does depends only on where it lands. For a power-up,
+            // what it hits matters too.
+            let power = Power::from_bubble(bubble).is_some();
+            // The widest stretch of angles that does each thing.
+            let mut reach: Vec<((usize, Option<usize>), f64, f64)> = Vec::new();
+            let mut last = None;
+            for (d, trace) in &shots {
+                let lands = trace.cell.map(|cell| (cell, trace.hit.filter(|_| power)));
+                match (lands, reach.last_mut()) {
+                    (Some(_), Some(r)) if lands == last => r.2 = *d,
+                    (Some(l), _) => reach.push((l, *d, *d)),
+                    (None, _) => {}
+                }
+                last = lands;
             }
-            for (swap, color) in [(false, self.state.hand[0]), (true, self.state.hand[1])] {
+            reach.sort_by(|a, b| (b.2 - b.1).total_cmp(&(a.2 - a.1)));
+
+            let mut seen = Vec::new();
+            for (lands, from, to) in reach {
+                if seen.contains(&lands) {
+                    continue;
+                }
+                seen.push(lands);
+                let (cell, hit) = lands;
                 let mut board = self.state.board;
-                board.0[cell] = color;
-                let group = board.group(cell).len();
-                board.0[cell] = 0;
-                let (popped, dropped) = board.place(cell, color);
-                let clears = popped.len() + dropped.len();
+                let group = if power {
+                    0
+                } else {
+                    board.cells[cell] = bubble;
+                    board.group(cell).len()
+                };
+                board.cells[cell] = 0;
+                let clears = board.land(cell, hit, bubble).len();
                 // Then higher up, where it's less in the way.
                 let worth = (clears, group, CELLS - cell / WIDTH);
                 if best.is_none_or(|(w, _)| worth > w) {
@@ -299,12 +382,19 @@ fn sweep() -> impl Iterator<Item = f64> {
     (-steps..=steps).map(|k| k as f64 * SWEEP)
 }
 
-/// Deal into the empty places, and replace colors that have left the board.
+/// Deal into the empty places, and replace colors that are no longer in view.
+/// Power-ups that were freed go first.
 fn refill(state: &mut State, seed: u64) {
     for i in 0..2 {
+        let now = state.hand[i];
         if state.board.is_empty() {
             state.hand[i] = 0;
-        } else if !state.board.has(state.hand[i]) || state.hand[i] == 0 {
+            state.waiting = [0; MOST];
+        } else if Power::from_bubble(now).is_some() || (now != 0 && state.board.has(now)) {
+            // Keep it.
+        } else if let Some(power) = state.take_waiting() {
+            state.hand[i] = power;
+        } else {
             // Shuffle every color, then take the first still in play. What's
             // dealt then changes only if its color has gone.
             let mut rng = Rng::new(seed ^ (state.dealt as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -319,10 +409,13 @@ fn refill(state: &mut State, seed: u64) {
 }
 
 fn write(out: &mut Vec<u8>, s: &State) {
-    out.extend(s.board.0);
+    out.extend(s.board.cells);
+    out.extend([s.board.down as u8, s.misses]);
+    s.held.iter().for_each(|&(cell, power)| out.extend([cell, power]));
+    out.extend(s.waiting);
     out.extend(s.hand);
     out.extend(s.dealt.to_le_bytes());
-    out.extend([s.misses, s.lowered]);
+    out.extend(s.points.to_le_bytes());
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -333,19 +426,38 @@ impl<'a> Reader<'a> {
         self.0 = rest;
         Some(head)
     }
-    fn state(&mut self, &Level { colors, patience, .. }: &Level) -> Option<State> {
-        let board = Board(self.take(CELLS)?.try_into().ok()?);
+    fn number(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn state(&mut self, &Level { hidden, colors, patience, .. }: &Level) -> Option<State> {
+        let cells = self.take(CELLS)?.try_into().ok()?;
+        let &[down, misses] = self.take(2)? else { return None };
+        let board = Board { cells, down: down as i8 };
+        let mut held = [(0, 0); MOST];
+        for h in &mut held {
+            let &[cell, power] = self.take(2)? else { return None };
+            *h = (cell, power);
+        }
+        let waiting: [u8; MOST] = self.take(MOST)?.try_into().ok()?;
         let hand: [u8; 2] = self.take(2)?.try_into().ok()?;
-        let dealt = u32::from_le_bytes(self.take(4)?.try_into().ok()?);
-        let &[misses, lowered] = self.take(2)? else { return None };
-        // The ceiling stops once a bubble is one row past the last.
-        let fits = board.depth() + lowered as usize <= ROWS + 1;
-        let ceiling = if patience == 0 { misses == 0 && lowered == 0 } else { misses < patience && fits };
-        let sound = ceiling
-            && (0..CELLS).all(|c| board.0[c] <= colors && (board.0[c] == 0 || exists(c)))
+        let (dealt, points) = (self.number()?, self.number()?);
+
+        // Everything stops once a bubble is one row past the last.
+        let reaches = -(hidden as i8)..=if patience == 0 { 0 } else { ROWS as i8 };
+        let place = reaches.contains(&board.down) && board.depth() <= ROWS + 1 && misses < patience.max(1);
+        let is_power = |k: u8| Power::from_bubble(k).is_some();
+        let sound = place
+            && (0..CELLS).all(|c| cells[c] <= colors && (cells[c] == 0 || exists(c)))
+            && (0..board.hidden() * WIDTH).all(|c| cells[c] != 0 || !exists(c))
             && board.loose().is_empty()
-            && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { k != 0 && board.has(k) });
-        sound.then_some(State { board, hand, dealt, misses, lowered })
+            && held.iter().enumerate().all(|(i, &(cell, power))| {
+                let taken = held[..i].iter().any(|h| h.0 == cell && h.1 != 0);
+                power == 0 || is_power(power) && !taken && cells.get(cell as usize).is_some_and(|&k| k != 0)
+            })
+            && waiting.iter().all(|&w| w == 0 || is_power(w))
+            && waiting.is_sorted_by_key(|&w| w == 0)
+            && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { is_power(k) || k != 0 && board.has(k) });
+        sound.then_some(State { board, held, waiting, hand, dealt, misses, points })
     }
     fn states(&mut self, level: &Level) -> Option<Vec<State>> {
         let n = u32::from_le_bytes(self.take(4)?.try_into().ok()?);

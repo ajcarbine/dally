@@ -499,7 +499,8 @@ pub struct WindfallShot {
     clears: usize,
     popped: Vec<usize>,
     dropped: Vec<usize>,
-    lowered: bool,
+    freed: Vec<(usize, u8)>,
+    points: u32,
 }
 
 #[wasm_bindgen]
@@ -514,7 +515,7 @@ impl WindfallShot {
     pub fn cell(&self) -> i32 {
         self.cell.map_or(-1, |c| c as i32)
     }
-    /// How many bubbles go, the one shot included.
+    /// How many bubbles go, the one shot included if it's a color.
     #[wasm_bindgen(getter)]
     pub fn clears(&self) -> u32 {
         self.clears as u32
@@ -529,10 +530,16 @@ impl WindfallShot {
     pub fn dropped(&self) -> Vec<u32> {
         indices(self.dropped.clone())
     }
-    /// The ceiling came down a row after it. Always false for an aim.
+    /// Pairs of a cell that held a power-up, and the bubble it now is. Empty for
+    /// an aim.
     #[wasm_bindgen(getter)]
-    pub fn lowered(&self) -> bool {
-        self.lowered
+    pub fn freed(&self) -> Vec<u32> {
+        self.freed.iter().flat_map(|&(cell, power)| [cell as u32, power as u32]).collect()
+    }
+    /// 0 for an aim.
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.points
     }
 }
 
@@ -561,17 +568,23 @@ impl Windfall {
     pub fn solved(&self) -> bool {
         self.game.solved()
     }
-    /// Rows the ceiling has come down.
+    /// How far down the first row is. Below 0, that many rows are out of sight
+    /// above the ceiling. Above it, the ceiling has come down.
     #[wasm_bindgen(getter)]
-    pub fn lowered(&self) -> u32 {
-        self.game.lowered() as u32
+    pub fn down(&self) -> i32 {
+        self.game.board().down as i32
     }
-    /// Shots that popped nothing since the ceiling last moved.
+    /// For this board only.
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.game.points()
+    }
+    /// Shots that popped nothing since they last brought everything down.
     #[wasm_bindgen(getter)]
     pub fn misses(&self) -> u8 {
         self.game.misses().0
     }
-    /// How many of those it takes to lower it. 0 if nothing does.
+    /// How many of those it takes. 0 if they never do.
     #[wasm_bindgen(getter)]
     pub fn patience(&self) -> u8 {
         self.game.misses().1
@@ -595,29 +608,35 @@ impl Windfall {
         self.game.can_redo()
     }
 
-    /// Each cell's color, from 1. 0 is empty.
+    /// Each cell's color, from 1. 0 is empty. Rows out of sight come first.
     pub fn board(&self) -> Vec<u8> {
-        self.game.board().0.to_vec()
+        self.game.board().cells.to_vec()
     }
     /// The bubble to shoot, then the one after it. 0 once the board is clear.
+    /// Colors are numbered from 1, and power-ups from 11.
     pub fn hand(&self) -> Vec<u8> {
         self.game.hand().to_vec()
+    }
+    /// Power-ups to come after the hand.
+    pub fn waiting(&self) -> Vec<u8> {
+        self.game.waiting()
     }
 
     /// What `shoot` would do. Degrees are clockwise from straight up.
     pub fn aim(&self, degrees: f64) -> WindfallShot {
-        let (wf::Trace { path, cell }, clears) = self.game.aim(degrees);
-        WindfallShot { path, cell, clears, popped: Vec::new(), dropped: Vec::new(), lowered: false }
+        let (wf::Trace { path, cell, .. }, clears) = self.game.aim(degrees);
+        WindfallShot { path, cell, clears, popped: Vec::new(), dropped: Vec::new(), freed: Vec::new(), points: 0 }
     }
     /// Returns undefined, with nothing changed, if there's no room.
     pub fn shoot(&mut self, degrees: f64) -> Option<WindfallShot> {
-        self.game.shoot(degrees).map(|wf::Outcome { path, cell, popped, dropped, lowered, .. }| WindfallShot {
+        self.game.shoot(degrees).map(|wf::Outcome { path, cell, cleared, freed, points, .. }| WindfallShot {
             path,
             cell: Some(cell),
-            clears: popped.len() + dropped.len(),
-            popped,
-            dropped,
-            lowered,
+            clears: cleared.len(),
+            popped: cleared.popped,
+            dropped: cleared.dropped,
+            freed,
+            points,
         })
     }
     /// Trade the bubble to shoot for the next one. Returns whether they differ.

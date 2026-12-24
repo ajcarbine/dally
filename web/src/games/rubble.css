@@ -35,27 +35,11 @@
 .rubble .message { min-height: 44px; }
 /* Phones have a pad for the thumb instead, which takes the room the board leaves. Pause goes
    at the top, and the rest in Options. */
-.rb-pad, .rb-phone { display: none; }
-.rb-pad {
-  position: relative; flex: 1; min-height: 0; border-radius: 16px; touch-action: none;
-  --dot: color-mix(in srgb, var(--ink) 26%, var(--bg-2));
-  background: var(--bg-2); box-shadow: inset 0 0 0 1.5px var(--line);
-}
-/* As many whole dots as fit clear of the edges, in the middle. */
-.rb-pad::before {
-  content: ""; position: absolute; inset: 0; margin: auto;
-  width: round(down, 100% - 16px, 18px); height: round(down, 100% - 16px, 18px);
-  background: radial-gradient(circle, var(--dot) 1.8px, transparent 2.3px) 0 0 / 18px 18px;
-}
-.rb-pad.on { --dot: color-mix(in srgb, var(--ink) 60%, var(--bg-2)); }
-.rb-pad.off { opacity: 0.38; }
 @media (pointer: coarse) {
   .rb-play { grid-template-rows: minmax(0, calc((100vw - 16px) * 1.32)) minmax(160px, 1fr); }
   /* Clear of the swipe at the bottom of the screen, and the ones at its sides. */
   .rb-panel { padding: 0 8px 12px; }
-  .rb-pad { display: block; }
   .rb-tools { display: none; }
-  .rb-phone { display: inline-flex; }
   .rubble .topbar .btn { padding: 0 12px; }
 }
 @media (max-width: 520px) {
@@ -81,12 +65,10 @@
   .rubble .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
   .rb-panel { padding: 0; }
   .rb-tools { display: grid; }
-  .rb-pad, .rb-phone { display: none; }
 }
 /* A phone on its side has room for the buttons and the pad. */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
   .rb-panel { align-self: stretch; }
-  .rb-pad { display: block; }
   .rubble .message { min-height: 72px; }
 }
 

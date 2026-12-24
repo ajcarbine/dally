@@ -354,13 +354,28 @@ button { font: inherit; color: inherit; }
    `ripple` in ui.ts sets each one's --d. */
 @keyframes win-light { from { background-color: var(--open); } 35% { background-color: color-mix(in srgb, var(--accent) 60%, var(--open)); } }
 @keyframes win-pop { 35% { transform: scale(1.22); } }
-/* This ends up empty, so a ring of light crosses it instead. So does Rubble's, in rubble.css. */
-.wf-board.solved {
-  background-image: radial-gradient(circle closest-side, transparent 35%, color-mix(in srgb, var(--accent) 60%, transparent) 70%, transparent);
-  background-position: center; background-repeat: no-repeat; background-size: 0 0;
-  animation: win-ring 0.9s linear;
+/* Rubble and Windfall end up empty, so a ring of light crosses them instead. It's in their own styles. */
+
+/* ---------- Touch area ---------- */
+/* A place for the thumb, below the board on an upright phone and beside it on one held
+   sideways. `.phone` is for buttons that move elsewhere to make room for it. */
+.pad, .phone { display: none; }
+.pad {
+  position: relative; flex: 1; min-height: 0; border-radius: 16px; touch-action: none;
+  --dot: color-mix(in srgb, var(--ink) 26%, var(--bg-2));
+  background: var(--bg-2); box-shadow: inset 0 0 0 1.5px var(--line);
 }
-@keyframes win-ring { from { background-size: 0 0; } to { background-size: 500% 500%; } }
+/* As many whole dots as fit clear of the edges, in the middle. */
+.pad::before {
+  content: ""; position: absolute; inset: 0; margin: auto;
+  width: round(down, 100% - 16px, 18px); height: round(down, 100% - 16px, 18px);
+  background: radial-gradient(circle, var(--dot) 1.8px, transparent 2.3px) 0 0 / 18px 18px;
+}
+.pad.on { --dot: color-mix(in srgb, var(--ink) 60%, var(--bg-2)); }
+.pad.off { opacity: 0.38; }
+@media (pointer: coarse) { .pad { display: block; } .phone { display: inline-flex; } }
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) { .pad, .phone { display: none; } }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) { .pad { display: block; } }
 
 .toolbar { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 520px) {
