@@ -1,6 +1,7 @@
 // Dally's service worker. It keeps every file of one build on the device, so the
 // games play with no connection once the site has been opened. The build
-// (vite.config.ts) fills in VERSION and FILES and writes this out as /sw.js.
+// (vite.config.ts) fills in VERSION and FILES and writes this out as /sw.js. FILES
+// has each file's address and the hash of its contents.
 
 const VERSION = "__DALLY_VERSION__";
 const FILES = __DALLY_FILES__;
@@ -10,8 +11,14 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      // Skip the browser's own cache, so every file comes from this build.
-      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: "reload" })))),
+      // Skip the browser's own cache, and check each file's hash. Just after a deploy the
+      // site can still answer with an old file. Then nothing is saved, and the browser
+      // tries again later.
+      .then((cache) =>
+        cache.addAll(
+          Object.entries(FILES).map(([url, integrity]) => new Request(url, { cache: "reload", integrity })),
+        ),
+      ),
   );
   // No skipWaiting() here: a newer build waits until no page is using this one, or
   // until someone asks for it on the home screen (web/src/update.ts).

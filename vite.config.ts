@@ -27,18 +27,24 @@ function serviceWorker(): Plugin {
       outDir = resolve(config.root, config.build.outDir);
     },
     writeBundle() {
-      // Cloudflare's headers file isn't served, and the worker doesn't keep itself.
+      // Cloudflare's headers file and error page aren't part of the app, and the worker
+      // doesn't keep itself.
       const paths = walk(outDir)
         .map((file) => relative(outDir, file).split("\\").join("/"))
-        .filter((path) => path !== "_headers" && path !== "sw.js")
+        .filter((path) => !["_headers", "404.html", "sw.js"].includes(path))
         .sort();
       const hash = createHash("sha256");
-      for (const path of paths) hash.update(path).update(readFileSync(join(outDir, path)));
-      // index.html is saved as "/", the address Cloudflare serves it at.
-      const urls = paths.map((path) => (path === "index.html" ? "/" : `/${path}`));
+      const files: Record<string, string> = {};
+      for (const path of paths) {
+        const contents = readFileSync(join(outDir, path));
+        hash.update(path).update(contents);
+        // index.html is saved as "/", the address Cloudflare serves it at.
+        const url = path === "index.html" ? "/" : `/${path}`;
+        files[url] = `sha256-${createHash("sha256").update(contents).digest("base64")}`;
+      }
       const source = readFileSync(join(root, "service-worker.js"), "utf8")
         .replace("__DALLY_VERSION__", hash.digest("hex").slice(0, 16))
-        .replace("__DALLY_FILES__", JSON.stringify(urls, null, 2));
+        .replace("__DALLY_FILES__", JSON.stringify(files, null, 2));
       writeFileSync(join(outDir, "sw.js"), source);
     },
   };

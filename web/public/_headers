@@ -6,8 +6,11 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 # Vite puts a hash of each file's contents in its name, so these never change.
+# Browsers keep them for a year. Cloudflare's cache for the domain doesn't keep them at all,
+# since it once saved the wrong file just after a deploy. Pages has a cache of its own.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+  Cloudflare-CDN-Cache-Control: no-store
 
 # Always ask for the latest, so phones find a new deploy.
 /sw.js

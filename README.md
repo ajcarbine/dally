@@ -63,9 +63,10 @@ npm run tauri ios dev
 
 The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloudflare Pages. Each push to `main` deploys there once the tests and the web build pass (`.github/workflows/ci.yml`). To run that again with no new commit, for example after a failed deploy, open Actions → CI → Run workflow, and pick `main`. `wrangler.toml` names the Pages project, and `web/public/_headers` sets its headers.
 
-- **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files (`vite.config.ts`). A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you.
+- **Offline.** After one visit, the web version plays with no connection. `web/service-worker.js` saves every file of the build on the device, and the build fills in the list of files and their hashes (`vite.config.ts`). If any file doesn't match its hash, none are saved, and the browser tries again later. A new deploy downloads in the background and takes over once every Dally tab or window has been closed, so a game in progress never changes underneath you.
 - **Updating.** Dally looks for a new deploy each time it's opened or brought back to the front. Once one has downloaded, the home screen shows an Update button that switches to it right away. Until then, the button there checks for one, then downloads it and switches. A game open in another tab stays as it is until you leave it. Saved games and options are kept (`web/src/update.ts`).
 - **Https.** Offline play and updates only work over https or on `localhost`, so not on the dev server reached over Wi-Fi.
+- **Missing files.** `web/public/404.html` makes Cloudflare answer with an error. Without it, Cloudflare sends the home page in place of any missing file, and caches can keep that. Files in `/assets/` also stay out of Cloudflare's cache for the domain, since a bad copy there could last a year. Pages has a cache of its own, and browsers still keep the files.
 - **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` come from `src-tauri/icons`.
 - **Trying a build the way Cloudflare serves it,** headers and offline play included:
 
@@ -82,6 +83,15 @@ Setting up deploys, once:
 2. In the Cloudflare dashboard, make an API token with only the **Cloudflare Pages: Edit** permission, for this one account. A Pages token can deploy to every Pages project in the account, so keep it nowhere but the next step.
 3. On GitHub, under Settings → Environments, add an environment named `production`. Set its deployment branches to selected branches, and add `main`. Then add the token and the account ID to it as the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Kept there, rather than as repository secrets, only a run on `main` can read them.
 4. In the Cloudflare dashboard, open Workers & Pages → dally → Custom domains, and add `dally.wedeftly.com`.
+
+After each deploy, CI checks that the site serves every file exactly as built, and an error for a missing one (`scripts/check-deploy.mjs`). It keeps trying for about five minutes, since a deploy takes a little while to reach everywhere. If it fails, the deploy has still gone out. The check runs from one place, so it can't rule out a problem somewhere else.
+
+If the site loads without its styles, or that check fails:
+
+1. Run `node scripts/check-deploy.mjs https://dally.wedeftly.com` to see which files are wrong. It compares the site with `web/dist`, so run `npm run build` on the deployed commit first. Files can also differ if your Rust or Node version isn't the one CI used.
+2. In the Cloudflare dashboard, open the domain, then Caching → Configuration → Custom Purge, and purge the URL of each wrong file.
+3. Reload with Ctrl+Shift+R, or Cmd+Shift+R on a Mac.
+4. If a normal reload breaks it again, the bad copy was saved for offline play. The next deploy replaces it. Don't clear the site's data, since that erases saved games.
 
 The deploy job pins Wrangler to an exact version, so a new release never runs with the token before someone has chosen it. To update it, change the version in `.github/workflows/ci.yml` and here.
 
