@@ -193,10 +193,17 @@ button { font: inherit; color: inherit; }
 .appearance .segmented { align-self: stretch; }
 .appearance .segmented button { flex: 1; }
 .swatches { display: flex; align-items: center; gap: 10px; }
-.swatch {
-  width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
-  background: linear-gradient(45deg, var(--a), var(--b));
+/* The ball that stands for a theme: one for each in the sheet, and the current one's in the top bar. */
+.swatch, .theme-ball i {
+  border-radius: 50%;
+  background: linear-gradient(45deg, var(--ball-a), var(--ball-b));
   box-shadow: 0 0 0 1px var(--line);
+}
+.btn.theme-ball { flex: none; width: 44px; padding: 0; }
+/* The edge is darker than in the sheet: some themes' lighter ends are close to the background. */
+.theme-ball i { width: 26px; height: 26px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); }
+.swatch {
+  width: 30px; height: 30px; padding: 0; border: 0;
   cursor: pointer;
   transition: transform 0.2s var(--spring), box-shadow 0.2s;
 }
@@ -381,7 +388,6 @@ button { font: inherit; color: inherit; }
 @media (max-width: 520px) {
   .toolbar .btn .label { display: none; }
   .toolbar .btn { width: 54px; }
-  .topbar .segmented button { padding: 0 9px; }
 }
 
 .cell.deny { animation: shake 0.3s var(--ease); }
@@ -432,12 +438,21 @@ button { font: inherit; color: inherit; }
 
 @media (max-width: 520px) {
   .topbar h1 { display: none; }
-  .topbar .segmented { margin-left: auto; }
+  /* The icons have space of their own around them, so their buttons can reach past the margins.
+     The choices share what's left. */
+  .topbar { gap: 4px; margin-inline: -10px; }
+  .topbar .btn.ghost { width: 44px; padding: 0; }
+  .topbar .segmented { flex: 1; min-width: 0; }
+  .topbar .segmented button { flex: 1 1 auto; padding: 0; }
   .topbar .chip { padding: 0 4px; background: none; box-shadow: none; }
   /* Let the games reach closer to the edges than the buttons do. */
   .minesweeper .stage, .so-table { margin-inline: -8px; }
 }
+/* Just wider than that, the longer titles don't fit either. */
+@media (min-width: 521px) and (max-width: 560px) { .topbar h1:not(:last-child) { visibility: hidden; } }
 @media (max-width: 350px) {
-  .minesweeper .topbar { gap: 4px; }
+  .topbar { gap: 2px; }
+  .topbar .btn.ghost:not(.theme-ball) { width: 36px; min-width: 36px; }
+  .topbar .segmented button { font-size: 13px; }
   .game-card h2 { padding-right: 26px; font-size: 14px; }
 }

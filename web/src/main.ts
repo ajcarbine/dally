@@ -1,4 +1,5 @@
 import "./style.css";
+import { initAppearance } from "./appearance";
 import { GAMES } from "./games";
 import { renderHome } from "./home";
 import { renderLicenses } from "./licenses";
@@ -7,6 +8,7 @@ import { initTheme } from "./theme";
 import { isStale, startUpdates } from "./update";
 
 initTheme();
+initAppearance();
 
 // Dally no longer keeps best times; clear any left from earlier versions.
 try {

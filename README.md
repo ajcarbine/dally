@@ -297,7 +297,7 @@ Fill the grid so that every row and column has the same number of each color, wi
 
 ## Themes
 
-Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, at the top of the home screen.
+Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, which opens from the ball in the theme's colors at the top right of the home screen and every game.
 
 Each theme has its own card back for Solitaire: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
@@ -305,7 +305,7 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, and Unruly share.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, and Unruly share. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 

@@ -1,4 +1,5 @@
 import "./sudoku.css";
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
@@ -115,6 +116,7 @@ export function mountSudoku(root: HTMLElement): () => void {
           ${LEVELS.map((l, i) => `<button data-level="${i}" title="New ${l.toLowerCase()} puzzle">${l}</button>`).join("")}
         </div>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="su-play">
         <div class="su-stage">

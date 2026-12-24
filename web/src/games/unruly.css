@@ -36,7 +36,6 @@
 @media (max-width: 520px) {
   /* The board sits low, nearer the thumb. */
   .un-stage { margin-inline: -8px; place-items: end center; }
-  .unruly .topbar { gap: 4px; }
 }
 /* Wide: panel beside the board. unruly.ts uses the same query to turn long boards sideways. */
 @media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
@@ -54,7 +53,7 @@
 }
 
 /* The switch between two colors and three. */
-.un-colors button { display: flex; align-items: center; gap: 2px; padding: 0 9px; }
+.un-colors button { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 9px; }
 .un-colors i { width: 11px; height: 11px; border-radius: 3px; background: var(--fill); }
 
 /* ---------- Board ---------- */
@@ -115,11 +114,10 @@
 /* ---------- New puzzle ---------- */
 .unruly .un-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
 .unruly .un-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
-@media (max-width: 520px) { .unruly .un-kind { margin-left: auto; padding-left: 10px; } }
-@media (max-width: 360px) {
-  .unruly .topbar { gap: 2px; margin-inline: -8px; }
-  .unruly .topbar .un-colors button { padding: 0 6px; }
-  .unruly .un-kind { gap: 0; padding: 0 4px 0 8px; font-size: 14px; }
+/* On two lines, to leave the colors room. */
+@media (max-width: 520px) {
+  .unruly .un-kind { padding: 0 6px 0 10px; font-size: 13px; line-height: 1.2; text-align: left; }
+  .un-kind span span { display: block; }
 }
 .un-new .options-sheet { gap: 14px; }
 .un-new .segmented button { flex: 1; }

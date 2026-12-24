@@ -1,4 +1,5 @@
 import "./rubble.css";
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
@@ -136,6 +137,7 @@ export function mountRubble(root: HTMLElement): () => void {
         </div>
         <button class="btn ghost phone" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="rb-play">
         <div class="rb-stage">
@@ -603,6 +605,7 @@ export function mountRubble(root: HTMLElement): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
+    if (target.closest("[data-appearance]")) return away();
     const t = target.closest<HTMLElement>("[data-act], [data-level]");
     if (!t) return;
     if (t.dataset.level) return newGame(Number(t.dataset.level));

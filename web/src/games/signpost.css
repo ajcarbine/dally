@@ -22,7 +22,6 @@
   .sp-stage { margin-inline: -8px; }
   /* The board sits low, nearer the thumb. */
   .sp-stage { place-items: end center; }
-  .signpost .topbar { gap: 4px; }
 }
 
 /* Wide: panel beside the board. */

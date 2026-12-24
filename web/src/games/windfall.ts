@@ -1,4 +1,5 @@
 import "./windfall.css";
+import { appearanceButton } from "../appearance";
 import { bubble, colorName } from "../bubble-sets";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
@@ -109,6 +110,7 @@ export function mountWindfall(root: HTMLElement): () => void {
           ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} board">${name}</button>`).join("")}
         </div>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="wf-play">
         <div class="wf-stage">

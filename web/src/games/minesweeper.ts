@@ -1,3 +1,4 @@
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { Minesweeper, randomSeed } from "../wasm";
@@ -48,6 +49,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
         <div class="segmented" role="group" aria-label="Difficulty">
           ${Object.entries(DIFFS).map(([k, d]) => `<button data-diff="${k}">${d.label}</button>`).join("")}
         </div>
+        ${appearanceButton}
       </div>
       <div class="stage">
         <div class="board" role="grid" tabindex="0" aria-label="Minefield"></div>
@@ -379,7 +381,11 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     e.preventDefault();
     e.stopPropagation();
   });
-  boardEl.addEventListener("focus", () => cursor < 0 && boardEl.matches(":focus-visible") && setCursor(0));
+  boardEl.addEventListener("focus", (e) => {
+    // Not when it only gets focus back from the Appearance sheet.
+    if ((e.relatedTarget as Element | null)?.closest("dialog")) return;
+    if (cursor < 0 && boardEl.matches(":focus-visible")) setCursor(0);
+  });
 
   const onKey = (e: KeyboardEvent) => {
     if (e.altKey) return;

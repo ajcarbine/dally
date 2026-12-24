@@ -1,4 +1,5 @@
 import "./unruly.css";
+import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
@@ -75,6 +76,7 @@ export function mountUnruly(root: HTMLElement): () => void {
         </div>
         <button class="btn un-kind" data-act="kind" aria-haspopup="dialog" title="Size and level"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
+        ${appearanceButton}
       </div>
       <div class="un-play">
         <div class="un-stage">
@@ -225,7 +227,7 @@ export function mountUnruly(root: HTMLElement): () => void {
     root.querySelectorAll<HTMLButtonElement>("[data-colors]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.colors) === count)),
     );
-    kindBtn.innerHTML = `${w}×${h} ${LEVELS[game.level]}${icons.back}`;
+    kindBtn.innerHTML = `<span>${w}×${h} <span>${LEVELS[game.level]}</span></span>${icons.back}`;
     screen.classList.toggle("left", options.left);
   }
 
