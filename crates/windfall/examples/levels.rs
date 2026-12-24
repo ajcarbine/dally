@@ -3,7 +3,7 @@
 //!     cargo run --release -p dally-windfall --example levels -- [how many]
 
 use dally_rng::Rng;
-use dally_windfall::{Game, Power};
+use dally_windfall::Game;
 
 /// The most degrees off the hint an unsteady player's shots are.
 const OFF: f64 = 4.0;
@@ -21,11 +21,9 @@ fn main() {
                 let mut n = 0;
                 while !g.solved() && !g.stuck() && n < 400 {
                     let h = g.hint().expect("a board with bubbles has a hint");
-                    if h.swap {
-                        g.swap();
-                    }
+                    g.follow(&h);
                     let lean = (rng.below(2001) as f64 / 1000.0 - 1.0) * off;
-                    powers += Power::from_bubble(g.hand()[0]).is_some() as usize;
+                    powers += (h.power != 0) as usize;
                     // Off the hint, there might be no room.
                     let Some(out) = g.shoot(h.degrees + lean).or_else(|| g.shoot(h.degrees)) else { break };
                     n += 1;

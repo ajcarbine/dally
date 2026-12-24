@@ -125,16 +125,18 @@ fn clear_boards(level: u8) {
             assert!(played.len() < 250, "level {level}, seed {seed}: never cleared");
             assert!(!g.stuck());
             let h = g.hint().expect("a board with bubbles has a hint");
-            if h.swap {
-                g.swap();
-            }
-            assert!(g.hand().iter().all(|&k| Power::from_bubble(k).is_some() || k != 0 && g.board().has(k)));
+            g.follow(&h);
+            assert!(g.hand().iter().all(|&k| k != 0 && g.board().has(k)));
             let (before, held) = (g.points(), g.held());
             let (trace, clears) = g.aim(h.degrees);
             assert_eq!(clears, h.clears);
-            let hand = g.hand();
+            let (hand, stash) = (g.hand(), g.stash());
             let out = g.shoot(h.degrees).expect("hints fit");
-            assert_eq!((Some(out.cell), out.color), (trace.cell, hand[0]));
+            assert_eq!((Some(out.cell), out.color), (trace.cell, if h.power != 0 { h.power } else { hand[0] }));
+            // A power-up goes before the hand, which stays as it was.
+            assert!(h.power == 0 || g.hand()[0] == hand[0] || !g.board().has(hand[0]));
+            assert!(g.solved() || g.stash().len() + (h.power != 0) as usize == stash.len() + out.freed.len());
+            assert_eq!(g.loaded(), 0);
             assert!(level > 0 || g.misses() == (0, 0) && g.board().down <= 0);
             assert_eq!((out.path, out.cleared.len()), (trace.path, clears));
             assert_eq!(g.points(), before + out.points);
@@ -150,7 +152,7 @@ fn clear_boards(level: u8) {
         }
         assert_eq!((g.hand(), g.hint()), ([0, 0], None));
         assert_eq!((g.board().hidden(), g.held().len(), freed), (0, 0, held));
-        assert!(g.waiting().is_empty() && used <= held && g.points() > 0);
+        assert!(g.stash().is_empty() && used <= held && g.points() > 0);
         shots.push(played.len());
 
         if seed < 10 {
@@ -162,10 +164,10 @@ fn clear_boards(level: u8) {
             while g.redo() {}
             assert_eq!((*g.board(), g.points()), end);
             while g.undo() {}
-            // Undo kept the first shot's swap, if it had one.
+            // Undo kept what the first hint got ready.
             for (i, (h, hand)) in played.into_iter().enumerate() {
-                if i > 0 && h.swap {
-                    g.swap();
+                if i > 0 {
+                    g.follow(&h);
                 }
                 g.shoot(h.degrees);
                 assert_eq!(g.hand(), hand);
@@ -213,9 +215,7 @@ fn careless_play_runs_out_of_room_only_on_harder_levels() {
             if rng.below(3) == 0 {
                 g.shoot(rng.below(160) as f64 - 80.0);
             } else {
-                if h.swap {
-                    g.swap();
-                }
+                g.follow(&h);
                 g.shoot(h.degrees);
             }
         }
@@ -358,9 +358,7 @@ fn hidden_rows_wait_their_turn() {
         let mut g = Game::new((seed % 3) as u8, seed);
         while !g.solved() {
             let h = g.hint().unwrap();
-            if h.swap {
-                g.swap();
-            }
+            g.follow(&h);
             let before = *g.board();
             let out = g.shoot(h.degrees).unwrap();
             assert!(out.cleared.popped.iter().chain(&out.cleared.dropped).all(|c| c / WIDTH >= before.hidden()));
@@ -401,28 +399,32 @@ fn each_power_up_clears_what_it_says() {
     assert_eq!(land(&mut bare, 9, None, Power::Row.bubble()), (vec![0], vec![]));
 }
 
-/// A freed power-up is the next bubble, and undoing the shot puts it back.
+/// A freed power-up is kept until it's loaded, and undoing the shot puts it back
+/// in its bubble.
 #[test]
-fn freed_power_ups_are_dealt_next() {
+fn freed_power_ups_are_kept_until_loaded() {
     let mut seen = 0;
     for seed in 0..40 {
         let mut g = Game::new((seed % 3) as u8, seed);
+        assert!(!g.load_power(Power::Bomb.bubble()) && g.loaded() == 0);
         while !g.solved() {
             let h = g.hint().unwrap();
-            if h.swap {
-                g.swap();
-            }
-            let (before, next, ahead) = (g.save(), g.hand()[1], g.waiting());
+            g.follow(&h);
+            let (before, held, stash) = (g.save(), g.held(), g.stash());
             let out = g.shoot(h.degrees).unwrap();
             let after = g.save();
-            if let (Some(&(_, power)), true, false) = (out.freed.first(), ahead.is_empty(), g.solved()) {
-                assert!(g.hand().contains(&power));
-                // A color that's gone from view gives up its place too.
-                assert!(g.hand()[1] == power || !g.board().has(next));
+            if let (Some(&(_, power)), false) = (out.freed.first(), g.solved()) {
+                // Loading leaves the hand alone, and swapping puts it back.
+                let hand = g.hand();
+                assert!(g.stash().contains(&power) && !hand.contains(&power));
+                assert!(g.load_power(power) && (g.loaded(), g.hand()) == (power, hand));
+                assert_eq!(Game::load(&g.save()).expect("loads").loaded(), power);
+                assert!(g.swap() && (g.loaded(), g.hand()) == (0, hand));
+                assert_eq!(g.save(), after);
                 seen += 1;
             }
-            assert!(g.undo());
-            assert_eq!((g.held().len(), g.waiting()), (Game::load(&before).unwrap().held().len(), ahead));
+            assert!(g.undo() && (g.held(), g.stash()) == (held, stash));
+            assert_eq!(Game::load(&before).unwrap().board(), g.board());
             assert!(g.redo() && g.save() == after);
         }
     }
@@ -438,9 +440,7 @@ fn bigger_shots_are_worth_more_each() {
         let mut g = Game::new((seed % 3) as u8, seed);
         while !g.solved() {
             let h = g.hint().unwrap();
-            if h.swap {
-                g.swap();
-            }
+            g.follow(&h);
             let out = g.shoot(h.degrees).unwrap();
             let (p, d) = (out.cleared.popped.len(), out.cleared.dropped.len());
             if d == 0 && p < popped.len() {

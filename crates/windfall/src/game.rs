@@ -44,9 +44,11 @@ struct State {
     /// Bubbles that hold a power-up: the cell, and which it is. Then it's 0 once
     /// the bubble is gone.
     held: [(u8, u8); MOST],
-    /// Power-ups that were freed but don't fit in the hand yet. 0 is none.
-    waiting: [u8; MOST],
-    /// The bubble to shoot, then the one after it. 0 once the board is clear.
+    /// Power-ups that were freed and not yet shot, oldest first. 0 is none.
+    stash: [u8; MOST],
+    /// One of those, if it's to be shot before what's in hand. 0 is none.
+    loaded: u8,
+    /// The next two colors. 0 once the board is clear.
     hand: [u8; 2],
     /// How many bubbles have been dealt. It picks the next one, so undoing and
     /// shooting again deals the same.
@@ -70,19 +72,31 @@ impl State {
                 freed.push((*at as usize, std::mem::take(power)));
             }
         }
-        let mut places = self.waiting.iter_mut().filter(|w| **w == 0);
+        let mut places = self.stash.iter_mut().filter(|w| **w == 0);
         for (&(_, power), place) in freed.iter().zip(&mut places) {
             *place = power;
         }
         freed
     }
 
-    /// The next one waiting, if there is one.
-    fn take_waiting(&mut self) -> Option<u8> {
-        let first = self.waiting[0];
-        self.waiting.rotate_left(1);
-        self.waiting[MOST - 1] = 0;
-        (first != 0).then_some(first)
+    /// The bubble that goes next.
+    fn next(&self) -> u8 {
+        if self.loaded != 0 { self.loaded } else { self.hand[0] }
+    }
+
+    /// Take it, and move up what's behind it.
+    fn take_next(&mut self) -> u8 {
+        let next = self.next();
+        if self.loaded != 0 {
+            if let Some(at) = self.stash.iter().position(|&w| w == next) {
+                self.stash[at..].rotate_left(1);
+                self.stash[MOST - 1] = 0;
+            }
+            self.loaded = 0;
+        } else {
+            self.hand = [self.hand[1], 0];
+        }
+        next
     }
 }
 
@@ -111,8 +125,10 @@ fn worth(cleared: &Cleared) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hint {
     pub degrees: f64,
-    /// It's for the next bubble, so swap first.
+    /// It's for the second color in hand, so swap first.
     pub swap: bool,
+    /// The power-up it's for, to be loaded first. 0 for a color.
+    pub power: u8,
     /// How many bubbles it clears, the one shot included.
     pub clears: usize,
     /// How many of its color it would join, itself included. 0 for a power-up.
@@ -156,7 +172,7 @@ impl Game {
             let power = kinds.swap_remove(rng.below(kinds.len()));
             *place = (dealt[i * share + rng.below(share)] as u8, power.bubble());
         }
-        let mut start = State { board, held, waiting: [0; MOST], hand: [0; 2], dealt: 0, misses: 0, points: 0 };
+        let mut start = State { board, held, stash: [0; MOST], loaded: 0, hand: [0; 2], dealt: 0, misses: 0, points: 0 };
         refill(&mut start, seed);
         Game { level, seed, start, state: start, undo: Vec::new(), redo: Vec::new() }
     }
@@ -167,7 +183,7 @@ impl Game {
     pub fn board(&self) -> &Board {
         &self.state.board
     }
-    /// The bubble to shoot, then the one after it.
+    /// The next two colors.
     pub fn hand(&self) -> [u8; 2] {
         self.state.hand
     }
@@ -176,9 +192,13 @@ impl Game {
     pub fn held(&self) -> Vec<(usize, u8)> {
         self.state.held.iter().filter(|h| h.1 != 0).map(|&(cell, power)| (cell as usize, power)).collect()
     }
-    /// Power-ups to come after the hand.
-    pub fn waiting(&self) -> Vec<u8> {
-        self.state.waiting.into_iter().filter(|&w| w != 0).collect()
+    /// Power-ups that were freed and not yet shot, oldest first.
+    pub fn stash(&self) -> Vec<u8> {
+        self.state.stash.into_iter().filter(|&w| w != 0).collect()
+    }
+    /// The one of those that goes before what's in hand, or 0.
+    pub fn loaded(&self) -> u8 {
+        self.state.loaded
     }
     /// For this board only.
     pub fn points(&self) -> u32 {
@@ -223,7 +243,7 @@ impl Game {
         let trace = self.trace(degrees);
         let clears = trace.cell.map_or(0, |cell| {
             let mut board = self.state.board;
-            board.land(cell, trace.hit, self.state.hand[0]).len()
+            board.land(cell, trace.hit, self.state.next()).len()
         });
         (trace, clears)
     }
@@ -236,7 +256,7 @@ impl Game {
         let Trace { path, cell, hit } = self.trace(degrees);
         let cell = cell?;
         let mut next = self.state;
-        let color = next.hand[0];
+        let color = next.take_next();
         let cleared = next.board.land(cell, hit, color);
         let points = worth(&cleared);
         next.points = next.points.saturating_add(points);
@@ -253,15 +273,36 @@ impl Game {
         }
         let rows = (next.board.down - before) as u8;
 
-        next.hand = [next.hand[1], 0];
         refill(&mut next, self.seed);
         self.commit(next);
         Some(Outcome { color, path, cell, cleared, freed, points, rows })
     }
 
-    /// Trade the bubble to shoot for the next one. It undoes itself, so it
-    /// isn't a move of its own.
+    /// Load a power-up from the stash, in place of any other. Swapping puts it
+    /// back, so it isn't a move of its own.
+    pub fn load_power(&mut self, power: u8) -> bool {
+        let have = power != 0 && self.state.stash.contains(&power);
+        if have {
+            self.state.loaded = power;
+        }
+        have
+    }
+
+    /// Get ready to take a hint.
+    pub fn follow(&mut self, hint: &Hint) {
+        self.state.loaded = 0;
+        if hint.swap {
+            self.swap();
+        }
+        self.load_power(hint.power);
+    }
+
+    /// Trade the two colors, or put back the power-up that's loaded. It undoes
+    /// itself, so it isn't a move of its own.
     pub fn swap(&mut self) -> bool {
+        if std::mem::take(&mut self.state.loaded) != 0 {
+            return true;
+        }
         let [a, b] = self.state.hand;
         self.state.hand = [b, a];
         a != b
@@ -294,14 +335,22 @@ impl Game {
     }
 
     /// The shot that clears the most right now, or failing that, the one that
-    /// joins the most of its color. It's the easiest aim that lands there.
+    /// joins the most of its color. It's the easiest aim that lands there. It
+    /// leaves out the second color while a power-up is loaded, since that one is
+    /// then two away.
     pub fn hint(&self) -> Option<Hint> {
         if self.solved() || self.state.over() {
             return None;
         }
         let shots: Vec<(f64, Trace)> = sweep().map(|d| (d, self.trace(d))).collect();
         let mut best: Option<((usize, usize, usize), Hint)> = None;
-        for (swap, bubble) in [(false, self.state.hand[0]), (true, self.state.hand[1])] {
+        let [first, second] = self.state.hand;
+        let mut choices = vec![(false, first)];
+        if self.state.loaded == 0 {
+            choices.push((true, second));
+        }
+        choices.extend(Power::ALL.map(|p| (false, p.bubble())).into_iter().filter(|c| self.state.stash.contains(&c.1)));
+        for (swap, bubble) in choices {
             // What a color does depends only on where it lands. For a power-up,
             // what it hits matters too.
             let power = Power::from_bubble(bubble).is_some();
@@ -340,7 +389,7 @@ impl Game {
                 if best.is_none_or(|(w, _)| worth > w) {
                     // The middle one tried: between two, it might miss a gap.
                     let degrees = ((from + to) / 2.0 / SWEEP).round() * SWEEP;
-                    best = Some((worth, Hint { degrees, swap, clears, group }));
+                    best = Some((worth, Hint { degrees, swap, power: if power { bubble } else { 0 }, clears, group }));
                 }
             }
         }
@@ -383,18 +432,13 @@ fn sweep() -> impl Iterator<Item = f64> {
 }
 
 /// Deal into the empty places, and replace colors that are no longer in view.
-/// Power-ups that were freed go first.
 fn refill(state: &mut State, seed: u64) {
     for i in 0..2 {
         let now = state.hand[i];
         if state.board.is_empty() {
             state.hand[i] = 0;
-            state.waiting = [0; MOST];
-        } else if Power::from_bubble(now).is_some() || (now != 0 && state.board.has(now)) {
-            // Keep it.
-        } else if let Some(power) = state.take_waiting() {
-            state.hand[i] = power;
-        } else {
+            state.stash = [0; MOST];
+        } else if now == 0 || !state.board.has(now) {
             // Shuffle every color, then take the first still in play. What's
             // dealt then changes only if its color has gone.
             let mut rng = Rng::new(seed ^ (state.dealt as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -412,7 +456,8 @@ fn write(out: &mut Vec<u8>, s: &State) {
     out.extend(s.board.cells);
     out.extend([s.board.down as u8, s.misses]);
     s.held.iter().for_each(|&(cell, power)| out.extend([cell, power]));
-    out.extend(s.waiting);
+    out.extend(s.stash);
+    out.push(s.loaded);
     out.extend(s.hand);
     out.extend(s.dealt.to_le_bytes());
     out.extend(s.points.to_le_bytes());
@@ -438,7 +483,8 @@ impl<'a> Reader<'a> {
             let &[cell, power] = self.take(2)? else { return None };
             *h = (cell, power);
         }
-        let waiting: [u8; MOST] = self.take(MOST)?.try_into().ok()?;
+        let stash: [u8; MOST] = self.take(MOST)?.try_into().ok()?;
+        let loaded = self.take(1)?[0];
         let hand: [u8; 2] = self.take(2)?.try_into().ok()?;
         let (dealt, points) = (self.number()?, self.number()?);
 
@@ -454,10 +500,11 @@ impl<'a> Reader<'a> {
                 let taken = held[..i].iter().any(|h| h.0 == cell && h.1 != 0);
                 power == 0 || is_power(power) && !taken && cells.get(cell as usize).is_some_and(|&k| k != 0)
             })
-            && waiting.iter().all(|&w| w == 0 || is_power(w))
-            && waiting.is_sorted_by_key(|&w| w == 0)
-            && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { is_power(k) || k != 0 && board.has(k) });
-        sound.then_some(State { board, held, waiting, hand, dealt, misses, points })
+            && stash.iter().all(|&w| w == 0 || is_power(w))
+            && stash.is_sorted_by_key(|&w| w == 0)
+            && (loaded == 0 || stash.contains(&loaded))
+            && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { k != 0 && board.has(k) });
+        sound.then_some(State { board, held, stash, loaded, hand, dealt, misses, points })
     }
     fn states(&mut self, level: &Level) -> Option<Vec<State>> {
         let n = u32::from_le_bytes(self.take(4)?.try_into().ok()?);

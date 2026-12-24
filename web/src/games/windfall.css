@@ -11,18 +11,33 @@
 .wf-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .wf-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
 .windfall .message { min-height: 44px; }
+/* Freed power-ups, kept off the board. The row always takes its space. */
+.wf-coins { display: flex; justify-content: flex-end; gap: 4px; min-height: 44px; }
+.wf-coins button {
+  position: relative; z-index: 1; flex: 0 1 44px; min-width: 26px; height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: none; cursor: pointer;
+}
+.wf-coins svg { width: min(100%, 38px); aspect-ratio: 1; overflow: visible; border-radius: 50%; }
+.wf-coins .hinted svg { box-shadow: 0 0 0 3px var(--gold); }
+/* The hint button's second icon, for when it takes the shot. */
+.wf-tools [data-act="hint"] svg + svg { display: none; }
 /* Phones have a pad for the thumb. The buttons shrink to icons and share a row with the
-   message, a tap on the pad swaps, and New is in Options. */
+   message and the power-ups, a tap on the pad swaps, and New is in Options. */
 @media (pointer: coarse) {
   .wf-play { grid-template-rows: minmax(0, calc((100vw - 16px) * 1.32)) minmax(160px, 1fr); }
   /* Clear of the swipe at the bottom of the screen, and the ones at its sides. */
-  .wf-panel { padding: 0 8px 12px; display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr); }
+  .wf-panel { padding: 0 8px 12px; display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(min-content, 1fr) auto; }
   .windfall .message { order: 1; gap: 8px; }
+  .wf-coins { order: 2; }
+  .wf-coins button { flex-basis: 40px; }
   .windfall .message p { font-size: 14px; }
   .windfall .message .btn { padding: 0 12px; }
-  /* The next move takes a hint away too, so its cross can make room for the words. */
-  .windfall .message .btn.ghost { display: none; }
-  .windfall .pad { order: 2; grid-column: 1 / -1; }
+  /* The hint button takes the shot, and the next move takes the hint away. */
+  .windfall.hinting .message .btn { display: none; }
+  .windfall.hinting [data-act="hint"] { background: var(--accent); color: var(--accent-ink); }
+  .windfall.hinting [data-act="hint"] svg { display: none; }
+  .windfall.hinting [data-act="hint"] svg + svg { display: block; }
+  .windfall .pad { order: 3; grid-column: 1 / -1; }
   .wf-tools { display: flex; gap: 4px; }
   .wf-tools .btn { width: 44px; height: 44px; }
   .wf-tools span, .wf-tools :is([data-act="swap"], [data-act="new"]) { display: none; }
@@ -30,6 +45,8 @@
 @media (pointer: coarse) and (max-width: 350px) {
   .wf-tools .btn { width: 38px; }
   .windfall .message p { font-size: 13px; line-height: 1.12; }
+  /* No room for words beside this many. */
+  .wf-panel:has(.wf-coins button:nth-child(4)) .message p { opacity: 0; }
 }
 @media (max-width: 520px) {
   .wf-stage { margin-inline: -8px; place-items: end center; }
@@ -54,12 +71,16 @@
   .wf-tools { display: grid; gap: 6px; }
   .wf-tools .btn, .wf-tools .btn:is([data-act="swap"], [data-act="new"]) { display: inline-flex; width: auto; height: 56px; }
   .wf-tools span { display: inline; }
-  .windfall .message .btn.ghost { display: inline-flex; }
+  .windfall.hinting .message .btn { display: inline-flex; }
+  .windfall.hinting [data-act="hint"] { background: var(--card); color: var(--ink); }
+  .windfall.hinting [data-act="hint"] svg { display: block; }
+  .windfall.hinting [data-act="hint"] svg + svg { display: none; }
+  .wf-coins { order: 0; }
 }
 /* A phone on its side has room for all of it. */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
   .wf-panel { align-self: stretch; }
-  .windfall .message { min-height: 56px; flex-direction: row; align-items: center; justify-content: center; }
+  .windfall .message { min-height: 44px; flex-direction: row; align-items: center; justify-content: center; }
   .wf-tools { grid-template-columns: repeat(5, 1fr); }
   .wf-tools .btn, .wf-tools .btn:is([data-act="swap"], [data-act="new"]) { height: 44px; }
   .wf-tools span { display: none; }
@@ -90,7 +111,7 @@
 .wf-tray rect { fill: transparent; }
 .wf-tray .arrows { fill: none; stroke: var(--ink-2); stroke-width: 0.09; stroke-linecap: round; stroke-linejoin: round; }
 
-.wf-points { fill: var(--ink); font-size: 0.62px; font-weight: 800; text-anchor: end; font-variant-numeric: tabular-nums; }
+.wf-points { fill: var(--ink); stroke: var(--open); stroke-width: 0.16; paint-order: stroke; stroke-linejoin: round; font-size: 0.62px; font-weight: 800; text-anchor: end; font-variant-numeric: tabular-nums; }
 .wf-points tspan { fill: var(--ink-2); font-size: 0.4px; font-weight: 650; }
 .wf-gain { fill: var(--ink); stroke: var(--open); stroke-width: 0.2; paint-order: stroke; stroke-linejoin: round; font-size: 0.85px; font-weight: 800; text-anchor: middle; pointer-events: none; }
 .wf-boom { fill: none; stroke: var(--danger); stroke-width: 0.14; }

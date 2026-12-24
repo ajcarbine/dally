@@ -38,6 +38,7 @@ const KEYS = [
   ["Space", "Shoot"],
   ["S", "Swap"],
   ["U / R", "Undo / redo"],
+  ["1 to 5", "Load a power-up"],
   ["H", "Hint"],
   ["N", "New board"],
   ["Esc", "Dismiss"],
@@ -62,9 +63,6 @@ const legend = `<ul class="wf-legend" role="list">${Object.entries(POWERS)
   .map(([k, { name }]) => `<li><svg viewBox="-.5 -.5 1 1" aria-hidden="true">${bubble(Number(k), 0, 0)}</svg>${name}</li>`)
   .join("")}</ul>`;
 const bubbleName = (k: number) => POWERS[k]?.name ?? colorName(k);
-
-/** Power-ups that wait behind the next bubble. */
-const waitingAt = (i: number) => ({ x: 2.2 - i * 0.7, y: NEXT.y, size: 0.56 });
 
 /** Degrees that the line turns for each pixel across the pad: less for a slow drag, so it can be exact. */
 const TURN_SLOW = 0.12;
@@ -94,6 +92,8 @@ function read(shot: WindfallShot) {
 interface Hint {
   degrees: number;
   swap: boolean;
+  /** The power-up it's for, or 0. */
+  power: number;
 }
 
 export function mountWindfall(root: HTMLElement): () => void {
@@ -129,11 +129,12 @@ export function mountWindfall(root: HTMLElement): () => void {
         </div>
         <div class="wf-panel">
           ${messageHtml}
+          <div class="wf-coins" role="group" aria-label="Power-ups"></div>
           <div class="wf-tools">
             ${tool("undo", icons.undo, "Undo", "U")}
             ${tool("redo", icons.redo, "Redo", "R")}
             ${tool("swap", icons.swap, "Swap", "S")}
-            ${tool("hint", icons.hint, "Hint", "H")}
+            ${tool("hint", icons.hint + icons.play, "Hint", "H")}
             ${tool("new", icons.refresh, "New", "N")}
           </div>
           <div class="pad" aria-hidden="true"></div>
@@ -148,6 +149,7 @@ export function mountWindfall(root: HTMLElement): () => void {
   const stage = $<HTMLElement>(".wf-stage");
   const boardEl = $<SVGSVGElement>(".wf-board");
   const pad = $<HTMLElement>(".pad");
+  const coinsEl = $<HTMLElement>(".wf-coins");
   const [ceiling, hung, hintLine, aimLine, tray, moving, gains] = [
     ".wf-ceiling", ".wf-hung", ".wf-aim.hinted", ".wf-aim.live", ".wf-tray", ".wf-moving", ".wf-gains",
   ].map((sel) => $<SVGGElement>(sel));
@@ -210,13 +212,55 @@ export function mountWindfall(root: HTMLElement): () => void {
     }).join("");
   }
 
+  /** What goes next, and what's after it. A power-up goes before both colors. */
+  function upNext(): [number, number] {
+    const [first, second] = game.hand();
+    return game.loaded ? [game.loaded, first] : [first, second];
+  }
+
+  /** Power-ups that can be loaded. The one that is, is on the board instead. */
+  function spare() {
+    const stash = [...game.stash()];
+    if (game.loaded) stash.splice(stash.indexOf(game.loaded), 1);
+    return stash;
+  }
+
+  /** These are off the board, where a thumb can reach them. `pointed` is the one a hint is for. */
+  function drawCoins(stash: number[], pointed = 0) {
+    const at = stash.indexOf(pointed);
+    const html = stash
+      .map((k, i) => {
+        const { name } = POWERS[k];
+        return `<button data-coin="${k}"${i === at ? ` class="hinted"` : ""} title="${name} (${i + 1})" aria-label="${name}"><svg viewBox="-.5 -.5 1 1" aria-hidden="true">${bubble(k, 0, 0)}</svg></button>`;
+      })
+      .join("");
+    // Left alone if nothing changed, so one that's on its way there isn't cut short.
+    if (coinsEl.dataset.now === `${stash},${at}`) return;
+    coinsEl.dataset.now = `${stash},${at}`;
+    coinsEl.innerHTML = html;
+  }
+
+  /** The newest ones come from the bubbles they were in. */
+  function flyCoins(freed: number[][], down: number) {
+    const board = boardEl.getBoundingClientRect();
+    const unit = board.width / WIDTH;
+    const coins = [...coinsEl.children].slice(-freed.length);
+    freed.forEach(([cell], i) => {
+      const to = coins[i]?.getBoundingClientRect();
+      if (!to) return;
+      const x = board.left + center(cell).x * unit - (to.left + to.width / 2);
+      const y = board.top + (center(cell).y + drop(down) + CEILING) * unit - (to.top + to.height / 2);
+      const size = unit / coins[i].firstElementChild!.getBoundingClientRect().width;
+      coins[i].animate([{ transform: `translate(${x}px, ${y}px) scale(${size})` }, { transform: "none" }], { duration: 480, easing: "cubic-bezier(.5, 0, .3, 1)" });
+    });
+  }
+
   /** What's in hand, and the points. */
-  function drawTray(now: number, next: number, waiting: number[], points: number) {
+  function drawTray(now: number, next: number, points: number) {
     tray.innerHTML = `<rect y="${FLOOR}" width="${WIDTH}" height="${HEIGHT - FLOOR}"/>
-      ${waiting.map((k, i) => bubble(k, waitingAt(i).x, waitingAt(i).y, waitingAt(i).size)).join("")}
       ${bubble(next, NEXT.x, NEXT.y, 0.72)}
       ${now && next ? `<path class="arrows" d="M3.74 12.12h.6m-.45-.15l-.15.15.15.15m.3-.3l.15.15-.15.15"/>` : ""}
-      ${hint?.swap ? `<circle class="ring" cx="${NEXT.x}" cy="${NEXT.y}" r=".45"/>` : ""}
+      ${hint && !hint.power && (hint.swap || game.loaded) ? `<circle class="ring" cx="${NEXT.x}" cy="${NEXT.y}" r=".45"/>` : ""}
       ${bubble(now, SHOOTER.x, SHOOTER.y)}
       <text class="wf-points" x="9.6" y="12.32">${points.toLocaleString()}<tspan dx=".14">points</tspan></text>`;
   }
@@ -240,19 +284,20 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   /** Only what aiming changes, so it keeps up with a finger. */
   function paintAim() {
-    drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, game.hand()[0], game.level === GHOST_LEVEL);
+    drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, upNext()[0], game.level === GHOST_LEVEL);
   }
 
   function paint() {
     // With no room left there's nothing to shoot, once the last shot has landed.
     const full = !settle && game.stuck;
-    const [now, next] = full ? [0, 0] : game.hand();
+    const [now, next] = full ? [0, 0] : upNext();
     boardEl.classList.toggle("full", full);
     pad.classList.toggle("off", full || game.solved);
     drawCeiling(game.down, game.misses);
     drawHung(game.board(), game.down);
-    drawTray(now, next, full ? [] : [...game.waiting()], game.points);
-    drawLine(hintLine, hint?.degrees ?? null, hint?.swap ? next : now, true);
+    drawTray(now, next, game.points);
+    drawCoins(full ? [] : spare(), hint?.power);
+    drawLine(hintLine, hint?.degrees ?? null, hint?.power || game.hand()[hint?.swap ? 1 : 0], true);
     paintAim();
 
     const solved = game.solved;
@@ -260,6 +305,9 @@ export function mountWindfall(root: HTMLElement): () => void {
     redoBtn.disabled = !game.canRedo;
     swapBtn.disabled = now === next;
     hintBtn.disabled = solved || full;
+    // A second press takes the shot.
+    hintBtn.setAttribute("aria-label", hint ? "Shoot" : "Hint");
+    screen.classList.toggle("hinting", hint !== null);
     // Not until the last bubbles have fallen.
     boardEl.classList.toggle("solved", solved && !settle);
     root.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) =>
@@ -353,10 +401,9 @@ export function mountWindfall(root: HTMLElement): () => void {
   function shoot(degrees: number) {
     settle?.();
     if (game.solved) return;
-    const hand = game.hand();
-    const color = hand[0];
+    const color = upNext()[0];
+    const coins = spare();
     const before = game.board();
-    const waiting = [...game.waiting()];
     const { down, misses, points } = game;
     const result = game.shoot(degrees);
     if (!result) return announce("No room there");
@@ -364,7 +411,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     still();
     persist();
     quiet();
-    const [now, next] = game.hand();
+    const [now, next] = upNext();
     const x = center(shot.cell).x;
     const y = center(shot.cell).y + drop(down);
     lightFrom(x, y);
@@ -399,12 +446,11 @@ export function mountWindfall(root: HTMLElement): () => void {
     };
 
     // Fly there, with the old board still up and the hand already moved along.
-    // A power-up isn't in it until its bubble has gone.
     paint();
     drawCeiling(down, misses);
     drawHung(before, down);
-    if (shot.freed.length) drawTray(hand[1], waiting.length ? next : 0, waiting.slice(1), points);
-    else drawTray(now, next, [...game.waiting()], points);
+    drawTray(now, next, points);
+    drawCoins(coins);
     moving.innerHTML = `<g>${bubble(color, 0, 0)}</g>`;
     const route = [...shot.points, { x, y }];
     const lengths = route.map((p, i) => (i ? Math.hypot(p.x - route[i - 1].x, p.y - route[i - 1].y) : 0));
@@ -468,29 +514,29 @@ export function mountWindfall(root: HTMLElement): () => void {
         moving.insertAdjacentHTML("beforeend", `<g transform="translate(${x} ${y})"><circle class="wf-boom" r="2.4"/></g>`);
         effects.push(moving.lastElementChild!.firstElementChild!.animate([{ transform: "scale(.2)", opacity: 0.9 }, { transform: "none", opacity: 0 }], { duration: 320, easing: "ease-out", fill: "both" }));
       }
-      // A power-up that was inside one shows itself, then goes to its place in the hand.
-      const places = [{ ...NEXT, size: 0.72 }, ...Array.from({ length: 5 }, (_, i) => waitingAt(i))];
-      if (now !== hand[1]) places.unshift({ ...SHOOTER, size: 1 });
-      if (!game.solved) {
-        shot.freed.forEach(([cell, k], i) => {
-          const from = { x: center(cell).x, y: center(cell).y + drop(down) };
-          const to = places[waiting.length + i];
-          moving.insertAdjacentHTML("beforeend", `<g>${bubble(k, 0, 0)}</g>`);
-          effects.push(
-            moving.lastElementChild!.animate(
-              [
-                { transform: `translate(${from.x}px, ${from.y}px) scale(0)` },
-                { transform: `translate(${from.x}px, ${from.y}px) scale(1.1)`, offset: 0.25 },
-                { transform: `translate(${from.x}px, ${from.y}px) scale(1)`, offset: 0.45 },
-                { transform: `translate(${to.x}px, ${to.y}px) scale(${to.size})` },
-              ],
-              { duration: 780, easing: "ease-in-out", fill: "both" },
-            ),
-          );
-        });
+      // A power-up that was inside one shows itself, then leaves the board.
+      const freed = game.solved ? [] : shot.freed;
+      for (const [cell, k] of freed) {
+        const at = center(cell);
+        moving.insertAdjacentHTML("beforeend", bubble(k, at.x, at.y + drop(down)));
+        effects.push(
+          moving.lastElementChild!.firstElementChild!.animate([{ transform: "scale(0)" }, { transform: "scale(1.1)", offset: 0.5 }, { transform: "none" }], { duration: 400, fill: "both" }),
+        );
       }
-      then(effects, land);
+      then(effects, () => {
+        land();
+        flyCoins(freed, down);
+      });
     });
+  }
+
+  function load(power: number) {
+    settle?.();
+    if (game.stuck || !game.loadPower(power)) return;
+    quiet();
+    announce(`Next, ${bubbleName(power)}`);
+    paint();
+    persist();
   }
 
   function swap() {
@@ -498,7 +544,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     if (game.stuck || !game.swap()) return;
     quiet();
     report();
-    announce(`Next, ${bubbleName(game.hand()[0])}`);
+    announce(`Next, ${bubbleName(upNext()[0])}`);
     paint();
     persist();
   }
@@ -521,17 +567,19 @@ export function mountWindfall(root: HTMLElement): () => void {
   function nextHint() {
     settle?.();
     if (hint) {
-      const { degrees, swap } = hint;
-      if (swap) game.swap();
+      const { degrees, swap, power } = hint;
+      game.follow(swap, power);
       return shoot(degrees);
     }
     const found = game.hint();
     if (!found) return;
-    const [degrees, swap, clears, group] = found;
-    hint = { degrees, swap: swap > 0 };
+    const [degrees, swap, power, clears, group] = found;
+    hint = { degrees, swap: swap > 0, power };
     aim = null; // one line at a time
     const what = clears ? `Clears ${clears}` : group > 1 ? "Makes a pair" : "Out of the way";
-    say(hint.swap ? `${what}, after a swap` : what, { label: "Shoot", run: nextHint }, {
+    // A ring shows which bubble it's for.
+    if (power !== game.loaded || hint.swap) announce(`With ${bubbleName(power || game.hand()[swap])}`);
+    say(what, { label: "Shoot", run: nextHint }, {
       label: "Dismiss hint",
       dismiss: true,
       run: () => {
@@ -643,8 +691,9 @@ export function mountWindfall(root: HTMLElement): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
-    const t = target.closest<HTMLElement>("[data-act], [data-level]");
+    const t = target.closest<HTMLElement>("[data-act], [data-level], [data-coin]");
     if (!t) return;
+    if (t.dataset.coin) return load(Number(t.dataset.coin));
     if (t.dataset.level) return newGame(Number(t.dataset.level));
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
@@ -708,7 +757,9 @@ export function mountWindfall(root: HTMLElement): () => void {
         aim = null;
         paintAim();
         break;
-      default: return;
+      default:
+        if (!/^[1-5]$/.test(k)) return;
+        load(spare()[Number(k) - 1] ?? 0);
     }
     e.preventDefault();
   }

@@ -612,14 +612,27 @@ impl Windfall {
     pub fn board(&self) -> Vec<u8> {
         self.game.board().cells.to_vec()
     }
-    /// The bubble to shoot, then the one after it. 0 once the board is clear.
-    /// Colors are numbered from 1, and power-ups from 11.
+    /// The next two colors. 0 once the board is clear.
     pub fn hand(&self) -> Vec<u8> {
         self.game.hand().to_vec()
     }
-    /// Power-ups to come after the hand.
-    pub fn waiting(&self) -> Vec<u8> {
-        self.game.waiting()
+    /// Power-ups that were freed and not yet shot, numbered from 11, oldest first.
+    pub fn stash(&self) -> Vec<u8> {
+        self.game.stash()
+    }
+    /// The one of those that goes before what's in hand, or 0.
+    #[wasm_bindgen(getter)]
+    pub fn loaded(&self) -> u8 {
+        self.game.loaded()
+    }
+    /// Returns whether it was there to load.
+    #[wasm_bindgen(js_name = loadPower)]
+    pub fn load_power(&mut self, power: u8) -> bool {
+        self.game.load_power(power)
+    }
+    /// Get the bubble that a hint is for ready to shoot.
+    pub fn follow(&mut self, swap: bool, power: u8) {
+        self.game.follow(&wf::Hint { degrees: 0.0, swap, power, clears: 0, group: 0 });
     }
 
     /// What `shoot` would do. Degrees are clockwise from straight up.
@@ -639,7 +652,8 @@ impl Windfall {
             points,
         })
     }
-    /// Trade the bubble to shoot for the next one. Returns whether they differ.
+    /// Trade the two colors, or put back the power-up that's loaded. Returns
+    /// whether that changed what goes next.
     pub fn swap(&mut self) -> bool {
         self.game.swap()
     }
@@ -653,10 +667,11 @@ impl Windfall {
         self.game.redo()
     }
 
-    /// The best shot right now, as degrees, 1 to swap first, how many bubbles
-    /// it clears, and how many of its color it joins, itself included.
+    /// The best shot right now, as degrees, 1 to swap first, the power-up to load
+    /// first or 0, how many bubbles it clears, and how many of its color it joins,
+    /// itself included.
     pub fn hint(&self) -> Option<Vec<f64>> {
-        self.game.hint().map(|h| vec![h.degrees, h.swap as u8 as f64, h.clears as f64, h.group as f64])
+        self.game.hint().map(|h| vec![h.degrees, h.swap as u8 as f64, h.power as f64, h.clears as f64, h.group as f64])
     }
 }
 
