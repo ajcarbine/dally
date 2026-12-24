@@ -77,7 +77,7 @@ export function renderHome(root: HTMLElement) {
         </div>
       </header>
       <ul class="shelf" role="list" aria-label="Games">${sorted(pins).map(cardHtml).join("")}</ul>
-      <footer>Minesweeper and Signpost use Simon Tatham's puzzle generators from his Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
+      <footer>Minesweeper, Signpost, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
       <dialog class="options" aria-label="Appearance">
         <div class="options-sheet appearance">
           <header><h2>Appearance</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>

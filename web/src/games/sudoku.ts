@@ -1,7 +1,7 @@
 import "./sudoku.css";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
+import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { randomSeed, Sudoku } from "../wasm";
 
 // No timer, score, streak, or mistake count: only the puzzle in play is saved.
@@ -337,6 +337,8 @@ export function mountSudoku(root: HTMLElement): () => void {
     if (game.solved) {
       selection.clear();
       armed = 0;
+      // `values` is still the board before this.
+      ripple(cells, 9, game.values().findIndex((v, i) => v !== values[i]));
       say("Solved!", { label: "New puzzle", run: () => newGame() });
     } else if (full) {
       say("Every square is filled, but something doesn't fit.", { label: "Show me", run: check });

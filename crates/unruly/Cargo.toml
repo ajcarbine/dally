@@ -1,0 +1,10 @@
+[package]
+name = "dally-unruly"
+description = "Unruly core: generator, explaining solver, and game state for two or three colors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

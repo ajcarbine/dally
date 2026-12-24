@@ -6,6 +6,7 @@ import { mountRubble } from "./rubble";
 import { mountSignpost } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSudoku } from "./sudoku";
+import { mountUnruly } from "./unruly";
 import { mountWindfall } from "./windfall";
 
 export interface Game {
@@ -67,6 +68,10 @@ const rubbleArt = () => {
   return `<svg class="art-rubble" viewBox="0 0 5 4.4" aria-hidden="true">${bricks.join("")}<circle cx="2.1" cy="2.5" r=".22"/><rect x="1.9" y="3.9" width="1.7" height=".32" rx=".16"/></svg>`;
 };
 
+const unrulyArt = () =>
+  // Two colors, with one square still empty.
+  `<div class="art-unruly">${[..."1121221211.21221"].map((k) => `<i class="k${k}"></i>`).join("")}</div>`;
+
 const windfallArt = () => {
   // Colors by row, hanging from the top, with one on its way up.
   const rows = [[1, 1, 3, 3, 2], [4, 1, 3, 2], [4, 4, 0, 2, 2]];
@@ -80,5 +85,6 @@ export const GAMES: Game[] = [
   { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
   { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },
+  { id: "unruly", name: "Unruly", about: "Even colors in every row and column.", art: unrulyArt, mount: mountUnruly },
   { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall },
 ];

@@ -319,6 +319,7 @@ export function mountRubble(root: HTMLElement): () => void {
   function paint() {
     const over = done();
     boardEl.classList.toggle("done", over);
+    boardEl.classList.toggle("solved", game.solved);
     boardEl.classList.toggle("crushed", game.crushed);
     boardEl.classList.toggle("live", live());
     boardEl.classList.toggle("paused", paused);
