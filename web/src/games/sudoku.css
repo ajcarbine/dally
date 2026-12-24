@@ -71,7 +71,8 @@
 .sq.target:not(.key) { box-shadow: inset 0 0 0 1.5px var(--gold); }
 .sq i.out { color: var(--danger); font-weight: 800; text-decoration: line-through; text-decoration-thickness: 0.14em; }
 
-.su-board.solved .sq { background: color-mix(in srgb, var(--accent) 12%, var(--open)); transition: background 0.6s; }
+.su-board.solved .sq { background: color-mix(in srgb, var(--accent) 12%, var(--open)); animation: win-light 0.7s var(--d, 0ms) ease-out backwards; }
+.su-board.solved .sq b { animation: win-pop 0.5s var(--d, 0ms) ease-out; }
 .su-board.solved { cursor: default; }
 
 /* ---------- Panel ---------- */

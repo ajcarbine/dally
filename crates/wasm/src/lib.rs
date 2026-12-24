@@ -6,6 +6,7 @@ use dally_rubble as rb;
 use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
+use dally_unruly as un;
 use dally_windfall as wf;
 use wasm_bindgen::prelude::*;
 
@@ -788,5 +789,121 @@ impl Rubble {
             rb::Event::Caught(power) => [2, power as u8, 0],
         };
         self.game.advance(seconds).into_iter().flat_map(numbers).collect()
+    }
+}
+
+/// Squares are in reading order. Colors are 1 and 2, or up to 3, and 0 is empty.
+#[wasm_bindgen]
+pub struct Unruly {
+    game: un::Game,
+}
+
+#[wasm_bindgen]
+impl Unruly {
+    /// `colors` is 2 or 3, and has to go into both sides, which are 6 to 14.
+    /// Anything else gets a small board with two. With `unique`, no two rows are
+    /// the same, and no two columns. `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(width: u8, height: u8, colors: u8, level: u8, unique: bool, seed_hi: u32, seed_lo: u32) -> Unruly {
+        let rules = un::Rules::new(width as usize, height as usize, colors as usize, unique);
+        let rules = rules.unwrap_or(un::Rules { w: 6, h: 6, colors: 2, unique });
+        let level = un::Level::from_u8(level).unwrap_or(un::Level::Easy);
+        Unruly { game: un::Game::new(rules, level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Unruly> {
+        un::Game::load(data).map(|game| Unruly { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u8 {
+        self.game.rules().w as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u8 {
+        self.game.rules().h as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn colors(&self) -> u8 {
+        self.game.rules().colors as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn unique(&self) -> bool {
+        self.game.rules().unique
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    pub fn givens(&self) -> Vec<u8> {
+        self.game.puzzle().givens.clone()
+    }
+    pub fn board(&self) -> Vec<u8> {
+        self.game.board().to_vec()
+    }
+    /// Squares that break a rule together.
+    pub fn clashes(&self) -> Vec<u32> {
+        indices(self.game.clashes())
+    }
+    /// Squares whose color isn't the solution's.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// Give squares a color, or empty them with 0, as one move.
+    pub fn fill(&mut self, squares: &[u32], color: u8) -> bool {
+        self.game.fill(&cells(squares), color)
+    }
+    /// `fill` in place of the last move.
+    pub fn refill(&mut self, squares: &[u32], color: u8) -> bool {
+        self.game.refill(&cells(squares), color)
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next square, or undefined if solved or a square is wrong. As
+    /// the square, its color, the reason, 0 or 1 plus the line it comes from
+    /// (rows, then columns), then the filled squares it follows from.
+    /// Reasons: 0 neighbors, 1 lines full of the other colors, 2 needed in every
+    /// square left, 3 would match another line, 4 the line couldn't be finished,
+    /// with one of a color left, 5 the same with two left.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|un::Hint { step, support }| {
+            let line = step.line.map_or(0, |l| l as u32 + 1);
+            let head = [step.cell as u32, step.color as u32, step.reason as u32, line];
+            head.into_iter().chain(indices(support)).collect()
+        })
     }
 }

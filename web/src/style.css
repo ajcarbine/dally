@@ -181,6 +181,10 @@ button { font: inherit; color: inherit; }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }
 .art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
 .art-signpost svg.used { opacity: 0.35; scale: 0.76; }
+.art-unruly { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; width: 44%; }
+.art-unruly i { aspect-ratio: 1; background: var(--open); }
+.art-unruly .k1 { background: var(--un-light); }
+.art-unruly .k2 { background: var(--un-dark); }
 .art-rubble { width: 58%; height: 88%; fill: var(--ink); }
 .art-rubble [class] { fill: var(--paint); }
 .art-windfall { width: 58%; height: 88%; }
@@ -345,6 +349,18 @@ button { font: inherit; color: inherit; }
 .board.won .cell.f { animation: wave 0.7s var(--ease) both; animation-delay: var(--d, 0ms); }
 @keyframes wave { 40% { transform: translateY(-22%); filter: brightness(1.25); } }
 
+/* A win lights up the board. Where there are squares, it spreads from the last one played:
+   `ripple` in ui.ts sets each one's --d. */
+@keyframes win-light { from { background-color: var(--open); } 35% { background-color: color-mix(in srgb, var(--accent) 60%, var(--open)); } }
+@keyframes win-pop { 35% { transform: scale(1.22); } }
+/* These end up empty, so a ring of light crosses them instead. */
+.wf-board.solved, .rb-board.solved {
+  background-image: radial-gradient(circle closest-side, transparent 35%, color-mix(in srgb, var(--accent) 60%, transparent) 70%, transparent);
+  background-position: center; background-repeat: no-repeat; background-size: 0 0;
+  animation: win-ring 0.9s linear;
+}
+@keyframes win-ring { from { background-size: 0 0; } to { background-size: 500% 500%; } }
+
 .toolbar { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 520px) {
   .toolbar .btn .label { display: none; }
@@ -395,7 +411,7 @@ button { font: inherit; color: inherit; }
 @media (hover: hover) and (pointer: fine) { .options-sheet dl { display: grid; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
 }
 
 @media (max-width: 520px) {

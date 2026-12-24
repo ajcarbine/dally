@@ -13,6 +13,7 @@ crates/
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, hints, game state, tests
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
+  unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -234,6 +235,40 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
 - **No record is kept.** There's no timer or score, and balls count only on the board you're playing. Only that board and your options are stored.
 - **Keyboard.** Left and right aim, then move the paddle, Shift makes that finer, Space launches, pauses, or resumes, N starts a new board, Esc pauses.
 
+## Unruly
+
+Fill the grid so that every row and column has the same number of each color, with no three together. Or play with three colors, and no two together.
+
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/unruly/src/{solver,generator}.rs` are Dally's own, so that they can work with three colors too. A board is filled at random, then squares are taken away for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of the smaller boards by brute force.
+- **Three colors.** Allowing no three together does little with three colors, since a pair rules out only one of them. Boards made that way needed 37% of their squares given, and only 6% of the rest could be filled by looking at their neighbors. Nearly all the others took counting. With no two together, a square between two different colors has to be the third, and boards play much like the original. For Medium puzzles in the middle size of each:
+
+  | | Squares given | Filled from neighbors | By counting | From the whole line |
+  |---|---|---|---|---|
+  | Two colors, no three together | 22% | 62% | 21% | 17% |
+  | Three colors, no three together | 37% | 6% | 85% | 9% |
+  | Three colors, no two together | 14% | 50% | 31% | 18% |
+
+- **No notes.** The solver only ever fills in a color, working from the colors already on the board. So there's never a need to note what a square could be, even with three.
+- **Sizes.** 8×8, 10×10, and 10×14 with two colors, and 6×6, 9×9, and 9×12 with three. The longest ones turn sideways on wide screens. Each number of colors keeps its own place when you switch to the other.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs, not how many squares it starts with. The tests check that no easier level finishes it.
+  - Easy: neighbors and counting.
+  - Medium: also whole lines with one of a color left to place, or that would match another line.
+  - Hard: also whole lines with two of a color left to place.
+- **Telling them apart.** Each theme has a light and a dark of its own hue, in light mode and dark. The third color is a muted one that contrasts with them, such as sage green for Dalliance and terracotta for Sage, in between them in lightness. All three are at least 2:1 apart, for the common kinds of color blindness too. As in the original, a thin bevel inside a square means it was given.
+- **Play.**
+  - Tap a square to step through the colors and back to empty. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
+  - Drag from a square to copy its color to the empty squares you pass over. Drag from an empty one to clear. Neither replaces one color with another.
+  - Squares that break a rule together are marked with an X. So are the wrong ones that Check finds.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it fills the square if you ask. The cross, or Esc, dismisses it.
+  - Check says whether any square so far is wrong. Nothing is checked unless you ask, apart from the broken rules.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - Solving it sends light across the board from the last square. Then the grid goes, which leaves just the colors.
+  - Options cover those marks, and which side the buttons sit on.
+  - The size and level button starts a new kind of puzzle. With two colors, it also has the original's extra rule, that no two rows and no two columns are the same. With three, it never settled a square that nothing else did.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzles you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space steps to the next color, Shift+Space to the previous one, 1–3 pick a color, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, at the top of the home screen.
@@ -244,13 +279,13 @@ Each theme has its own card back for Solitaire: a trellis with all four suits fo
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, and Rubble share.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, and Unruly share.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, description, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly is a puzzle from the collection, with a generator and solver written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 

@@ -54,6 +54,19 @@ export function messageStrip(root: HTMLElement) {
   return Object.assign(say, { dismiss });
 }
 
+/* ---------- Winning ---------- */
+const RIPPLE_MS = 550;
+
+/**
+ * Time a ripple across a board from the square at `from`, the last one played. It takes as
+ * long on every size. Each cell's share is `--d`, and the styles for `.solved` do the rest.
+ */
+export function ripple(cells: HTMLElement[], width: number, from: number) {
+  const away = cells.map((_, i) => Math.hypot((i % width) - (from % width), Math.floor(i / width) - Math.floor(from / width)));
+  const farthest = Math.max(...away);
+  cells.forEach((c, i) => c.style.setProperty("--d", `${Math.round((away[i] / farthest) * RIPPLE_MS)}ms`));
+}
+
 /* ---------- Options ---------- */
 type Specs<K extends string> = Record<K, { label: string; on: boolean }>;
 

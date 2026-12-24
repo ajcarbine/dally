@@ -1,7 +1,7 @@
 import "./signpost.css";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
+import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { randomSeed, Signpost } from "../wasm";
 
 // No timer, score, or mistake count: only the puzzle in play is saved.
@@ -304,10 +304,12 @@ export function mountSignpost(root: HTMLElement): () => void {
     paint();
   }
 
-  function changed() {
+  /** `at` is the square that changed, or one of them. */
+  function changed(at = 0) {
     quiet();
     if (game.solved) {
       selected = -1;
+      ripple(cells, size, at);
       say("Solved!");
     }
     paint();
@@ -323,7 +325,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return;
     }
     selected = -1;
-    changed();
+    changed(to);
     const now = game.next();
     flash(new Set([...now.keys()].filter((i) => now[i] !== before[i]).flatMap((i) => [i, now[i]])), "flash");
   }
@@ -367,7 +369,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     const touched = move();
     if (!touched.length) return;
     selected = -1;
-    changed();
+    changed(touched[0]);
     flash(touched, "flash");
   }
   const undo = () => step(() => game.undo());

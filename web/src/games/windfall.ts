@@ -202,6 +202,8 @@ export function mountWindfall(root: HTMLElement): () => void {
     swapBtn.disabled = now === next;
     hintBtn.disabled = solved || full;
     newBtn.classList.toggle("primary", solved);
+    // Not until the last bubbles have fallen.
+    boardEl.classList.toggle("solved", solved && !settle);
     root.querySelectorAll<HTMLButtonElement>("[data-level]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.level) === game.level)),
     );
