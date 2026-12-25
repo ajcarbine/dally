@@ -21,8 +21,6 @@ export interface Game {
   /** Its address (`#/id`), and how a pin is saved, so it can't change later. */
   id: string;
   name: string;
-  /** Shown on wider screens only. */
-  about: string;
   /** HTML for the picture on its card. It should size itself in percentages. */
   art: () => string;
   /** Shows the game, and returns what takes it down again. */
@@ -112,16 +110,16 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
-  { id: "hearts", name: "Hearts", about: "Take no points, or take them all.", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
-  { id: "lightup", name: "Light Up", about: "Light every square, but never another light.", art: lightUpArt, mount: mountLightUp },
-  { id: "loopy", name: "Loopy", about: "Draw one loop, on 18 kinds of board.", art: loopyArt, mount: mountLoopy },
-  { id: "mahjong", name: "Mahjong Solitaire", about: "Match free pairs to clear the stack.", art: mahjongArt, mount: mountMahjong },
-  { id: "minesweeper", name: "Minesweeper", about: "Every board solvable by logic alone.", art: minesArt, mount: mountMinesweeper },
-  { id: "rubble", name: "Rubble", about: "Keep the ball up, and break every brick.", art: rubbleArt, mount: mountRubble },
-  { id: "signpost", name: "Signpost", about: "Follow the arrows to link every square.", art: signpostArt, mount: mountSignpost },
-  { id: "solitaire", name: "Solitaire", about: "Klondike and FreeCell. Every deal can be won.", art: cardsArt, mount: mountSolitaire },
-  { id: "spades", name: "Spades", about: "Bid your tricks, and count on your partner.", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
-  { id: "sudoku", name: "Sudoku", about: "Graded by the logic each puzzle needs.", art: sudokuArt, mount: mountSudoku },
-  { id: "unruly", name: "Unruly", about: "Even colors in every row and column.", art: unrulyArt, mount: mountUnruly },
-  { id: "windfall", name: "Windfall", about: "Aim, match three, and bring down the rest.", art: windfallArt, mount: mountWindfall },
+  { id: "hearts", name: "Hearts", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
+  { id: "lightup", name: "Light Up", art: lightUpArt, mount: mountLightUp },
+  { id: "loopy", name: "Loopy", art: loopyArt, mount: mountLoopy },
+  { id: "mahjong", name: "Mahjong Solitaire", art: mahjongArt, mount: mountMahjong },
+  { id: "minesweeper", name: "Minesweeper", art: minesArt, mount: mountMinesweeper },
+  { id: "rubble", name: "Rubble", art: rubbleArt, mount: mountRubble },
+  { id: "signpost", name: "Signpost", art: signpostArt, mount: mountSignpost },
+  { id: "solitaire", name: "Solitaire", art: cardsArt, mount: mountSolitaire },
+  { id: "spades", name: "Spades", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
+  { id: "sudoku", name: "Sudoku", art: sudokuArt, mount: mountSudoku },
+  { id: "unruly", name: "Unruly", art: unrulyArt, mount: mountUnruly },
+  { id: "windfall", name: "Windfall", art: windfallArt, mount: mountWindfall },
 ];

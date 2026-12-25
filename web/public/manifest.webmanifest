@@ -1,7 +1,6 @@
 {
   "name": "Dally",
   "short_name": "Dally",
-  "description": "Minesweeper, Sudoku, Solitaire, and Signpost, with no ads",
   "id": "/",
   "start_url": "/",
   "scope": "/",
