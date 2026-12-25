@@ -1,0 +1,27 @@
+<!-- © 2026 We Deftly LLC. All rights reserved. Not covered by Dally's MIT license: see src-tauri/icons/LICENSE. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="glass" cx=".38" cy=".3" r=".78">
+      <stop offset="0" stop-color="#fca775"/>
+      <stop offset=".45" stop-color="#fa7120"/>
+      <stop offset="1" stop-color="#823b11"/>
+    </radialGradient>
+    <radialGradient id="rim" cx=".42" cy=".38" r=".62">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".42"/>
+    </radialGradient>
+    <clipPath id="ball"><circle r="46"/></clipPath>
+  </defs>
+  <g transform="translate(512 512) scale(10.86957)">
+    <circle r="46" fill="url(#glass)"/>
+    <g clip-path="url(#ball)">
+      <g transform="rotate(82)" fill="none" stroke="#fee5d7" stroke-linecap="round">
+        <path d="M-30-34C30-26-30 26 30 34" stroke-width="15"/>
+        <path d="M-10-44C44-20-14 10 44 16" stroke-width="5" opacity=".7"/>
+      </g>
+    </g>
+    <circle r="46" fill="url(#rim)"/>
+    <ellipse cx="-17" cy="-24" rx="13" ry="7.5" transform="rotate(-38 -17 -24)" fill="#fff" opacity=".88"/>
+    <path d="M35.7 13A38 38 0 0 1 9.8 36.7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".45"/>
+  </g>
+</svg>

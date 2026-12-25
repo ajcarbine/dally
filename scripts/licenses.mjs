@@ -88,6 +88,7 @@ const out = [
   section("Dally's bubbles", read("web/src/bubble-sets/LICENSE")),
   section("Dally's lights", read("web/src/lights/LICENSE")),
   section("Dally's Mahjong tiles", read("web/src/tiles/LICENSE")),
+  section("Dally's icon", read("src-tauri/icons/LICENSE")),
   section("Simon Tatham's Portable Puzzle Collection (Minesweeper's and Signpost's generators and solvers)", read("THIRD_PARTY_LICENSE-puzzles.txt")),
   ...[...groups].map(([text, names]) => section(names.join("\n"), text)),
 ].join("\n");

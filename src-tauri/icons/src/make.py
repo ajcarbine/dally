@@ -1,100 +1,73 @@
-"""Draws Dally's icon in the Dalliance palette and writes each framing as SVG.
+"""© 2026 We Deftly LLC. All rights reserved. Not covered by Dally's MIT license: see ../LICENSE.
 
-  icon.svg          full-bleed square: iOS, Windows tiles, the web favicon (web/public/icon.svg)
-  macos.svg         Big Sur grid: an 824px squircle inset 100px, with a drop shadow
-  android-fg.svg    the tiles alone, sized for the adaptive-icon safe zone
-  android-bg.svg    the taupe ground alone
+Draws Dally's icon, the orange marble from Windfall's Marbles set (web/src/bubble-sets/marbles.svg),
+and writes each framing as SVG.
 
-Run it, then ./build.sh to regenerate every platform's icon files.
+  marble.svg        the marble alone: the web favicon (web/public/icon.svg), Linux, and the Windows .ico
+  icon.svg          on a full-bleed cream square: iOS, Windows tiles, and the web's home screen icons
+  macos.svg         on the Big Sur grid: an 824px squircle inset 100px, with a drop shadow
+  android-fg.svg    the marble, sized for the adaptive icon's safe zone
+  android-bg.svg    the cream ground alone
+
+Run ./build.sh to regenerate every platform's icon files.
 """
 
 from pathlib import Path
 
 HERE = Path(__file__).parent
+NOTICE = "<!-- © 2026 We Deftly LLC. All rights reserved. Not covered by Dally's MIT license: see src-tauri/icons/LICENSE. -->"
 
-# Dalliance (web/src/themes/dalliance.css)
-INK = "#2c2825"
-PAPER = "#fdfcf8"
-GOLD = "#b8860b"
-ROSE = "#c36860"  # Dally's --danger in Dalliance: the theme's rose, sharpened
+MARBLE_DEFS = """<radialGradient id="glass" cx=".38" cy=".3" r=".78">
+      <stop offset="0" stop-color="#fca775"/>
+      <stop offset=".45" stop-color="#fa7120"/>
+      <stop offset="1" stop-color="#823b11"/>
+    </radialGradient>
+    <radialGradient id="rim" cx=".42" cy=".38" r=".62">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".42"/>
+    </radialGradient>
+    <clipPath id="ball"><circle r="46"/></clipPath>"""
 
-GROUND = """<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#9c8468"/>
-      <stop offset="1" stop-color="#76604a"/>
-    </linearGradient>
-    <radialGradient id="glow" cx=".3" cy=".18" r=".75">
-      <stop offset="0" stop-color="#fff" stop-opacity=".16"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+SHADOW_DEFS = """<radialGradient id="shadow">
+      <stop offset="0" stop-color="#4a1d05" stop-opacity=".5"/>
+      <stop offset=".6" stop-color="#4a1d05" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#4a1d05" stop-opacity="0"/>
     </radialGradient>"""
 
-DEFS = """<linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ddd2c3"/>
-      <stop offset="1" stop-color="#c9bba7"/>
-    </linearGradient>
-    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".5"/>
-      <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="lift" x="-20%%" y="-20%%" width="140%%" height="150%%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#2c2825" flood-opacity=".28"/>
+GROUND_DEFS = """<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#ecdcc0"/>
+    </linearGradient>"""
+
+DROP_DEFS = """<filter id="drop" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".3"/>
     </filter>"""
 
-T = 340  # tile
-R = 78   # tile corner
-LIP = 22  # raised tile's edge
+# Windfall's marble has a radius of 46. Its ribbons are turned here, to clear the highlight.
+MARBLE = """<circle r="46" fill="url(#glass)"/>
+    <g clip-path="url(#ball)">
+      <g transform="rotate(82)" fill="none" stroke="#fee5d7" stroke-linecap="round">
+        <path d="M-30-34C30-26-30 26 30 34" stroke-width="15"/>
+        <path d="M-10-44C44-20-14 10 44 16" stroke-width="5" opacity=".7"/>
+      </g>
+    </g>
+    <circle r="46" fill="url(#rim)"/>
+    <ellipse cx="-17" cy="-24" rx="13" ry="7.5" transform="rotate(-38 -17 -24)" fill="#fff" opacity=".88"/>
+    <path d="M35.7 13A38 38 0 0 1 9.8 36.7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".45"/>"""
 
 
-def raised(x, y, glyph=""):
-    return f"""<g transform="translate({x} {y})" filter="url(#lift)">
-      <rect y="{LIP}" width="{T}" height="{T}" rx="{R}" fill="#5e4b36"/>
-      <rect width="{T}" height="{T}" rx="{R}" fill="url(#face)"/>
-      <rect width="{T}" height="{T}" rx="{R}" fill="url(#gloss)"/>
-      {glyph}
-    </g>"""
+def marble(radius, shadow=True):
+    """The marble in the middle of the 1024px canvas, resting on a soft shadow."""
+    under = '<ellipse cx="2" cy="46" rx="38" ry="7" fill="url(#shadow)"/>\n    ' if shadow else ""
+    # The shadow hangs below, so the marble sits a little high to look centered.
+    y = 512 - (radius * 0.04 if shadow else 0)
+    return f'<g transform="translate(512 {y:g}) scale({radius / 46:.5f})">\n    {under}{MARBLE}\n  </g>'
 
 
-def opened(x, y, glyph=""):
-    # Opened squares sit level with the raised tiles' base and show a shaded rim at the top,
-    # so they read as pressed in.
-    return f"""<g transform="translate({x} {y + LIP})">
-      <rect width="{T}" height="{T}" rx="{R}" fill="#4f3f2d" opacity=".55"/>
-      <rect y="12" width="{T}" height="{T - 12}" rx="{R - 4}" fill="{PAPER}"/>
-      {glyph}
-    </g>"""
-
-
-ONE = f'<path d="M128 116 L190 78 V262" fill="none" stroke="{GOLD}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>'
-
-FLAG = f"""<ellipse cx="122" cy="266" rx="56" ry="13" fill="{INK}" opacity=".22"/>
-      <path d="M122 78 V262" stroke="{INK}" stroke-width="26" stroke-linecap="round"/>
-      <path d="M140 84 L252 132 L140 180 Z" fill="{ROSE}" stroke="{ROSE}" stroke-width="18" stroke-linejoin="round"/>"""
-
-CLUB = f"""<g fill="{INK}">
-        <circle cx="170" cy="116" r="50"/>
-        <circle cx="113" cy="190" r="50"/>
-        <circle cx="227" cy="190" r="50"/>
-        <circle cx="170" cy="172" r="34"/>
-        <path d="M170 160 C172 222 186 250 216 266 Q220 270 214 270 H126 Q120 270 124 266 C154 250 168 222 170 160 Z"/>
-      </g>"""
-
-
-def tiles(size):
-    """The 2x2 tile group, centered in a size x size box and scaled to fit `size`."""
-    gap = 44
-    span = 2 * T + gap
-    s = size / span
-    a, b = 0, T + gap
-    # Raised tiles stand LIP above their base, so nudge the group down to center it optically.
-    return f"""<g transform="scale({s:.5f}) translate(0 {-LIP / 2})">
-    {opened(a, a, ONE)}
-    {raised(b, a, FLAG)}
-    {raised(a, b)}
-    {opened(b, b, CLUB)}
-  </g>"""
-
-
-def svg(body, defs=DEFS):
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+def svg(body, *defs):
+    defs = "\n    ".join(defs)
+    return f"""{NOTICE}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
     {defs}
   </defs>
@@ -103,36 +76,18 @@ def svg(body, defs=DEFS):
 """
 
 
-def placed(size):
-    off = (1024 - size) / 2
-    return f'<g transform="translate({off:.2f} {off:.2f})">{tiles(size)}</g>'
+GROUND = '<rect width="1024" height="1024" fill="url(#ground)"/>'
+SQUIRCLE = '<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#ground)" filter="url(#drop)"/>'
 
-
-full = svg(f'<rect width="1024" height="1024" fill="url(#ground)"/>\n  <rect width="1024" height="1024" fill="url(#glow)"/>\n  {placed(700)}', GROUND + DEFS)
-
-# Web favicon and wordmark: the same art, with rounded corners so it isn't a hard square on a page.
-web = full.replace('<rect width="1024" height="1024" fill="url(#', '<rect width="1024" height="1024" rx="230" fill="url(#')
-
-DROP = """<filter id="drop" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".3"/>
-    </filter>"""
-macos = svg(
-    f"""<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#ground)" filter="url(#drop)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
-  {placed(570)}""",
-    GROUND + DEFS + DROP,
-)
-
-# Android masks the adaptive icon to as little as the central 66%; keep the tiles inside ~60%.
-android_fg = svg(placed(600))
-android_bg = svg('<rect width="1024" height="1024" fill="url(#ground)"/>\n  <rect width="1024" height="1024" fill="url(#glow)"/>', GROUND)
-
-for name, text in {
-    "icon.svg": full,
-    "macos.svg": macos,
-    "android-fg.svg": android_fg,
-    "android-bg.svg": android_bg,
-}.items():
+files = {
+    "marble.svg": svg(marble(500, shadow=False), MARBLE_DEFS),
+    "icon.svg": svg(f"{GROUND}\n  {marble(350)}", GROUND_DEFS, SHADOW_DEFS, MARBLE_DEFS),
+    "macos.svg": svg(f"{SQUIRCLE}\n  {marble(285)}", GROUND_DEFS, DROP_DEFS, SHADOW_DEFS, MARBLE_DEFS),
+    # Android shows about the central two thirds of the canvas, and may mask that to a circle.
+    "android-fg.svg": svg(marble(245), SHADOW_DEFS, MARBLE_DEFS),
+    "android-bg.svg": svg(GROUND, GROUND_DEFS),
+}
+for name, text in files.items():
     (HERE / name).write_text(text)
-(HERE.parents[2] / "web/public/icon.svg").write_text(web)
-print("wrote", ", ".join(p.name for p in sorted(HERE.glob("*.svg"))), "and web/public/icon.svg")
+(HERE.parents[2] / "web/public/icon.svg").write_text(files["marble.svg"])
+print("wrote", ", ".join(files), "and web/public/icon.svg")
