@@ -267,7 +267,8 @@ pub struct Solitaire {
 #[wasm_bindgen]
 impl Solitaire {
     /// `kind`: 0 Klondike drawing one, 1 Klondike drawing three, 2 FreeCell,
-    /// 3 Yukon, 4 Golf, 5 TriPeaks, 6 Pyramid.
+    /// 3 Yukon, 4 Golf, 5 TriPeaks, 6 Pyramid, 7–9 Spider with one, two, or
+    /// four suits.
     #[wasm_bindgen(constructor)]
     pub fn new(kind: u8, seed_hi: u32, seed_lo: u32) -> Solitaire {
         let kind = so::Kind::from_u8(kind).unwrap_or(so::Kind::KlondikeOne);

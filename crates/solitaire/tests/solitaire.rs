@@ -1,10 +1,13 @@
 use dally_rng::Rng;
-use dally_solitaire::table::{is_red, rank, shuffled, suit, AWAY, FOUNDATIONS, SPOTS, STOCK, WASTE};
+use dally_solitaire::table::{is_red, rank, shuffled, suit, Card, AWAY, FOUNDATIONS, SPOTS, STOCK, WASTE};
 use dally_solitaire::{Game, Kind, Move, Table};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 /// The games with columns, and those where cards are cleared from a spread.
 const COLUMNS: [Kind; 4] = [Kind::KlondikeOne, Kind::KlondikeThree, Kind::FreeCell, Kind::Yukon];
 const SPREADS: [Kind; 3] = [Kind::Golf, Kind::TriPeaks, Kind::Pyramid];
+const SPIDERS: [Kind; 3] = [Kind::SpiderOne, Kind::SpiderTwo, Kind::SpiderFour];
 
 /// Every place there is, and the most cards that could be moved from one.
 const PLACES: usize = SPOTS + 35;
@@ -33,6 +36,12 @@ fn check(t: &Table) {
     }
 }
 
+/// Finding ways to win takes a while, so check the games side by side.
+fn side_by_side(kinds: &[Kind], check: impl Fn(Kind) + Sync) {
+    let check = &check;
+    thread::scope(|s| kinds.iter().for_each(|&kind| drop(s.spawn(move || check(kind)))));
+}
+
 fn play_randomly(game: &mut Game, rng: &mut Rng, moves: usize) {
     for _ in 0..moves {
         let options = legal_moves(game.table());
@@ -46,7 +55,7 @@ fn play_randomly(game: &mut Game, rng: &mut Rng, moves: usize) {
 
 #[test]
 fn deals_are_laid_out_properly() {
-    let deck = shuffled(&mut Rng::new(1));
+    let deck = shuffled(Kind::KlondikeOne, &mut Rng::new(1));
     for kind in COLUMNS {
         let t = Table::deal(kind, &deck);
         check(&t);
@@ -83,7 +92,7 @@ fn deals_are_laid_out_properly() {
 
 #[test]
 fn every_deal_can_be_won_by_following_hints() {
-    for kind in Kind::ALL {
+    side_by_side(&Kind::ALL, |kind| {
         for seed in 0..40 {
             let mut game = Game::new(kind, seed);
             let mut moves = 0;
@@ -96,7 +105,7 @@ fn every_deal_can_be_won_by_following_hints() {
             }
             assert!(!game.play(Move::DRAW), "nothing moves once it's won");
         }
-    }
+    });
 }
 
 #[test]
@@ -145,7 +154,7 @@ fn freecell_moves_only_as_many_cards_as_there_is_room_for() {
         deck.insert((row + 3) * 8, c);
     }
     deck.insert(6 * 8 + 1, 13 + 6);
-    let mut t = Table::deal(Kind::FreeCell, &deck.try_into().unwrap());
+    let mut t = Table::deal(Kind::FreeCell, &deck);
     let layout = t.layout();
     assert_eq!((layout[15].0, layout[15].1), (0, 6));
     assert_eq!((layout[19].0, layout[19].1), (1, 6));
@@ -161,7 +170,7 @@ fn freecell_moves_only_as_many_cards_as_there_is_room_for() {
 #[test]
 fn drawing_goes_round_in_the_same_order() {
     for (kind, draws) in [(Kind::KlondikeOne, 24), (Kind::KlondikeThree, 8)] {
-        let start = Table::deal(kind, &shuffled(&mut Rng::new(3)));
+        let start = Table::deal(kind, &shuffled(kind, &mut Rng::new(3)));
         let mut t = start;
         for _ in 0..draws {
             assert!(t.play(Move::DRAW));
@@ -192,14 +201,14 @@ fn undo_and_redo_retrace_every_step() {
 
 #[test]
 fn rewind_goes_back_to_where_a_win_can_be_found() {
-    let mut rng = Rng::new(6);
-    let mut lost = 0;
-    for kind in Kind::ALL {
+    let lost = AtomicUsize::new(0);
+    side_by_side(&Kind::ALL, |kind| {
+        let mut rng = Rng::new(6);
         for seed in 0..6 {
             let mut game = Game::new(kind, seed);
             play_randomly(&mut game, &mut rng, 80);
             if !game.won() && game.hint().is_none() {
-                lost += 1;
+                lost.fetch_add(1, Ordering::Relaxed);
                 assert!(game.rewind());
                 assert!(game.can_redo());
             }
@@ -208,8 +217,8 @@ fn rewind_goes_back_to_where_a_win_can_be_found() {
                 assert!(game.play(m));
             }
         }
-    }
-    assert!(lost > 0, "random play should lose sometimes");
+    });
+    assert!(lost.into_inner() > 0, "random play should lose sometimes");
 }
 
 #[test]
@@ -386,7 +395,7 @@ fn spreads_only_clear_what_the_rules_allow() {
 
 #[test]
 fn golf_and_tripeaks_go_through_the_stock_once_and_pyramid_as_often_as_you_like() {
-    let deck = shuffled(&mut Rng::new(14));
+    let deck = shuffled(Kind::Golf, &mut Rng::new(14));
     for (kind, draws) in [(Kind::Golf, 16), (Kind::TriPeaks, 23)] {
         let mut t = Table::deal(kind, &deck);
         for _ in 0..draws {
@@ -413,7 +422,7 @@ fn yukon_moves_any_face_up_card_with_all_that_is_on_it() {
     let mut deck: Vec<u8> = (0..52).filter(|c| !picked.contains(c)).collect();
     deck.splice(4..4, picked[..3].iter().copied());
     deck.insert(1 + 6 + 6, picked[3]);
-    let mut t = Table::deal(Kind::Yukon, &deck.try_into().unwrap());
+    let mut t = Table::deal(Kind::Yukon, &deck);
     let at = |t: &Table, c: u8| (t.layout()[c as usize].0, t.layout()[c as usize].1);
     assert_eq!((at(&t, picked[0]), at(&t, picked[2]), at(&t, picked[3])), ((1, 3), (1, 5), (2, 6)));
     assert!(t.play(Move::new(1, 2, 3)));
@@ -435,5 +444,169 @@ fn a_pair_is_the_same_either_way_round() {
                 assert_eq!(other.table(), game.table());
             }
         }
+    }
+}
+
+/// The cards in each place in Spider, bottom first, as suit and rank, and whether they're face up.
+fn piles(t: &Table) -> Vec<Vec<(usize, u8, bool)>> {
+    let suits = match t.kind() {
+        Kind::SpiderOne => 1,
+        Kind::SpiderTwo => 2,
+        _ => 4,
+    };
+    let layout = t.layout();
+    assert_eq!(layout.len(), 104);
+    let mut cards: Vec<usize> = (0..104).collect();
+    cards.sort_by_key(|&c| layout[c].1);
+    let mut out = vec![Vec::new(); STOCK + 1];
+    for c in cards {
+        out[layout[c].0 as usize].push((c / 13 % suits, rank(c as u8), layout[c].2));
+    }
+    out
+}
+
+/// A deck for Spider with four suits that leaves these cards, by suit and rank, at the ends of the columns.
+fn ending_in(ends: [(u8, u8); 10]) -> Vec<Card> {
+    let mut deck: Vec<Card> = (0..104).collect();
+    let mut end = 0;
+    for (col, (suit, r)) in ends.into_iter().enumerate() {
+        end += if col < 4 { 6 } else { 5 };
+        let used: Vec<Card> = ends[..col].iter().enumerate().map(|(i, _)| deck[if i < 4 { i * 6 + 5 } else { 28 + (i - 4) * 5 }]).collect();
+        let at = deck.iter().position(|&c| c / 13 % 4 == suit && rank(c) == r && !used.contains(&c)).unwrap();
+        deck.swap(at, end - 1);
+    }
+    deck
+}
+
+#[test]
+fn spider_is_dealt_from_two_decks_with_as_many_suits_as_asked() {
+    for (kind, suits) in SPIDERS.into_iter().zip([1, 2, 4]) {
+        let t = Table::deal(kind, &shuffled(kind, &mut Rng::new(15)));
+        let piles = piles(&t);
+        let sizes: Vec<usize> = piles.iter().map(Vec::len).collect();
+        assert_eq!(sizes[..10], [6, 6, 6, 6, 5, 5, 5, 5, 5, 5]);
+        assert_eq!(sizes[STOCK], 50);
+        for column in &piles[..10] {
+            assert!(column.iter().rev().enumerate().all(|(i, card)| card.2 == (i == 0)));
+        }
+        for suit in 0..4 {
+            for r in 1..=13 {
+                let copies = piles.iter().flatten().filter(|c| (c.0, c.1) == (suit, r)).count();
+                assert_eq!(copies, if suit < suits { 8 / suits } else { 0 });
+            }
+        }
+    }
+}
+
+/// Cards land on one that's a rank higher, and only move together in one suit.
+/// Runs from king to ace go away at once, and dealing puts a card on each column.
+#[test]
+fn spider_only_allows_what_the_rules_do() {
+    let [finished, mixed, refused] = [(); 3].map(|_| AtomicUsize::new(0));
+    let add = |to: &AtomicUsize, n: usize| to.fetch_add(n, Ordering::Relaxed);
+    side_by_side(&SPIDERS, |kind| {
+        let mut rng = Rng::new(16);
+        for seed in 0..12 {
+            let mut game = Game::new(kind, seed);
+            for n in 0..150 {
+                // Mostly play well, or no run would ever be finished.
+                if game.hint().is_none() {
+                    assert!(game.rewind());
+                }
+                let before = piles(game.table());
+                let options = legal_moves(game.table());
+                let m = if n % 8 > 0 { game.hint() } else { None };
+                let Some(m) = m.or_else(|| options.get(rng.below(options.len().max(1))).copied()) else { break };
+                assert!(options.contains(&m));
+                let empty = before[..10].iter().any(Vec::is_empty);
+                if !before[STOCK].is_empty() && empty {
+                    add(&refused, 1);
+                    let few = before[..10].iter().map(Vec::len).sum::<usize>() < 10;
+                    assert_eq!(options.contains(&Move::DRAW), few, "every column needs a card first");
+                }
+                assert!(game.play(m));
+                check(game.table());
+                let after = piles(game.table());
+                let gone = after[FOUNDATIONS].len() - before[FOUNDATIONS].len();
+                assert_eq!(gone % 13, 0);
+                add(&finished, gone / 13);
+                for run in after[FOUNDATIONS].chunks(13) {
+                    assert!(run.iter().enumerate().all(|(i, c)| (c.0, c.1 as usize) == (run[0].0, i + 1)));
+                }
+                for column in &after[..10] {
+                    assert!(column.last().is_none_or(|c| c.2), "the last card is always face up");
+                    let run = column.windows(2).rev().take_while(|w| w[0].2 && w[0].0 == w[1].0 && w[0].1 == w[1].1 + 1).count();
+                    assert!(run < 12, "a finished run stays on the table");
+                }
+                if m == Move::DRAW {
+                    assert_eq!(after[STOCK].len() + 10, before[STOCK].len());
+                } else {
+                    let from = &before[m.from as usize];
+                    let moved = &from[from.len() - m.count as usize..];
+                    assert!(moved.iter().all(|c| c.2 && c.0 == moved[0].0));
+                    assert!(moved.windows(2).all(|w| w[0].1 == w[1].1 + 1));
+                    if let Some(on) = before[m.to as usize].last() {
+                        assert_eq!(on.1, moved[0].1 + 1);
+                        add(&mixed, (on.0 != moved[0].0) as usize);
+                    }
+                }
+                if game.won() {
+                    break;
+                }
+            }
+        }
+    });
+    let counts = [finished, mixed, refused].map(AtomicUsize::into_inner);
+    assert!(counts[0] > 50 && counts[1] > 50 && counts[2] > 5, "{counts:?}");
+}
+
+#[test]
+fn a_tap_in_spider_prefers_the_same_suit_then_another_then_an_empty_column() {
+    let kings = [(0, 13), (0, 13), (1, 13), (1, 13), (2, 13), (2, 13), (3, 13)];
+    let [a, b, c, d, e, f, g] = kings;
+    let t = Table::deal(Kind::SpiderFour, &ending_in([(0, 5), (1, 6), (0, 6), a, b, c, d, e, f, g]));
+    assert_eq!(t.targets(0, 1), [1, 2]);
+    assert_eq!(t.best(0, 1), Some(2));
+
+    let mut rng = Rng::new(17);
+    for kind in SPIDERS {
+        let mut game = Game::new(kind, 18);
+        for _ in 0..80 {
+            play_randomly(&mut game, &mut rng, 1);
+            let t = game.table();
+            for from in 0..PLACES {
+                for count in 1..=MOST {
+                    let Some(to) = t.best(from, count) else { continue };
+                    assert!(t.legal(Move::new(from, to, count)));
+                    let sizes: Vec<usize> = piles(t)[..10].iter().map(Vec::len).collect();
+                    assert!(sizes[to] > 0 || sizes[from] > count, "moving a whole column to an empty one does nothing");
+                    let onto_a_card = t.targets(from, count).into_iter().any(|p| sizes[p] > 0);
+                    assert_eq!(sizes[to] > 0, onto_a_card);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn finishing_spider_waits_for_the_stock_and_face_down_cards() {
+    for kind in SPIDERS {
+        let mut left = 0;
+        for seed in 0..20 {
+            let mut game = Game::new(kind, seed);
+            while !game.won() && !game.finishable() {
+                let m = game.hint().unwrap();
+                assert!(game.play(m));
+            }
+            if !game.won() {
+                assert!(game.table().layout().iter().all(|&(place, _, up)| up && place as usize != STOCK));
+            }
+            while !game.won() {
+                left += 1;
+                assert!(game.finish_step());
+                check(game.table());
+            }
+        }
+        assert!(left > 60, "{kind:?} hardly ever offers to finish");
     }
 }

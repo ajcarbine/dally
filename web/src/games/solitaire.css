@@ -35,8 +35,18 @@
 .so-table.slim .card-side b { font-size: calc(var(--w) * 0.62); }
 .so-table.slim .card-side span svg { display: none; }
 /* In these, the stock doesn't go round again. */
-.so-table:is([data-game="golf"], [data-game="tripeaks"]) .so-slot[data-place="17"] { cursor: default; }
-.so-table:is([data-game="golf"], [data-game="tripeaks"]) .so-slot[data-place="17"] svg { display: none; }
+.so-table:is([data-game="golf"], [data-game="tripeaks"], [data-game="spider"]) .so-slot[data-place="17"] { cursor: default; }
+.so-table:is([data-game="golf"], [data-game="tripeaks"], [data-game="spider"]) .so-slot[data-place="17"] svg { display: none; }
+/* Finished runs of any suit go here. */
+.so-table[data-game="spider"] .so-slot[data-place="12"] svg { display: none; }
+/* Behind the latest one, only a strip of each shows. */
+.so-table[data-game="spider"] .playing-card.under .card-side > svg { display: none; }
+/* In Spider the suits matter, so the corner stretches to fit both. */
+.so-table.slim[data-game="spider"] .card-side span { left: 5%; right: 4%; justify-content: space-between; }
+.so-table.slim[data-game="spider"] .card-side b { font-size: calc(var(--w) * 0.5); }
+/* Short windows show less of each card, and a Q without its tail looks like an O. */
+.so-table.slim.beside .card-side b { font-size: calc(var(--w) * 0.4); }
+.so-table.slim[data-game="spider"] .card-side span svg { display: block; width: calc(var(--w) * 0.36); height: calc(var(--w) * 0.36); }
 
 /* ---------- Marks ---------- */
 .so-table[data-game="pyramid"] .playing-card.held::after { box-shadow: inset 0 0 0 3px var(--accent); translate: 0 calc(var(--h) * -0.05); }
@@ -71,6 +81,8 @@
 .solitaire .message p:empty { margin-right: -12px; }
 .solitaire .message-actions .btn { flex: none; height: 40px; }
 .solitaire .options-row { grid-template-columns: 1fr; }
+.so-suits { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; }
+.so-suits button { min-width: 44px; }
 
 /* Short windows: one row for the message and the buttons, to leave the cards more room. */
 @media (max-height: 480px) and (min-width: 520px) {

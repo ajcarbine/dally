@@ -10,7 +10,8 @@ import { pictures } from "./solitaire-pictures";
 // No timer, score, move count, or record of wins: only the games in play are saved.
 
 type Family = keyof typeof pictures;
-// Kinds are from the Rust core. Klondike is also 1, when it draws three.
+// Kinds are from the Rust core. Klondike is also 1, when it draws three. Spider is also 8 and
+// 9, with two suits and four.
 const FAMILIES: Record<Family, { name: string; kind: number }> = {
   klondike: { name: "Klondike", kind: 0 },
   freecell: { name: "FreeCell", kind: 2 },
@@ -18,7 +19,11 @@ const FAMILIES: Record<Family, { name: string; kind: number }> = {
   golf: { name: "Golf", kind: 4 },
   tripeaks: { name: "TriPeaks", kind: 5 },
   pyramid: { name: "Pyramid", kind: 6 },
+  spider: { name: "Spider", kind: 7 },
 };
+/** How many suits Spider can have, in the order of its kinds. */
+const SUITS = [1, 2, 4];
+const SUIT_WORDS = ["one suit", "two suits", "four suits"];
 const isFamily = (f: string | null): f is Family => f !== null && Object.hasOwn(FAMILIES, f);
 
 /** In some games, cards are dealt to a spread and cleared from it. Rows and columns are in cards. */
@@ -39,6 +44,7 @@ const upTo = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from +
 const saveKey = (f: Family) => `dally.solitaire.${f}`;
 const LAST_KEY = "dally.solitaire.last";
 const OPTIONS_KEY = "dally.solitaire.options";
+const SUITS_KEY = "dally.solitaire.suits";
 
 const OPTIONS = {
   three: { label: "Draw three in Klondike", on: false },
@@ -55,10 +61,10 @@ const KEYS = [
   ["N", "New deal"],
 ];
 
-// Places from the Rust core. 0–7 are columns.
+// Places from the Rust core. Columns start at 0. Spider's ten run past the start of the cells,
+// which it doesn't have, and all its finished runs go to the first foundation.
 const CELLS = 8, FOUNDATIONS = 12, WASTE = 16, STOCK = 17, AWAY = 18, SPOTS = 20;
 const PLACES = SPOTS + 35;
-const isColumn = (p: number) => p < CELLS;
 const isFoundation = (p: number) => p >= FOUNDATIONS && p < WASTE;
 /** A place in a spread, for one card. */
 const isSpot = (p: number) => p >= SPOTS;
@@ -112,7 +118,14 @@ export function mountSolitaire(root: HTMLElement): () => void {
         ${tool("hint", icons.hint, "Hint", "H")}
         ${tool("new", icons.refresh, "New deal", "N", "primary")}
       </div>
-      ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS)}
+      ${optionsHtml(
+        OPTIONS,
+        `<button class="btn" data-act="restart">Start over</button>`,
+        KEYS,
+        `<div class="so-suits"><span>Suits in Spider</span><div class="segmented" role="group" aria-label="Suits in Spider">
+          ${SUITS.map((n, i) => `<button data-suits="${i}">${n}</button>`).join("")}
+        </div></div>`,
+      )}
       <dialog class="options so-games" aria-label="Solitaire">
         <div class="options-sheet">
           <header><h2>Solitaire</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
@@ -136,11 +149,19 @@ export function mountSolitaire(root: HTMLElement): () => void {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
+  /** Which of `SUITS` the next Spider deal has. */
+  let suitChoice = 0;
+  try {
+    const saved = Number(localStorage.getItem(SUITS_KEY));
+    if (saved in SUITS) suitChoice = saved;
+  } catch {
+    // Blocked storage: start with one.
+  }
   let family: Family = "klondike";
   let game!: Solitaire;
 
   /* ---------- Table ---------- */
-  const cards = Array.from({ length: 52 }, (_, c) => cardElement(c));
+  let cards: HTMLElement[] = [];
   const slots = Array.from({ length: AWAY + 1 }, (_, p) => {
     const el = document.createElement("div");
     el.className = "so-slot";
@@ -149,11 +170,29 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (p === STOCK) el.innerHTML = icons.refresh;
     return el;
   });
-  tableEl.replaceChildren(...slots, ...cards);
+  /** How many suits the cards have, going round again after the last. */
+  let suitCount = 0;
+  /** What a card shows. Spider has more than one of each. */
+  const face = (c: number) => (Math.floor(c / 13) % suitCount) * 13 + (c % 13);
+
+  /** Get out the cards that this game is played with. */
+  function unpack() {
+    const spider = game.kind >= FAMILIES.spider.kind;
+    const count = spider ? 104 : 52, suitsNow = spider ? SUITS[game.kind - FAMILIES.spider.kind] : 4;
+    if (cards.length === count && suitCount === suitsNow) return;
+    suitCount = suitsNow;
+    cards = Array.from({ length: count }, (_, c) => {
+      const el = cardElement(face(c));
+      el.dataset.card = String(c);
+      return el;
+    });
+    where = new Uint8Array(count * 3);
+    tableEl.replaceChildren(...slots, ...cards);
+  }
 
   /** The cards in each place, bottom first. */
   let piles: number[][] = Array.from({ length: PLACES }, () => []);
-  let where: Uint8Array = new Uint8Array(52 * 3);
+  let where: Uint8Array = new Uint8Array();
   const placeOf = (c: number) => where[c * 3];
   const indexOf = (c: number) => where[c * 3 + 1];
   const faceUp = (c: number) => where[c * 3 + 2] === 1;
@@ -163,7 +202,10 @@ export function mountSolitaire(root: HTMLElement): () => void {
   /** Small cards have larger numbers for their size, so more of each card has to show. */
   const small = () => w < 60;
   const spread = () => SPREADS[family];
-  const columns = () => spread()?.columns ?? (family === "freecell" ? 8 : 7);
+  const columns = () => spread()?.columns ?? (family === "spider" ? 10 : family === "freecell" ? 8 : 7);
+  const isColumn = (p: number) => p < columns();
+  /** In a wide, short window, Spider's stock and finished runs go beside the columns, not above. */
+  let beside = false;
   // For spreads: where the first row starts, how far apart rows are, and where the stock's row is.
   let top = 0, rowStep = 0, below = 0;
 
@@ -172,19 +214,25 @@ export function mountSolitaire(root: HTMLElement): () => void {
     const up = [12, 13, 14, 15];
     if (family === "freecell") return [8, 9, 10, 11, ...up];
     if (family === "yukon") return [null, null, null, ...up];
+    if (family === "spider") {
+      const row = [STOCK, ...upTo(8).map(() => null), FOUNDATIONS];
+      return options.right ? row.reverse() : row;
+    }
     return options.right ? [...up, null, WASTE, STOCK] : [STOCK, WASTE, null, ...up];
   }
 
   function fit() {
     if (!game) return;
     const W = tableEl.clientWidth, H = tableEl.clientHeight;
-    const n = columns();
+    beside = family === "spider" && W > 2 * H;
+    const n = columns() + (beside ? 2 : 0);
     const s = spread();
     // Wide enough to fill the row, but leaving room for long columns, or for every row of a spread.
-    const least = s ? 1.42 * (2.2 + (s.rows - 1) * s.fan[0]) : 6.8;
-    w = Math.floor(Math.min(112, W / (n + (n - 1) * (s?.gap ?? 0.12)), H / least));
+    // Spider's columns are the longest.
+    const least = s ? 1.42 * (2.2 + (s.rows - 1) * s.fan[0]) : beside ? 5.8 : family === "spider" ? 8.4 : 6.8;
+    w = Math.floor(Math.min(112, W / (n + (n - 1) * (s?.gap ?? (n > 8 ? 0.05 : 0.12))), H / least));
     // With this many across, a phone's cards are narrow. Being taller makes them easier to tap.
-    const slim = s !== undefined && w < 44;
+    const slim = (s !== undefined || family === "spider") && w < 44;
     h = Math.round(w * (slim ? Math.min(1.75, H / least / w * 1.42) : 1.42));
     gap = Math.min(w * (s ? s.gap * 1.5 : 0.3), (W - n * w) / (n - 1));
     rowGap = Math.round(h * 0.2);
@@ -199,8 +247,9 @@ export function mountSolitaire(root: HTMLElement): () => void {
     tableEl.style.setProperty("--w", `${w}px`);
     tableEl.style.setProperty("--h", `${h}px`);
     tableEl.classList.toggle("slim", slim);
+    tableEl.classList.toggle("beside", beside);
     tableEl.dataset.game = family;
-    const shown = new Set(s ? Object.keys(s.below).map(Number) : [...upTo(n), ...topRow()]);
+    const shown = new Set(s ? Object.keys(s.below).map(Number) : [...upTo(columns()), ...topRow()]);
     slots.forEach((slot, p) => {
       slot.hidden = !shown.has(p);
       if (slot.hidden) return;
@@ -215,6 +264,10 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (s) {
       const [row, column] = isSpot(p) ? s.spots[p - SPOTS] : [0, options.right ? s.columns - 1 - s.below[p] : s.below[p]];
       return { x: left + column * (w + gap), y: isSpot(p) ? top + row * rowStep : below };
+    }
+    if (beside) {
+      const at = isColumn(p) ? p + 1 : (p === STOCK) === options.right ? columns() + 1 : 0;
+      return { x: left + at * (w + gap), y: 0 };
     }
     const at = isColumn(p) ? p : topRow().indexOf(p);
     return { x: left + at * (w + gap), y: isColumn(p) ? h + rowGap : 0 };
@@ -238,6 +291,12 @@ export function mountSolitaire(root: HTMLElement): () => void {
       const at = Math.max(0, last - (pile.length - 1 - i));
       return { x: x + (options.right ? at - last : at) * w * (small() ? 0.56 : 0.42), y };
     }
+    if (family === "spider" && !isColumn(p)) {
+      // How many deals are left, and the king of each finished run, fanned toward the middle.
+      const [size, step] = p === STOCK ? [10, 0.2] : [13, 0.62];
+      if (beside) return { x, y: y + (Math.floor(i / size) * (tableEl.clientHeight - h)) / 7 };
+      return { x: x + (origin(p).x > tableEl.clientWidth / 2 ? -1 : 1) * Math.floor(i / size) * step * w, y };
+    }
     if (!isColumn(p)) return { x, y };
     const down = pile.filter((c) => !faceUp(c)).length;
     const room = tableEl.clientHeight - y - h;
@@ -257,10 +316,10 @@ export function mountSolitaire(root: HTMLElement): () => void {
     const before = where;
     where = game.layout();
     piles = Array.from({ length: PLACES }, () => []);
-    for (let c = 0; c < 52; c++) piles[placeOf(c)][indexOf(c)] = c;
+    for (let c = 0; c < cards.length; c++) piles[placeOf(c)][indexOf(c)] = c;
 
     tableEl.classList.toggle("still", !animate);
-    for (let c = 0; c < 52; c++) {
+    for (let c = 0; c < cards.length; c++) {
       const el = cards[c], p = placeOf(c), i = indexOf(c);
       const { x, y } = spot(p, i);
       el.style.transform = `translate(${x}px, ${y}px)`;
@@ -330,7 +389,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   }
 
   const deal = (f: Family) =>
-    new Solitaire(f === "klondike" && options.three ? 1 : FAMILIES[f].kind, ...randomSeed());
+    new Solitaire(FAMILIES[f].kind + (f === "klondike" ? Number(options.three) : f === "spider" ? suitChoice : 0), ...randomSeed());
 
   function pick() {
     picker.querySelectorAll<HTMLElement>("[data-family]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.family === family)));
@@ -343,6 +402,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     game?.free();
     game = next;
     cursor = held = hint = null;
+    unpack();
     fit();
     comment();
     persist();
@@ -407,6 +467,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
       held = picked;
       mark();
     }
+    if (!ok && family === "spider" && piles[STOCK].length) say("Fill the empty columns before dealing.");
     return ok;
   }
   const undo = () => changed(game.undo());
@@ -433,8 +494,8 @@ export function mountSolitaire(root: HTMLElement): () => void {
     stopAuto();
     comment();
     if (still.matches) return;
-    // The top card of each pile, which is the four kings if there are foundations.
-    const tops = piles.flatMap((pile, p) => (p === STOCK ? [] : pile.slice(-1)));
+    // The top card of each pile, which is the kings if there are foundations.
+    const tops = piles.flatMap((pile, p) => (p === STOCK ? [] : family === "spider" ? pile.filter((_, i) => i % 13 === 12) : pile.slice(-1)));
     tops.forEach((c, i) => {
       cards[c].firstElementChild!.animate(
         [{ transform: "none" }, { transform: "translateY(-18%) rotate(-4deg)" }, { transform: "none" }],
@@ -498,17 +559,18 @@ export function mountSolitaire(root: HTMLElement): () => void {
     hint = { from, to, count };
     held = null;
     mark();
+    if (from === STOCK && family === "spider") return say("Deal the next ten cards.", { label: "Do it", run: takeHint }, dismiss);
     if (from === STOCK) return say("The next move is in the stock.", { label: "Draw", run: takeHint }, dismiss);
     const card = gripped(hint)[0];
-    const what = `the ${short(card)}${count > 1 ? " and the cards on it" : ""}`;
+    const what = `the ${short(face(card))}${count > 1 ? " and the cards on it" : ""}`;
     const onto = piles[to].at(-1);
     say(
       to === AWAY ? `Take away ${what}.`
-      : isSpot(from) ? (once() ? `Play ${what}.` : `Take away ${what} and the ${short(onto!)}.`)
+      : isSpot(from) ? (once() ? `Play ${what}.` : `Take away ${what} and the ${short(face(onto!))}.`)
       : isFoundation(to) ? `Put ${what} up.`
       : to >= CELLS ? `Move ${what} to a free cell.`
       : onto === undefined ? `Move ${what} to the empty column.`
-      : `Move ${what} onto the ${short(onto)}.`,
+      : `Move ${what} onto the ${short(face(onto))}.`,
       { label: "Do it", run: takeHint },
       dismiss,
     );
@@ -534,7 +596,9 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (from === STOCK || !list.every(faceUp)) return [];
     if (spread()) return game.free(from) ? list : [];
     if (family === "yukon") return list;
-    const runs = list.every((c, i) => !i || (c % 13 === (list[i - 1] % 13) - 1 && suitOf(c) % 2 !== suitOf(list[i - 1]) % 2));
+    if (family === "spider" && !isColumn(from)) return [];
+    const follows = (a: number, b: number) => (family === "spider" ? a === b : a % 2 !== b % 2);
+    const runs = list.every((c, i) => !i || (c % 13 === (list[i - 1] % 13) - 1 && follows(suitOf(face(c)), suitOf(face(list[i - 1])))));
     return runs ? list : [];
   }
 
@@ -576,7 +640,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
       press.dragging = true;
       press.cards.forEach(({ el }, i) => {
         el.classList.add("drag");
-        el.style.zIndex = String(300 + i);
+        el.style.zIndex = String(400 + i);
       });
     }
     for (const { el, x, y } of press.cards) el.style.transform = `translate(${x + dx}px, ${y + dy}px)`;
@@ -619,9 +683,10 @@ export function mountSolitaire(root: HTMLElement): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     if (target === dialog || target === picker) return (target as HTMLDialogElement).close(); // the backdrop
-    const t = target.closest<HTMLElement>("[data-act], [data-family]");
+    const t = target.closest<HTMLElement>("[data-act], [data-family], [data-suits]");
     if (!t) return;
     stopAuto();
+    if (t.dataset.suits) return chooseSuits(Number(t.dataset.suits));
     if (t.dataset.family) {
       picker.close();
       if (t.dataset.family !== family) play(t.dataset.family as Family);
@@ -640,6 +705,18 @@ export function mountSolitaire(root: HTMLElement): () => void {
     }
   });
 
+  /** Say which it will be, or deal it now if this one hasn't been started. */
+  function chooseSuits(choice: number) {
+    suitChoice = choice;
+    store(SUITS_KEY, String(choice));
+    markSuits();
+    if (family === "spider" && !game.canUndo) return open(deal(family));
+    say(`Your next Spider deal will have ${SUIT_WORDS[choice]}.`);
+  }
+  const markSuits = () =>
+    dialog.querySelectorAll<HTMLElement>("[data-suits]").forEach((b, i) => b.setAttribute("aria-pressed", String(i === suitChoice)));
+  markSuits();
+
   bindOptions(dialog, OPTIONS_KEY, options, (name) => {
     if (name === "right") return fit();
     // Changing the draw partway would break the promise that the deal can be won.
@@ -654,8 +731,8 @@ export function mountSolitaire(root: HTMLElement): () => void {
     const n = isColumn(from) ? from + 1 : 0;
     const name = n ? `Column ${n}` : from === STOCK ? "Stock" : from === WASTE ? "Waste" : isFoundation(from) ? "Foundation" : `Free cell ${from - CELLS + 1}`;
     const list = gripped({ from, count: Math.max(1, count) });
-    if (isSpot(from)) return void (spokenEl.textContent = list.map(spoken).join());
-    const what = !list.length ? "empty" : from === STOCK ? `${piles[STOCK].length} cards` : list.map(spoken).join(", ");
+    if (isSpot(from)) return void (spokenEl.textContent = list.map((c) => spoken(face(c))).join());
+    const what = !list.length ? "empty" : from === STOCK ? `${piles[STOCK].length} cards` : list.map((c) => spoken(face(c))).join(", ");
     spokenEl.textContent = `${name}, ${what}`;
   }
 

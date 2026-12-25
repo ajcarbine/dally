@@ -1,4 +1,4 @@
-//! Looks for a way to win the column games, seeing every card. It's a best-first search with a
+//! Looks for a way to win Klondike, FreeCell, and Yukon, seeing every card. It's a best-first search with a
 //! limit, so finding nothing doesn't prove there's nothing to find.
 
 use crate::columns::Columns;
@@ -61,7 +61,7 @@ fn trace(nodes: &[Node], mut at: u32) -> Vec<Move> {
     out
 }
 
-fn mix(x: u64) -> u64 {
+pub(crate) fn mix(x: u64) -> u64 {
     let x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     let x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     x ^ (x >> 31)

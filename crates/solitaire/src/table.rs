@@ -2,10 +2,12 @@
 //! follows whichever rules it was dealt for.
 
 use crate::columns::Columns;
+use crate::spider::Spider;
 use crate::spread::Spread;
 use dally_rng::Rng;
 
-/// 0–51: suit × 13 + rank, suits in the order ♠ ♥ ♣ ♦, rank 0 the ace.
+/// 0–51: suit × 13 + rank, suits in the order ♠ ♥ ♣ ♦, rank 0 the ace. Spider
+/// goes on to 103 in the same way, going round however many suits it has.
 pub type Card = u8;
 
 pub const fn suit(c: Card) -> usize {
@@ -23,8 +25,10 @@ pub const fn stacks(c: Card, on: Card) -> bool {
     rank(c) + 1 == rank(on) && is_red(c) != is_red(on)
 }
 
-// Places a card can be. Columns start at 0.
+// Places a card can be. Columns start at 0. Spider has no free cells, so its ten run on
+// past the start of those.
 pub const CELLS: usize = 8;
+/// One for each suit. In Spider, every finished run goes to the first.
 pub const FOUNDATIONS: usize = 12;
 /// In Golf and TriPeaks, the pile that cards are played to.
 pub const WASTE: usize = 16;
@@ -44,11 +48,14 @@ pub enum Kind {
     Golf,
     TriPeaks,
     Pyramid,
+    SpiderOne,
+    SpiderTwo,
+    SpiderFour,
 }
 
 impl Kind {
     /// In the order they're numbered, which saved games rely on.
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 10] = [
         Kind::KlondikeOne,
         Kind::KlondikeThree,
         Kind::FreeCell,
@@ -56,6 +63,9 @@ impl Kind {
         Kind::Golf,
         Kind::TriPeaks,
         Kind::Pyramid,
+        Kind::SpiderOne,
+        Kind::SpiderTwo,
+        Kind::SpiderFour,
     ];
 
     pub fn from_u8(v: u8) -> Option<Self> {
@@ -63,6 +73,20 @@ impl Kind {
     }
     pub fn columns(self) -> usize {
         if self == Kind::FreeCell { 8 } else { 7 }
+    }
+    /// How many cards it's played with.
+    pub fn cards(self) -> usize {
+        if self.spider() { 104 } else { 52 }
+    }
+    pub(crate) fn suits(self) -> usize {
+        match self {
+            Kind::SpiderOne => 1,
+            Kind::SpiderTwo => 2,
+            _ => 4,
+        }
+    }
+    pub fn spider(self) -> bool {
+        matches!(self, Kind::SpiderOne | Kind::SpiderTwo | Kind::SpiderFour)
     }
     pub(crate) fn draws(self) -> u8 {
         if self == Kind::KlondikeThree { 3 } else { 1 }
@@ -74,7 +98,8 @@ impl Kind {
 }
 
 /// Take `count` cards from one place to another. Drawing from the stock, or
-/// turning the waste back over once it's empty, is `Move::DRAW`. In Pyramid,
+/// turning the waste back over once it's empty, is `Move::DRAW`. So is dealing
+/// a card to each column, in Spider. In Pyramid,
 /// moving a card to another takes both away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Move {
@@ -91,9 +116,9 @@ impl Move {
     }
 }
 
-pub fn shuffled(rng: &mut Rng) -> [Card; 52] {
-    let mut deck = std::array::from_fn(|i| i as Card);
-    for i in (1..52).rev() {
+pub fn shuffled(kind: Kind, rng: &mut Rng) -> Vec<Card> {
+    let mut deck: Vec<Card> = (0..kind.cards() as Card).collect();
+    for i in (1..deck.len()).rev() {
         deck.swap(i, rng.below(i + 1));
     }
     deck
@@ -103,6 +128,7 @@ pub fn shuffled(rng: &mut Rng) -> [Card; 52] {
 pub enum Table {
     Columns(Columns),
     Spread(Spread),
+    Spider(Spider),
 }
 
 /// Ask whichever kind of table this is.
@@ -111,13 +137,21 @@ macro_rules! either {
         match $table {
             Table::Columns($t) => $answer,
             Table::Spread($t) => $answer,
+            Table::Spider($t) => $answer,
         }
     };
 }
 
 impl Table {
-    pub fn deal(kind: Kind, deck: &[Card; 52]) -> Self {
-        if kind.spread() { Table::Spread(Spread::deal(kind, deck)) } else { Table::Columns(Columns::deal(kind, deck)) }
+    /// `deck` has to be `kind.cards()` long.
+    pub fn deal(kind: Kind, deck: &[Card]) -> Self {
+        if kind.spider() {
+            Table::Spider(Spider::deal(kind, deck))
+        } else if kind.spread() {
+            Table::Spread(Spread::deal(kind, deck))
+        } else {
+            Table::Columns(Columns::deal(kind, deck))
+        }
     }
 
     pub fn kind(&self) -> Kind {
@@ -145,8 +179,8 @@ impl Table {
     pub fn stuck(&self) -> bool {
         either!(self, t => t.stuck())
     }
-    /// Where each of the 52 cards is: place, position within it, face up.
-    pub fn layout(&self) -> [(u8, u8, bool); 52] {
+    /// Where each card is: place, position within it, face up.
+    pub fn layout(&self) -> Vec<(u8, u8, bool)> {
         either!(self, t => t.layout())
     }
 
@@ -155,11 +189,16 @@ impl Table {
         match self {
             Table::Columns(t) => crate::solver::solve(t, limit),
             Table::Spread(t) => t.solve(limit),
+            Table::Spider(t) => t.solve(limit),
         }
     }
     /// Whether any card in the columns is face down.
     pub fn hidden(&self) -> bool {
-        matches!(self, Table::Columns(t) if t.hidden())
+        match self {
+            Table::Columns(t) => t.hidden(),
+            Table::Spread(_) => false,
+            Table::Spider(t) => t.hidden(),
+        }
     }
     /// The next move if the game can be won just by putting cards up, drawing
     /// when none can go.
@@ -167,6 +206,7 @@ impl Table {
         match self {
             Table::Columns(t) => t.finishing_move(),
             Table::Spread(_) => None,
+            Table::Spider(t) => t.finishing_move(),
         }
     }
     /// Whether there's a card in a place with nothing covering it, in the games

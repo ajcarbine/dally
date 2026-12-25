@@ -62,8 +62,8 @@ fn neighbors(kind: Kind, a: u8, b: u8) -> bool {
 }
 
 impl Spread {
-    pub fn deal(kind: Kind, deck: &[Card; 52]) -> Self {
-        let mut t = Spread { kind, deck: *deck, left: bit(52) - 1, next: spots(kind) as u8, pile: [0; 52], piled: 0 };
+    pub fn deal(kind: Kind, deck: &[Card]) -> Self {
+        let mut t = Spread { kind, deck: deck.try_into().expect("one deck"), left: bit(52) - 1, next: spots(kind) as u8, pile: [0; 52], piled: 0 };
         if kind != Kind::Pyramid {
             t.play(Move::DRAW);
         }
@@ -172,8 +172,8 @@ impl Spread {
     }
 
     /// Where each of the 52 cards is: place, position within it, face up.
-    pub fn layout(&self) -> [(u8, u8, bool); 52] {
-        let mut out = [(0, 0, true); 52];
+    pub fn layout(&self) -> Vec<(u8, u8, bool)> {
+        let mut out = vec![(0, 0, true); 52];
         let pile = if self.kind == Kind::Pyramid { AWAY } else { WASTE };
         for (i, &c) in self.pile[..self.piled as usize].iter().enumerate() {
             out[c as usize] = (pile as u8, i as u8, true);
