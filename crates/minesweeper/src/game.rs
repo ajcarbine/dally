@@ -10,11 +10,11 @@ use crate::solver::{self, Oracle, UNKNOWN};
 pub mod cell {
     pub const HIDDEN: u8 = 9;
     pub const FLAG: u8 = 10;
-    /// A mine shown after the game ends.
+    /// Another mine, once the player asks to see them after hitting one.
     pub const MINE: u8 = 11;
     /// The mine that was clicked.
     pub const EXPLODED: u8 = 12;
-    /// A flag on a square that was not a mine (shown after a loss).
+    /// A flag on a square that was not a mine (shown with the mines).
     pub const WRONG_FLAG: u8 = 13;
 }
 
@@ -203,29 +203,38 @@ impl Game {
     }
 
     fn finish_move(&mut self) {
+        // After a mine, the rest stay hidden, so undoing gives nothing away.
+        if self.status == Status::Lost {
+            return;
+        }
         let mines = self.mines.as_ref().unwrap();
-        match self.status {
-            Status::Lost => {
-                for t in 0..self.board.len() {
-                    match (self.board[t], mines[t]) {
-                        (cell::HIDDEN, true) => self.board[t] = cell::MINE,
-                        (cell::FLAG, false) => self.board[t] = cell::WRONG_FLAG,
-                        _ => {}
-                    }
-                }
-            }
-            _ => {
-                let covered = self.board.iter().filter(|&&c| c == cell::HIDDEN || c == cell::FLAG).count();
-                if covered == mines.iter().filter(|&&m| m).count() {
-                    self.status = Status::Won;
-                    for c in self.board.iter_mut() {
-                        if *c == cell::HIDDEN {
-                            *c = cell::FLAG;
-                        }
-                    }
+        let covered = self.board.iter().filter(|&&c| c == cell::HIDDEN || c == cell::FLAG).count();
+        if covered == mines.iter().filter(|&&m| m).count() {
+            self.status = Status::Won;
+            for c in self.board.iter_mut() {
+                if *c == cell::HIDDEN {
+                    *c = cell::FLAG;
                 }
             }
         }
+    }
+
+    /// After hitting a mine, show the others, and which flags were wrong.
+    /// It isn't a move: undo still goes back to before the hit, with
+    /// everything hidden again.
+    pub fn show_mines(&mut self) -> bool {
+        if self.status != Status::Lost {
+            return false;
+        }
+        let mines = self.mines.as_ref().expect("layout generated");
+        for (c, &mine) in self.board.iter_mut().zip(mines) {
+            match (*c, mine) {
+                (cell::HIDDEN, true) => *c = cell::MINE,
+                (cell::FLAG, false) => *c = cell::WRONG_FLAG,
+                _ => {}
+            }
+        }
+        true
     }
 
     /// A square the player can prove is safe from what's on the board (their

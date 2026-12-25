@@ -115,11 +115,11 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
   - Click or tap to reveal. Right-click or long-press to flag. Tapping a satisfied number opens its neighbors (chording).
   - Flag mode makes taps place flags.
   - On small screens, Hard changes shape to give bigger squares. It keeps about the same number of squares and share of mines.
-  - Undo works even after hitting a mine, as in Tatham's version.
+  - Hitting a mine shows only that one, so you can undo and try again without having seen the rest. Show mines takes Hint's place, for when you'd rather see them all, along with any wrong flags. Undo still works after that.
   - Hint uses the solver to point at a square you can prove is safe.
   - Games are saved automatically and resume when you come back.
   - No timer, scores, or best times.
-- **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, N starts a new game.
+- **Keyboard.** Arrow keys move, Space/Enter reveals, F flags or toggles flag mode, U or ⌘Z undoes, H gives a hint, M shows the mines after you hit one, N starts a new game.
 
 ## Sudoku
 

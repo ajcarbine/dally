@@ -131,3 +131,44 @@ fn reshaped_expert_boards_need_no_guessing() {
     assert_no_guess(19, 25, 98, 0..10);
     assert_no_guess(40, 12, 99, 0..10);
 }
+
+#[test]
+fn hitting_a_mine_shows_the_rest_only_when_asked() {
+    for seed in 0..50 {
+        let mut g = Game::new(9, 9, 10, seed, true);
+        g.reveal(40);
+        let hidden: Vec<usize> = (0..81).filter(|&t| g.board()[t] == cell::HIDDEN).collect();
+        let is_mine = |t: usize| {
+            let mut probe = g.clone();
+            probe.reveal(t);
+            probe.status() == Status::Lost
+        };
+        let (mines, safe): (Vec<usize>, Vec<usize>) = hidden.into_iter().partition(|&t| is_mine(t));
+        assert_eq!(mines.len(), 10);
+        let Some(&wrong) = safe.first() else { continue };
+        g.toggle_flag(mines[0]);
+        g.toggle_flag(wrong);
+        assert!(!g.show_mines(), "not before a mine is hit");
+
+        let before = g.board().to_vec();
+        g.reveal(mines[1]);
+        // Only the mine that was hit changes, so neither the others nor the wrong flag show.
+        let mut hit = before.clone();
+        hit[mines[1]] = cell::EXPLODED;
+        assert_eq!(g.board(), hit);
+
+        assert!(g.show_mines());
+        let mut shown = hit;
+        for &m in &mines[2..] {
+            shown[m] = cell::MINE;
+        }
+        shown[wrong] = cell::WRONG_FLAG;
+        assert_eq!(g.board(), shown);
+
+        // One undo goes back to before the hit, and play goes on.
+        assert!(g.undo());
+        assert_eq!(g.board(), before);
+        assert_eq!(g.status(), Status::Playing);
+        assert!(!g.reveal(*safe.last().unwrap()).is_empty() || safe.len() == 1);
+    }
+}
