@@ -212,8 +212,7 @@ export function mountLoopy(root: HTMLElement): () => void {
       const [x, y, room] = middles.subarray(f * 3, f * 3 + 3);
       // As big as fits, up to a point.
       const size = Math.min(room * 1.7, 0.64 * u);
-      const under = size * (clue > 9 ? 0.95 : 0.48);
-      html += `<g class="lp-clue" data-face="${f}"><text x="${f2(x)}" y="${f2(y + size * 0.355)}" font-size="${f2(size)}">${clue}</text><path d="M${f2(x - under / 2)} ${f2(y + size * 0.5)}h${f2(under)}"/></g>`;
+      html += `<g class="lp-clue" data-face="${f}" transform="translate(${f2(x)} ${f2(y)})"><text y="${f2(size * 0.355)}" font-size="${f2(size)}">${clue}</text></g>`;
     });
 
     boardEl.innerHTML = html;

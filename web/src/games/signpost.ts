@@ -2,7 +2,7 @@ import "./signpost.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
+import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Signpost } from "../wasm";
 
 // No timer, score, or mistake count: only the puzzle in play is saved.
@@ -14,6 +14,8 @@ const NONE = 255;
 const LONG_PRESS_MS = 340;
 /** Length of the drag arrow's head, in squares. */
 const HEAD = 0.24;
+/** How long the winning pulse takes: a little to start with, and more for each square. */
+const PULSE_MS = 700, PULSE_STEP_MS = 40;
 
 const OPTIONS = {
   sources: { label: "Mark links both ways", on: true },
@@ -151,7 +153,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return c;
     });
     boardEl.style.setProperty("--n", String(size));
-    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><defs><marker id="sp-head" viewBox="0 0 10 10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0 0l10 5-10 5z"/></marker></defs><line marker-end="url(#sp-head)" /></svg>`;
+    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><defs><marker id="sp-head" viewBox="0 0 10 10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0 0l10 5-10 5z"/></marker></defs><line marker-end="url(#sp-head)" /></svg><svg class="sp-pulse" viewBox="0 0 ${size} ${size}" aria-hidden="true"></svg>`;
     line = boardEl.querySelector("line")!;
     boardEl.append(
       ...Array.from({ length: size }, (_, r) => {
@@ -187,6 +189,8 @@ export function mountSignpost(root: HTMLElement): () => void {
     // With something to pick, everything that isn't part of the choice steps back.
     const bright = new Set([selected, ...targets, ...clashes, ...wrong, ...key, ...(explained?.crowded ?? [])]);
     const last = size * size;
+    // Nothing on a solved board changes, and new marks would play their part of the pulse again.
+    const settled = solved && boardEl.classList.contains("solved");
 
     cells.forEach((c, i) => {
       const used = next[i] !== NONE;
@@ -207,7 +211,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       if (explained?.crowded.includes(i)) cls += " out";
       if (targets.length && !bright.has(i)) cls += others.includes(i) ? " soft" : " dim";
       c.className = cls;
-      c.innerHTML = `<b>${text[i]}</b>${end ? star : arrow(dirs[i], used)}${loose ? `<i class="dot"></i>` : ""}`;
+      if (!settled) c.innerHTML = `<b>${text[i]}</b>${end ? star : arrow(dirs[i], used)}${loose ? `<i class="dot"></i>` : ""}`;
 
       const says = [
         `Row ${Math.floor(i / size) + 1}, column ${(i % size) + 1}`,
@@ -238,6 +242,7 @@ export function mountSignpost(root: HTMLElement): () => void {
   }
 
   function flash(list: Iterable<number>, name: "flash" | "deny") {
+    if (game.solved) return; // the pulse is enough, and this would cancel its light
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const i of list) {
       cells[i].getAnimations().forEach((a) => a.cancel());
@@ -306,12 +311,32 @@ export function mountSignpost(root: HTMLElement): () => void {
     paint();
   }
 
-  /** `at` is the square that changed, or one of them. */
-  function changed(at = 0) {
+  /** Send a pulse of light along the path, from arrow to arrow, 1 to the star. Each square's
+      share of the wait is `--d`, and the styles for `.solved` do the rest. */
+  function celebrate() {
+    const path: number[] = [];
+    game.numbers().forEach((n, i) => (path[n - 1] = i));
+    const step = (PULSE_MS + PULSE_STEP_MS * path.length) / (path.length - 1);
+    // The middle of a square's arrow, which leaves the numbers clear.
+    const spot = (i: number) => [(i % size) + 0.67, Math.floor(i / size) + 0.67];
+    const wait = (k: number) => `--d:${Math.round(k * step)}ms`;
+    path.forEach((i, k) => cells[i].style.setProperty("--d", `${Math.round(k * step)}ms`));
+
+    const links = path.slice(1).map((to, k) => {
+      const d = `M${spot(path[k]).join(" ")}L${spot(to).join(" ")}`;
+      return `<g style="${wait(k)}">${["halo", "glow", ""].map((c) => `<path class="${c}" pathLength="1" d="${d}"/>`).join("")}</g>`;
+    });
+    const [x, y] = spot(path[path.length - 1]);
+    const pulse = boardEl.querySelector<SVGElement>(".sp-pulse")!;
+    pulse.style.setProperty("--step", `${Math.round(step)}ms`);
+    pulse.innerHTML = `${links.join("")}<circle style="${wait(path.length - 1)}" cx="${x}" cy="${y}" r="1.6"/>`;
+  }
+
+  function changed() {
     quiet();
     if (game.solved) {
       selected = -1;
-      ripple(cells, size, at);
+      celebrate();
       say("Solved!");
     }
     paint();
@@ -327,7 +352,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return;
     }
     selected = -1;
-    changed(to);
+    changed();
     const now = game.next();
     flash(new Set([...now.keys()].filter((i) => now[i] !== before[i]).flatMap((i) => [i, now[i]])), "flash");
   }
@@ -371,7 +396,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     const touched = move();
     if (!touched.length) return;
     selected = -1;
-    changed(touched[0]);
+    changed();
     flash(touched, "flash");
   }
   const undo = () => step(() => game.undo());

@@ -73,12 +73,11 @@
 .lp-edge.key .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--lp-hint) 55%, var(--open)); }
 .lp-edge.cursor .lp-glow { visibility: visible; stroke: color-mix(in srgb, var(--ink) 38%, transparent); stroke-width: calc(0.42px * var(--u)); }
 
-.lp-clue text { font-weight: 750; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
-/* An underline. Browsers drop text-decoration at this scale. */
-.lp-clue path { visibility: hidden; stroke: var(--lp-bad); stroke-width: calc(0.045px * var(--u)); }
+/* The group is at the middle of the cell, so that's what the number turns around. */
+.lp-clue text { font-weight: 750; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; transition: rotate 0.12s; }
 .lp-clue.dim text { opacity: 0.42; }
-.lp-clue.bad text { fill: var(--lp-bad); }
-.lp-clue.bad path { visibility: visible; }
+/* As in Signpost: the tilt shows it without the color. */
+.lp-clue.bad text { fill: var(--lp-bad); rotate: 30deg; }
 .lp-dot.on { fill: var(--lp-line); }
 .lp-dot.red { fill: var(--lp-bad); }
 .lp-dot.bad { fill: var(--lp-bad); r: calc(0.13px * var(--u)); }
