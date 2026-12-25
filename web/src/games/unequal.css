@@ -1,0 +1,65 @@
+/* Each square stands on its own, with the signs in the gaps between. Everything on the board is
+   sized from `--sq`, the width of a square, so numbers, notes, and signs keep their proportions at
+   every size. */
+.unequal {
+  --parts: calc(var(--n) + (var(--n) - 1) * var(--gap));
+  --uq-red: color-mix(in srgb, var(--danger) 72%, var(--ink));
+}
+.unequal .dg-board { gap: calc(min(100cqw, 100cqh) * var(--gap) / var(--parts)); }
+.unequal .dg-board > * { --sq: calc(100cqw / var(--parts)); }
+.unequal .sq { border: 1.5px solid color-mix(in srgb, var(--ink) 58%, var(--open)); border-radius: 14%; }
+.unequal .sq b { font-size: calc(var(--sq) * 0.62); }
+.unequal .sq:has(i) { padding: 2%; }
+/* Notes are small, so on a shaded square they're darker, and a hint shades less than in Sudoku. */
+.unequal .sq:is(.sel, .look, .key, .target) i:not(.same) { color: var(--ink); }
+.unequal .sq.key { background: color-mix(in srgb, var(--gold) 15%, var(--open)); }
+.unequal .sq.sq i.out { color: var(--uq-red); text-decoration-thickness: 0.11em; }
+.unequal .sq i { font-size: calc(var(--sq) * 0.3); }
+.unequal[data-size="4"] .sq i { font-size: calc(var(--sq) * 0.34); }
+.unequal[data-size="7"] .sq i { font-size: max(10.5px, calc(var(--sq) * 0.28)); }
+
+/* ---------- Signs ---------- */
+/* Placed with the square before it, then moved over into the gap. */
+.uq-sign {
+  position: relative; display: grid; place-items: center; pointer-events: none;
+  width: calc(var(--sq) * var(--gap)); height: calc(var(--sq) * var(--gap));
+}
+.uq-sign[data-way="across"] { place-self: center end; translate: 100% 0; }
+.uq-sign[data-way="down"] { place-self: end center; translate: 0 100%; }
+.uq-sign svg { width: calc(var(--sq) * 0.6); height: calc(var(--sq) * 0.6); position: absolute; border-radius: 50%; }
+.uq-sign path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+/* Adjacent: a solid bar for numbers one apart. A gap without one is only drawn to point it out, hollow. */
+.uq-sign[data-bar="true"] path { fill: var(--ink); stroke-width: 2; }
+.uq-sign[data-bar="false"] path { stroke-width: 2; }
+.uq-sign[data-bar="false"]:not(.key, .broken) { display: none; }
+/* Marked by shape as well as color: a broken sign is pale on a solid disc. */
+.uq-sign.key { z-index: 1; }
+.uq-sign.key svg { background: var(--gold); }
+.uq-sign.key path { stroke: #1d1810; }
+.uq-sign.key[data-bar="true"] path { fill: #1d1810; }
+.uq-sign.broken { z-index: 2; }
+.uq-sign.broken svg { background: var(--uq-red); }
+.uq-sign.broken path { stroke: var(--open); }
+.uq-sign.broken[data-bar="true"] path { fill: var(--open); }
+
+/* ---------- Keypad ---------- */
+.unequal[data-size="5"] .dg-pad { grid-template-columns: repeat(6, 1fr); }
+.unequal:is([data-size="6"], [data-size="7"]) .dg-pad { grid-template-columns: repeat(4, 1fr); }
+.unequal[data-size="6"] [data-act="erase"] { grid-column: span 2; }
+@media (min-width: 760px) and (min-height: 600px) {
+  .unequal[data-size] .dg-pad { grid-template-columns: repeat(3, 1fr); }
+  .unequal[data-size="4"] .dg-pad { grid-template-columns: repeat(2, 1fr); }
+  .unequal[data-size="5"] .dg-pad [data-act="erase"] { grid-column: auto; height: 60px; }
+  .unequal[data-size="7"] .dg-pad { grid-template-columns: repeat(4, 1fr); }
+  .unequal[data-size="7"] .dg-pad [data-act="erase"] { grid-column: auto; height: 60px; }
+}
+
+/* ---------- Top bar and new puzzle ---------- */
+.unequal .uq-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
+.unequal .uq-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+@media (max-width: 520px) {
+  .unequal .uq-kind { margin-right: auto; }
+  .unequal .dg-stage { margin-inline: -8px; }
+}
+.uq-new .options-sheet { gap: 14px; }
+.uq-new .segmented button { flex: 1; }

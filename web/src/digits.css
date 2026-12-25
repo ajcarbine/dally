@@ -1,0 +1,110 @@
+/* The screen in digits.ts, for games where you fill a square grid with numbers. Each adds the
+   lines between its squares. `--n` is how many there are to a side, and `--gap` the space between
+   them, as a share of a square. */
+.digits {
+  --dg-line: color-mix(in srgb, var(--ink) 20%, var(--open));
+  --dg-box: color-mix(in srgb, var(--ink) 62%, var(--open));
+  --dg-own: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  --dg-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, keypad in reach of the thumbs. */
+.dg-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.dg-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.dg-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.dg-tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.dg-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+
+/* Wide: panel beside the board, which stays next to it however tall the window is. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .dg-play {
+    --panel: 300px;
+    grid-template: minmax(0, 1fr) / minmax(0, min(660px, 100dvh - 78px)) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .dg-stage { height: 100%; }
+  .digits.left .dg-play { grid-template-columns: var(--panel) minmax(0, min(660px, 100dvh - 78px)); }
+  .digits.left .dg-panel { order: -1; }
+}
+/* ---------- Board ---------- */
+.dg-board {
+  container-type: inline-size;
+  width: min(100cqw, 100cqh); aspect-ratio: 1;
+  display: grid; grid-template: repeat(var(--n), minmax(0, 1fr)) / repeat(var(--n), minmax(0, 1fr));
+  touch-action: none; cursor: pointer;
+}
+.dg-board > div { display: contents; }
+.sq {
+  position: relative;
+  display: grid; place-items: center;
+  background: var(--open);
+  line-height: 1;
+}
+
+.sq b { font-size: 6.6cqw; font-weight: 550; color: var(--dg-own); }
+.sq.given b { font-weight: 750; color: var(--ink); }
+.sq:has(i) { grid-template: repeat(var(--down), minmax(0, 1fr)) / repeat(var(--across), minmax(0, 1fr)); padding: 4%; place-items: stretch; }
+.sq i {
+  display: grid; place-items: center;
+  font-style: normal; font-weight: 600; font-size: max(min(10.5px, 3.2cqw), 2.5cqw); color: var(--ink-2);
+  border-radius: 3px;
+}
+.sq i.same { background: var(--accent); color: var(--accent-ink); font-weight: 750; }
+
+.sq.peer { background: color-mix(in srgb, var(--accent) 9%, var(--open)); }
+.sq.same { background: color-mix(in srgb, var(--accent) 30%, var(--open)); }
+.sq.sel { background: color-mix(in srgb, var(--accent) 22%, var(--open)); box-shadow: inset 0 0 0 2.5px var(--accent); }
+
+/* Marked by shape as well as color. */
+.sq.clash b, .sq.wrong b { color: var(--danger); }
+.sq.clash b { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.12em; }
+.sq.wrong { background: color-mix(in srgb, var(--danger) 16%, var(--open)); }
+.sq.wrong b { text-decoration: line-through; text-decoration-thickness: 0.08em; }
+
+.sq.look { background: color-mix(in srgb, var(--gold) 16%, var(--open)); }
+.sq.key { background: color-mix(in srgb, var(--gold) 34%, var(--open)); box-shadow: inset 0 0 0 2.5px var(--gold); }
+.sq.target:not(.key) { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.sq i.out { color: var(--danger); font-weight: 800; text-decoration: line-through; text-decoration-thickness: 0.14em; }
+
+.dg-board.solved .sq { background: color-mix(in srgb, var(--accent) 12%, var(--open)); animation: win-light 0.7s var(--d, 0ms) ease-out backwards; }
+.dg-board.solved .sq b { animation: win-pop 0.5s var(--d, 0ms) ease-out; }
+.dg-board.solved { cursor: default; }
+
+/* ---------- Panel ---------- */
+.dg-tools .btn { flex-direction: column; gap: 3px; height: 52px; min-width: 0; padding: 0; font-size: 12px; }
+.dg-pad button {
+  height: 52px; padding: 0; border: 0; border-radius: 14px;
+  display: grid; place-items: center;
+  background: var(--card); color: var(--dg-own); box-shadow: 0 0 0 1px var(--line);
+  font-size: 26px; font-weight: 600; line-height: 1;
+  cursor: pointer; touch-action: manipulation;
+  transition: transform 0.12s var(--ease), background 0.2s, opacity 0.2s;
+}
+.dg-pad button:active { transform: scale(0.95); }
+.dg-pad button svg { width: 24px; height: 24px; color: var(--ink-2); }
+.dg-pad button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+/* Notes: small digits, each where its note goes in a square, so the keypad shows what a tap will do. */
+.dg-pad.notes [data-digit] {
+  grid-template: repeat(var(--down), minmax(0, 1fr)) / repeat(var(--across), minmax(0, 1fr)); padding: 4%;
+  font-size: 15px; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.dg-pad.notes span { grid-area: var(--at); }
+.dg-pad.notes [data-digit][aria-pressed="true"] { color: var(--accent-ink); }
+/* All placed: gray and flat, so it reads as finished. Still tappable, to find them on the board. */
+.dg-pad .done:not([aria-pressed="true"]) { background: transparent; color: var(--ink-3); box-shadow: 0 0 0 1px var(--line); opacity: 0.45; }
+
+/* Roomy windows: a squarer keypad with bigger targets. */
+@media (min-width: 760px) and (min-height: 600px) {
+  .dg-play { --panel: 240px; }
+  .dg-tools { grid-template-columns: repeat(3, 1fr); }
+  .dg-pad { grid-template-columns: repeat(3, 1fr); }
+  .dg-pad button { height: 60px; }
+  .dg-pad [data-act="erase"] { grid-column: 1 / -1; height: 48px; }
+  .digits .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+/* Short windows: give the board the room. */
+@media (max-height: 599px) {
+  .digits .message { min-height: 44px; }
+  .dg-tools .btn, .dg-pad button { height: 44px; }
+}

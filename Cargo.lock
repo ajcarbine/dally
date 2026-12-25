@@ -544,6 +544,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-unequal"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-unruly"
 version = "0.1.0"
 dependencies = [
@@ -564,6 +571,7 @@ dependencies = [
  "dally-solitaire",
  "dally-sudoku",
  "dally-tricks",
+ "dally-unequal",
  "dally-unruly",
  "dally-whittle",
  "dally-windfall",

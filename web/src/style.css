@@ -206,6 +206,10 @@ button { font: inherit; color: inherit; }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }
 .art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
 .art-signpost svg.used { opacity: 0.35; scale: 0.76; }
+.art-unequal { width: 72%; }
+.art-unequal rect { fill: var(--open); }
+.art-unequal text { fill: var(--ink-2); font-size: 0.62px; font-weight: 700; text-anchor: middle; }
+.art-unequal path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 /* The lines keep the palest tiles apart from the background. */
 .art-unruly { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; padding: 1px; width: 44%; background: color-mix(in srgb, var(--ink) 40%, var(--open)); }
 .art-unruly i { aspect-ratio: 1; background: var(--open); }

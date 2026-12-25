@@ -77,7 +77,7 @@ export function renderHome(root: HTMLElement) {
         </div>
       </header>
       <ul class="shelf" role="list" aria-label="Games">${sorted(pins).map(cardHtml).join("")}</ul>
-      <footer>Light Up, Loopy, Minesweeper, Signpost, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
+      <footer>Light Up, Loopy, Minesweeper, Signpost, Unequal, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
     </main>`;
   bindUpdate(root);
   bindShelf(root.querySelector<HTMLElement>(".shelf")!, pins);
