@@ -1,6 +1,6 @@
 [package]
 name = "dally-solitaire"
-description = "Solitaire core: Klondike and FreeCell rules, solver, and game state"
+description = "Solitaire core: rules, solvers, and game state for Klondike, FreeCell, Yukon, Golf, TriPeaks, and Pyramid"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

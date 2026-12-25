@@ -1,7 +1,6 @@
 //! Playable game state: unlimited undo and redo, hints, and a way back to
 //! where the game could still be won. Nothing here keeps score.
 
-use crate::solver::solve;
 use crate::table::{shuffled, Card, Kind, Move, Table};
 use dally_rng::Rng;
 
@@ -11,6 +10,8 @@ const SAVE_VERSION: u8 = 1;
 /// where another is easy to come by, and on one the player is in the middle of.
 const DEAL_LIMIT: usize = 20_000;
 const HINT_LIMIT: usize = 60_000;
+/// The same for Golf, TriPeaks, and Pyramid, where each position takes far less work.
+const SPREAD_HINT_LIMIT: usize = 400_000;
 
 #[derive(Clone, Debug)]
 pub struct Game {
@@ -32,7 +33,7 @@ impl Game {
         loop {
             let deck = shuffled(&mut rng);
             let table = Table::deal(kind, &deck);
-            if let Some(plan) = solve(&table, DEAL_LIMIT) {
+            if let Some(plan) = table.solve(DEAL_LIMIT) {
                 return Game { deck, table, undo: Vec::new(), redo: Vec::new(), known: 0, plan };
             }
         }
@@ -42,7 +43,7 @@ impl Game {
         &self.table
     }
     pub fn kind(&self) -> Kind {
-        self.table.kind
+        self.table.kind()
     }
     pub fn won(&self) -> bool {
         self.table.won()
@@ -59,7 +60,12 @@ impl Game {
         if self.won() || !self.table.play(m) {
             return false;
         }
-        if self.known == self.undo.len() && self.plan.first() == Some(&m) {
+        // The same cards can be paired either way round, so compare where the move leads.
+        let planned = |p: &Move| {
+            let mut t = before;
+            t.play(*p) && t == self.table
+        };
+        if self.known == self.undo.len() && self.plan.first().is_some_and(planned) {
             self.plan.remove(0);
             self.known += 1;
         }
@@ -107,7 +113,8 @@ impl Game {
     /// The next move of a way to win, or `None` if we can't find one from here.
     pub fn hint(&mut self) -> Option<Move> {
         if self.known < self.undo.len() {
-            self.plan = solve(&self.table, HINT_LIMIT)?;
+            let limit = if self.kind().spread() { SPREAD_HINT_LIMIT } else { HINT_LIMIT };
+            self.plan = self.table.solve(limit)?;
             self.known = self.undo.len();
         }
         self.plan.first().copied()
@@ -119,7 +126,7 @@ impl Game {
         let mut lost = self.undo.len();
         while self.known + 1 < lost {
             let mid = (self.known + lost) / 2;
-            match solve(&self.undo[mid].0, DEAL_LIMIT) {
+            match self.undo[mid].0.solve(DEAL_LIMIT) {
                 Some(plan) => (self.known, self.plan) = (mid, plan),
                 None => lost = mid,
             }
@@ -140,7 +147,7 @@ impl Game {
 
     /// Compact binary snapshot, undo history included.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = vec![SAVE_VERSION, self.table.kind as u8];
+        let mut out = vec![SAVE_VERSION, self.table.kind() as u8];
         out.extend(self.deck);
         out.extend((self.known as u32).to_le_bytes());
         let done: Vec<Move> = self.undo.iter().map(|&(_, m)| m).collect();

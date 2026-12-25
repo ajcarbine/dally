@@ -9,7 +9,7 @@ crates/
   rng/           Small seedable random number generator the cores share
   minesweeper/   Pure-Rust game core: Tatham's no-guess generator + solver, game state, tests
   sudoku/        Pure-Rust game core: graded generator, explaining solver, game state, tests
-  solitaire/     Pure-Rust game core: Klondike and FreeCell rules, solver, game state, tests
+  solitaire/     Pure-Rust game core: rules for six games, solvers, game state, tests
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, power-ups, hints, game state, tests
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
@@ -144,19 +144,27 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 
 ## Solitaire
 
-- **Games.** Klondike, drawing one card or three, with as many trips through the stock as you like. And FreeCell. Each keeps its own place when you switch to the other.
-- **Every deal can be won.** `crates/solitaire/src/solver.rs` is Dally's own. It's a best-first search that sees every card, and a deal is only used once the solver has won it. It gives up after a set number of positions, so it passes over some deals that could be won. When it finds no way to win partway through a game, that isn't proof there isn't one.
+- **Games.** Pick one from the top bar. Each keeps its own place when you switch to another.
+  - Klondike, drawing one card or three, with as many trips through the stock as you like.
+  - FreeCell.
+  - Yukon. Like Klondike with no stock. Any face-up card can move, along with everything on top of it, in sequence or not. Only a King can go in an empty column.
+  - Golf. Clear seven columns of five onto one pile, each card one higher or lower than the last, whatever the suit. A Queen can go on a King, but Kings and Aces aren't next to each other. There's one trip through the stock.
+  - TriPeaks. The same, from three overlapping peaks, and Kings and Aces are next to each other.
+  - Pyramid. Take away pairs of free cards that add up to 13, and Kings on their own. The top of the waste counts as free. There are as many trips through the stock as you like, and clearing the pyramid wins, whatever is left in the stock.
+- **Every deal can be won.** `crates/solitaire/src/solver.rs` is Dally's own. It's a best-first search that sees every card, and a deal is only used once the solver has won it. It gives up after a set number of positions, so it passes over some deals that could be won. When it finds no way to win partway through a game, that isn't proof there isn't one. Golf, TriPeaks, and Pyramid have a search of their own, in `spread.rs`. It skips nothing, so it only misses a win if it reaches its limit. `cargo run --release -p dally-solitaire --example deals` times dealing each game.
 - **Play.**
   - Tap a card to send it to the best place: up to its foundation, else onto another card, an empty column, or a free cell. Or drag it where you want it. Tap the stock to draw.
   - Several cards in sequence move together. In FreeCell, that's as many as the free cells and empty columns have room for.
-  - In Klondike, cards can be dragged back down from the foundations.
+  - In Klondike and Yukon, cards can be dragged back down from the foundations.
+  - In Pyramid, tap one card and then the other, or drag one onto the other. A card stays picked while you draw. Cards that aren't free yet are dimmed, in TriPeaks too.
+  - In Golf and TriPeaks, the stock is fanned out to show how much is left.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint shows the next move of a way to win, then makes it if you ask. If it can't find one, Go back undoes to the latest point where it can. The cross, or Esc, dismisses a hint and changes nothing else.
-  - Finish puts the remaining cards up. It appears once no card in the columns is face down and putting cards up, drawing as needed, is all that's left.
+  - In Klondike, FreeCell, and Yukon, Finish puts the remaining cards up. It appears once no card in the columns is face down and putting cards up, drawing as needed, is all that's left.
   - Starting a new deal by accident is fine: Go back returns to the old one.
   - Options cover drawing three and which side the stock sits on. A change to the draw waits for the next deal if you've already started.
 - **Nothing is counted.** There's no timer, score, move count, or record of wins. Only the games you're on and your options are stored.
-- **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows, Space picks up, puts down, or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
+- **Keyboard.** Left and right move between places, up and down choose how many cards or switch rows. In Golf, TriPeaks, and Pyramid, all four move between free cards and the stock. Space picks up, puts down, or draws, Enter sends to the best place, D draws, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new deal, Esc cancels.
 
 ## Signpost
 

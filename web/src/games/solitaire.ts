@@ -5,19 +5,43 @@ import { cardElement, short, spoken, suitOf } from "../cards";
 import { icons, suits } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Solitaire } from "../wasm";
+import { pictures } from "./solitaire-pictures";
 
 // No timer, score, move count, or record of wins: only the games in play are saved.
 
-type Family = "klondike" | "freecell";
-const FAMILIES: Record<Family, string> = { klondike: "Klondike", freecell: "FreeCell" };
-const FREECELL = 2; // kinds from the Rust core: 0 and 1 are Klondike, drawing one and three
+type Family = keyof typeof pictures;
+// Kinds are from the Rust core. Klondike is also 1, when it draws three.
+const FAMILIES: Record<Family, { name: string; kind: number }> = {
+  klondike: { name: "Klondike", kind: 0 },
+  freecell: { name: "FreeCell", kind: 2 },
+  yukon: { name: "Yukon", kind: 3 },
+  golf: { name: "Golf", kind: 4 },
+  tripeaks: { name: "TriPeaks", kind: 5 },
+  pyramid: { name: "Pyramid", kind: 6 },
+};
+const isFamily = (f: string | null): f is Family => f !== null && Object.hasOwn(FAMILIES, f);
+
+/** In some games, cards are dealt to a spread and cleared from it. Rows and columns are in cards. */
+interface Spread {
+  rows: number;
+  columns: number;
+  /** Space between columns, and the least and most of each row that shows, as shares of a card. */
+  gap: number;
+  fan: [number, number];
+  /** The row and column of each card, by row. */
+  spots: [number, number][];
+  /** Which column the stock is in, and so on. */
+  below: Record<number, number>;
+}
+const rowsOf = (...rows: number[][]) => rows.flatMap((row, r) => row.map((x): [number, number] => [r, x]));
+const upTo = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + i);
 
 const saveKey = (f: Family) => `dally.solitaire.${f}`;
 const LAST_KEY = "dally.solitaire.last";
 const OPTIONS_KEY = "dally.solitaire.options";
 
 const OPTIONS = {
-  three: { label: "Draw three cards at a time", on: false },
+  three: { label: "Draw three in Klondike", on: false },
   right: { label: "Stock on the right", on: false },
 };
 
@@ -32,9 +56,30 @@ const KEYS = [
 ];
 
 // Places from the Rust core. 0–7 are columns.
-const CELLS = 8, FOUNDATIONS = 12, WASTE = 16, STOCK = 17;
+const CELLS = 8, FOUNDATIONS = 12, WASTE = 16, STOCK = 17, AWAY = 18, SPOTS = 20;
+const PLACES = SPOTS + 35;
 const isColumn = (p: number) => p < CELLS;
 const isFoundation = (p: number) => p >= FOUNDATIONS && p < WASTE;
+/** A place in a spread, for one card. */
+const isSpot = (p: number) => p >= SPOTS;
+
+const SPREADS: Partial<Record<Family, Spread>> = {
+  golf: {
+    rows: 5, columns: 7, gap: 0.12, fan: [0.3, 0.5],
+    spots: rowsOf(...upTo(5).map(() => upTo(7))),
+    below: { [STOCK]: 0, [WASTE]: 3 },
+  },
+  tripeaks: {
+    rows: 4, columns: 10, gap: 0.05, fan: [0.42, 0.62],
+    spots: rowsOf([1.5, 4.5, 7.5], [1, 2, 4, 5, 7, 8], upTo(9, 0.5), upTo(10)),
+    below: { [STOCK]: 0, [WASTE]: 4.5 },
+  },
+  pyramid: {
+    rows: 7, columns: 7, gap: 0.12, fan: [0.36, 0.56],
+    spots: rowsOf(...upTo(7).map((r) => upTo(r + 1, 3 - r / 2))),
+    below: { [STOCK]: 0, [WASTE]: 1, [AWAY]: 6 },
+  },
+};
 
 const DRAG_PX = 6;
 const MOVE_MS = 240;
@@ -54,9 +99,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Solitaire</h1>
-        <div class="segmented" role="group" aria-label="Game">
-          ${Object.entries(FAMILIES).map(([k, label]) => `<button data-family="${k}">${label}</button>`).join("")}
-        </div>
+        <button class="btn so-pick" data-act="pick" aria-haspopup="dialog" title="Change game"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
         ${appearanceButton}
       </div>
@@ -70,6 +113,14 @@ export function mountSolitaire(root: HTMLElement): () => void {
         ${tool("new", icons.refresh, "New deal", "N", "primary")}
       </div>
       ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS)}
+      <dialog class="options so-games" aria-label="Solitaire">
+        <div class="options-sheet">
+          <header><h2>Solitaire</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
+          <div class="so-kinds" role="group" aria-label="Game">
+            ${Object.entries(FAMILIES).map(([f, { name }]) => `<button data-family="${f}">${pictures[f as Family]}<span>${name}</span></button>`).join("")}
+          </div>
+        </div>
+      </dialog>
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -77,9 +128,11 @@ export function mountSolitaire(root: HTMLElement): () => void {
   const tableEl = $(".so-table");
   const spokenEl = $(".sr-only");
   const say = messageStrip(root);
-  const dialog = $<HTMLDialogElement>(".options");
+  const dialog = $<HTMLDialogElement>(".options:not(.so-games)");
+  const picker = $<HTMLDialogElement>(".so-games");
   const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
   const [undoBtn, redoBtn, hintBtn] = ["undo", "redo", "hint"].map(button);
+  const pickBtn = button("pick");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
@@ -88,7 +141,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
 
   /* ---------- Table ---------- */
   const cards = Array.from({ length: 52 }, (_, c) => cardElement(c));
-  const slots = Array.from({ length: 18 }, (_, p) => {
+  const slots = Array.from({ length: AWAY + 1 }, (_, p) => {
     const el = document.createElement("div");
     el.className = "so-slot";
     el.dataset.place = String(p);
@@ -99,7 +152,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   tableEl.replaceChildren(...slots, ...cards);
 
   /** The cards in each place, bottom first. */
-  let piles: number[][] = Array.from({ length: 18 }, () => []);
+  let piles: number[][] = Array.from({ length: PLACES }, () => []);
   let where: Uint8Array = new Uint8Array(52 * 3);
   const placeOf = (c: number) => where[c * 3];
   const indexOf = (c: number) => where[c * 3 + 1];
@@ -109,12 +162,16 @@ export function mountSolitaire(root: HTMLElement): () => void {
   let w = 0, h = 0, gap = 0, left = 0, rowGap = 0;
   /** Small cards have larger numbers for their size, so more of each card has to show. */
   const small = () => w < 60;
-  const columns = () => (game.kind === FREECELL ? 8 : 7);
+  const spread = () => SPREADS[family];
+  const columns = () => spread()?.columns ?? (family === "freecell" ? 8 : 7);
+  // For spreads: where the first row starts, how far apart rows are, and where the stock's row is.
+  let top = 0, rowStep = 0, below = 0;
 
-  /** Places along the top, left to right. Null is the space the waste fans into. */
+  /** Places along the top, left to right. Null is a space, which the waste fans into in Klondike. */
   function topRow(): (number | null)[] {
     const up = [12, 13, 14, 15];
-    if (game.kind === FREECELL) return [8, 9, 10, 11, ...up];
+    if (family === "freecell") return [8, 9, 10, 11, ...up];
+    if (family === "yukon") return [null, null, null, ...up];
     return options.right ? [...up, null, WASTE, STOCK] : [STOCK, WASTE, null, ...up];
   }
 
@@ -122,36 +179,59 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (!game) return;
     const W = tableEl.clientWidth, H = tableEl.clientHeight;
     const n = columns();
-    // Wide enough to fill the row, but leaving room for long columns.
-    w = Math.floor(Math.min(112, W / (n + (n - 1) * 0.12), H / 6.8));
-    h = Math.round(w * 1.42);
-    gap = Math.min(w * 0.3, (W - n * w) / (n - 1));
+    const s = spread();
+    // Wide enough to fill the row, but leaving room for long columns, or for every row of a spread.
+    const least = s ? 1.42 * (2.2 + (s.rows - 1) * s.fan[0]) : 6.8;
+    w = Math.floor(Math.min(112, W / (n + (n - 1) * (s?.gap ?? 0.12)), H / least));
+    // With this many across, a phone's cards are narrow. Being taller makes them easier to tap.
+    const slim = s !== undefined && w < 44;
+    h = Math.round(w * (slim ? Math.min(1.75, H / least / w * 1.42) : 1.42));
+    gap = Math.min(w * (s ? s.gap * 1.5 : 0.3), (W - n * w) / (n - 1));
     rowGap = Math.round(h * 0.2);
     left = (W - n * w - (n - 1) * gap) / 2;
+    if (s) {
+      const [min, max] = s.fan;
+      rowStep = h * Math.max(min, Math.min(max, (H / h - 2.2) / (s.rows - 1)));
+      const height = (s.rows - 1) * rowStep + 2 * h + rowGap;
+      top = Math.max(0, (H - height) / 2);
+      below = top + height - h;
+    }
     tableEl.style.setProperty("--w", `${w}px`);
     tableEl.style.setProperty("--h", `${h}px`);
-    const shown = new Set<number>();
-    for (let p = 0; p < 18; p++) {
-      const at = isColumn(p) ? (p < n ? p : -1) : topRow().indexOf(p);
-      slots[p].hidden = at < 0;
-      if (at >= 0) shown.add(p);
-    }
-    for (const p of shown) {
+    tableEl.classList.toggle("slim", slim);
+    tableEl.dataset.game = family;
+    const shown = new Set(s ? Object.keys(s.below).map(Number) : [...upTo(n), ...topRow()]);
+    slots.forEach((slot, p) => {
+      slot.hidden = !shown.has(p);
+      if (slot.hidden) return;
       const { x, y } = origin(p);
-      slots[p].style.transform = `translate(${x}px, ${y}px)`;
-    }
+      slot.style.transform = `translate(${x}px, ${y}px)`;
+    });
     paint(false);
   }
 
   function origin(p: number) {
+    const s = spread();
+    if (s) {
+      const [row, column] = isSpot(p) ? s.spots[p - SPOTS] : [0, options.right ? s.columns - 1 - s.below[p] : s.below[p]];
+      return { x: left + column * (w + gap), y: isSpot(p) ? top + row * rowStep : below };
+    }
     const at = isColumn(p) ? p : topRow().indexOf(p);
     return { x: left + at * (w + gap), y: isColumn(p) ? h + rowGap : 0 };
   }
+
+  /** In Golf and TriPeaks, cards are played to the waste, and there's one trip through the stock. */
+  const once = () => family === "golf" || family === "tripeaks";
 
   /** Where a card sits, counting `i` from the bottom of its pile. */
   function spot(p: number, i: number) {
     const { x, y } = origin(p);
     const pile = piles[p];
+    if (once()) {
+      // The stock only goes round once, so show how much is left. The pile is all in one spot.
+      const away = Math.min(w * 0.13, (Math.abs(origin(WASTE).x - x) - w * 1.3) / 22);
+      return { x: p === STOCK ? x + (options.right ? -i : i) * away : x, y };
+    }
     if (p === WASTE) {
       // Only the last three show, each with its corner clear of the next.
       const last = Math.min(2, pile.length - 1);
@@ -169,12 +249,14 @@ export function mountSolitaire(root: HTMLElement): () => void {
   }
 
   let settle: number | undefined;
+  /** Later cards in a pile, or in a spread, lie over the ones before. */
+  const layer = (c: number) => (isSpot(placeOf(c)) ? placeOf(c) - SPOTS : indexOf(c)) + 1;
 
   /** Put every card where it belongs. Cards that change place slide over the rest. */
   function paint(animate = true) {
     const before = where;
     where = game.layout();
-    piles = Array.from({ length: 18 }, () => []);
+    piles = Array.from({ length: PLACES }, () => []);
     for (let c = 0; c < 52; c++) piles[placeOf(c)][indexOf(c)] = c;
 
     tableEl.classList.toggle("still", !animate);
@@ -183,24 +265,23 @@ export function mountSolitaire(root: HTMLElement): () => void {
       const { x, y } = spot(p, i);
       el.style.transform = `translate(${x}px, ${y}px)`;
       const moved = animate && before[c * 3] !== p;
-      el.style.zIndex = String(i + 1 + (moved ? 200 : 0));
+      el.style.zIndex = String(layer(c) + (moved ? 200 : 0));
       el.classList.toggle("down", !faceUp(c));
       el.classList.toggle("under", !isColumn(p) && i < piles[p].length - 3);
+      // In Golf's columns it's plain which cards are covered.
+      el.classList.toggle("covered", isSpot(p) && family !== "golf" && !game.free(p));
       if (animate && before[c * 3 + 2] !== where[c * 3 + 2] && !still.matches) {
         el.firstElementChild!.animate([{ transform: "scaleX(0)" }, { transform: "none" }], { duration: 180, easing: "ease-out" });
       }
     }
     clearTimeout(settle);
-    settle = window.setTimeout(() => cards.forEach((el, c) => (el.style.zIndex = String(indexOf(c) + 1))), MOVE_MS);
+    settle = window.setTimeout(() => cards.forEach((el, c) => (el.style.zIndex = String(layer(c)))), MOVE_MS);
     mark();
 
-    tableEl.setAttribute("aria-label", `${FAMILIES[family]} table`);
+    tableEl.setAttribute("aria-label", `${FAMILIES[family].name} table`);
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
     hintBtn.disabled = game.won;
-    root.querySelectorAll<HTMLButtonElement>("[data-family]").forEach((b) =>
-      b.setAttribute("aria-pressed", String(b.dataset.family === family)),
-    );
   }
 
   /* ---------- Marks: the keyboard cursor, held cards, and the hint ---------- */
@@ -210,19 +291,20 @@ export function mountSolitaire(root: HTMLElement): () => void {
   let over = -1; // the place a dragged card would drop
 
   const gripped = ({ from, count }: Grip) => (count ? piles[from].slice(-count) : []);
-  const ends = (p: number) => cards[piles[p].at(-1) ?? -1] ?? slots[p];
+  /** The top card of a place, or its slot. A spot that's been cleared has neither. */
+  const ends = (p: number): HTMLElement | undefined => cards[piles[p].at(-1) ?? -1] ?? slots[p];
 
   function mark() {
     for (const el of [...cards, ...slots]) el.classList.remove("cursor", "held", "hint", "drop");
     if (hint) {
       const els = hint.from === STOCK ? [ends(STOCK)] : [...gripped(hint).map((c) => cards[c]), ends(hint.to)];
-      els.forEach((el) => el.classList.add("hint"));
+      els.forEach((el) => el?.classList.add("hint"));
     }
     if (held) gripped(held).forEach((c) => cards[c].classList.add("held"));
-    if (over >= 0) ends(over).classList.add("drop");
+    if (over >= 0) ends(over)?.classList.add("drop");
     if (cursor) {
       const on = held ? [] : gripped(cursor);
-      (on.length ? on.map((c) => cards[c]) : [ends(cursor.from)]).forEach((el) => el.classList.add("cursor"));
+      (on.length ? on.map((c) => cards[c]) : [ends(cursor.from)]).forEach((el) => el?.classList.add("cursor"));
     }
   }
 
@@ -248,7 +330,13 @@ export function mountSolitaire(root: HTMLElement): () => void {
   }
 
   const deal = (f: Family) =>
-    new Solitaire(f === "freecell" ? FREECELL : options.three ? 1 : 0, ...randomSeed());
+    new Solitaire(f === "klondike" && options.three ? 1 : FAMILIES[f].kind, ...randomSeed());
+
+  function pick() {
+    picker.querySelectorAll<HTMLElement>("[data-family]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.family === family)));
+    picker.showModal();
+    picker.querySelector<HTMLElement>(`[data-family="${family}"]`)!.focus();
+  }
 
   function open(next: Solitaire) {
     stopAuto();
@@ -278,6 +366,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   function play(f: Family) {
     family = f;
     store(LAST_KEY, f);
+    pickBtn.innerHTML = `${pictures[f]}<span>${FAMILIES[f].name}</span>${icons.back}`;
     const old = saved(f);
     if (old && !old.won) return open(old);
     old?.free();
@@ -298,13 +387,28 @@ export function mountSolitaire(root: HTMLElement): () => void {
     held = hint = null;
     if (cursor) cursor.count = 1;
     paint();
+    if (cursor && isSpot(cursor.from) && !game.free(cursor.from)) {
+      // Its card has gone, or is covered again.
+      const from = closest(cursor.from, reachable());
+      cursor = from === undefined ? null : { from, count: 1 };
+      mark();
+    }
     comment();
     persist();
     if (game.won) celebrate();
     return true;
   }
 
-  const draw = () => changed(game.draw());
+  function draw() {
+    // Keep a card picked while looking through the stock for its match.
+    const picked = held && isSpot(held.from) ? held : null;
+    const ok = changed(game.draw());
+    if (ok && picked) {
+      held = picked;
+      mark();
+    }
+    return ok;
+  }
   const undo = () => changed(game.undo());
   const redo = () => changed(game.redo());
 
@@ -315,17 +419,28 @@ export function mountSolitaire(root: HTMLElement): () => void {
     return to >= 0 && changed(game.move(from, to, count));
   }
 
+  /** In Pyramid, pick a card, then the one to take away with it. */
+  function pair(grip: Grip) {
+    if (!movable(grip).length) return deny(gripped(grip));
+    if (game.best(grip.from, 1) === AWAY) return void send(grip);
+    if (held && changed(game.move(held.from, grip.from, 1))) return;
+    held = held?.from === grip.from ? null : grip;
+    mark();
+  }
+  const act = (grip: Grip) => (family === "pyramid" ? pair(grip) : void send(grip));
+
   function celebrate() {
     stopAuto();
     comment();
     if (still.matches) return;
-    for (let c = 0; c < 52; c++) {
-      if (c % 13 !== 12) continue;
+    // The top card of each pile, which is the four kings if there are foundations.
+    const tops = piles.flatMap((pile, p) => (p === STOCK ? [] : pile.slice(-1)));
+    tops.forEach((c, i) => {
       cards[c].firstElementChild!.animate(
         [{ transform: "none" }, { transform: "translateY(-18%) rotate(-4deg)" }, { transform: "none" }],
-        { duration: 600, delay: MOVE_MS + suitOf(c) * 90, easing: "ease-in-out" },
+        { duration: 600, delay: MOVE_MS + i * 90, easing: "ease-in-out" },
       );
-    }
+    });
   }
 
   /* ---------- Moves that play themselves ---------- */
@@ -388,7 +503,9 @@ export function mountSolitaire(root: HTMLElement): () => void {
     const what = `the ${short(card)}${count > 1 ? " and the cards on it" : ""}`;
     const onto = piles[to].at(-1);
     say(
-      isFoundation(to) ? `Put ${what} up.`
+      to === AWAY ? `Take away ${what}.`
+      : isSpot(from) ? (once() ? `Play ${what}.` : `Take away ${what} and the ${short(onto!)}.`)
+      : isFoundation(to) ? `Put ${what} up.`
       : to >= CELLS ? `Move ${what} to a free cell.`
       : onto === undefined ? `Move ${what} to the empty column.`
       : `Move ${what} onto the ${short(onto)}.`,
@@ -415,6 +532,8 @@ export function mountSolitaire(root: HTMLElement): () => void {
   function movable({ from, count }: Grip) {
     const list = gripped({ from, count });
     if (from === STOCK || !list.every(faceUp)) return [];
+    if (spread()) return game.free(from) ? list : [];
+    if (family === "yukon") return list;
     const runs = list.every((c, i) => !i || (c % 13 === (list[i - 1] % 13) - 1 && suitOf(c) % 2 !== suitOf(list[i - 1]) % 2));
     return runs ? list : [];
   }
@@ -438,9 +557,11 @@ export function mountSolitaire(root: HTMLElement): () => void {
     stopAuto();
     if (running) comment();
     if (e.button !== 0 || !e.isPrimary || press) return;
-    cursor = held = null;
-    mark();
     const grip = gripAt(e);
+    cursor = null;
+    // A card picked in Pyramid is waiting for its match.
+    if (!grip || family !== "pyramid") held = null;
+    mark();
     if (!grip || running) return;
     tableEl.setPointerCapture(e.pointerId);
     const list = movable(grip).map((c) => ({ el: cards[c], ...spot(grip.from, indexOf(c)) }));
@@ -486,7 +607,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     // The second half of a double-click would land on whatever the first uncovered.
     const again = e.timeStamp - lastTap.time < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 12;
     lastTap = { time: e.timeStamp, x: e.clientX, y: e.clientY };
-    if (!again && grip.count && !isFoundation(grip.from)) send(grip);
+    if (!again && grip.count && !isFoundation(grip.from) && grip.from !== AWAY) act(grip);
   }
   tableEl.addEventListener("pointerup", (e) => release(e, false));
   tableEl.addEventListener("pointercancel", (e) => release(e, true));
@@ -497,18 +618,20 @@ export function mountSolitaire(root: HTMLElement): () => void {
   // On the screen, not `root`, which outlives it.
   screen.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
-    if (target === dialog) return dialog.close(); // the backdrop
+    if (target === dialog || target === picker) return (target as HTMLDialogElement).close(); // the backdrop
     const t = target.closest<HTMLElement>("[data-act], [data-family]");
     if (!t) return;
     stopAuto();
     if (t.dataset.family) {
+      picker.close();
       if (t.dataset.family !== family) play(t.dataset.family as Family);
       return;
     }
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options": comment(); dialog.showModal(); break;
-      case "close": dialog.close(); break;
+      case "pick": comment(); pick(); break;
+      case "close": t.closest("dialog")!.close(); break;
       case "undo": undo(); break;
       case "redo": redo(); break;
       case "hint": nextHint(); break;
@@ -531,11 +654,35 @@ export function mountSolitaire(root: HTMLElement): () => void {
     const n = isColumn(from) ? from + 1 : 0;
     const name = n ? `Column ${n}` : from === STOCK ? "Stock" : from === WASTE ? "Waste" : isFoundation(from) ? "Foundation" : `Free cell ${from - CELLS + 1}`;
     const list = gripped({ from, count: Math.max(1, count) });
+    if (isSpot(from)) return void (spokenEl.textContent = list.map(spoken).join());
     const what = !list.length ? "empty" : from === STOCK ? `${piles[STOCK].length} cards` : list.map(spoken).join(", ");
     spokenEl.textContent = `${name}, ${what}`;
   }
 
+  /** In a spread, the places that arrow keys go to. */
+  const reachable = () => [...(spread()?.spots ?? []).map((_, i) => SPOTS + i), ...(once() ? [] : [WASTE])].filter((p) => game.free(p)).concat(STOCK);
+
+  /** The one that's closest, going in one direction if there is one. */
+  function closest(p: number, among: number[], dx = 0, dy = 0) {
+    const from = origin(p);
+    const away = (q: number) => {
+      const x = origin(q).x - from.x, y = origin(q).y - from.y;
+      const ahead = x * dx + y * dy;
+      if (!dx && !dy) return Math.hypot(x, y);
+      // Straying to the side counts for more than going farther.
+      return ahead > 1 ? ahead + 3 * Math.abs(dx ? y : x) : Infinity;
+    };
+    const best = among.reduce((a, b) => (away(b) < away(a) ? b : a), among[0]);
+    return best !== undefined && away(best) < Infinity ? best : undefined;
+  }
+
   function step(dx: number, dy: number) {
+    if (spread()) {
+      const from = cursor ? closest(cursor.from, reachable(), dx, dy) : reachable()[0];
+      if (from !== undefined) cursor = { from, count: 1 };
+      mark();
+      return announce();
+    }
     const top = topRow().filter((p): p is number => p !== null);
     if (!cursor) cursor = { from: 0, count: 1 };
     else if (dx) {
@@ -558,6 +705,10 @@ export function mountSolitaire(root: HTMLElement): () => void {
 
   function pickOrDrop() {
     if (!cursor) return step(0, 0);
+    if (spread()) {
+      cursor.from === STOCK ? draw() : act(cursor);
+      return announce();
+    }
     if (held) {
       const { from, count } = held;
       // Any foundation will do, as when dragging.
@@ -581,7 +732,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   };
 
   function onKey(e: KeyboardEvent) {
-    if (dialog.open || press || e.altKey) return;
+    if (dialog.open || picker.open || press || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (["Shift", "Control", "Meta"].includes(k)) return;
     if (auto !== undefined) {
@@ -603,7 +754,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     switch (k) {
       case " ": pickOrDrop(); break;
       case "Enter":
-        if (!cursor) step(0, 0);
+        if (!cursor || spread()) pickOrDrop();
         else if (cursor.from === STOCK) draw();
         else if (held || movable(cursor).length) send(held ?? cursor);
         announce();
@@ -634,7 +785,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   } catch {
     // Blocked storage: start with Klondike.
   }
-  play(last === "freecell" ? "freecell" : "klondike");
+  play(isFamily(last) ? last : "klondike");
 
   return () => {
     stopAuto();

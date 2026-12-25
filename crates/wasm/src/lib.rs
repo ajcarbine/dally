@@ -256,7 +256,9 @@ impl SudokuHint {
 
 /// Cards are 0–51: suit × 13 + rank, suits in the order ♠ ♥ ♣ ♦, aces 0.
 /// Places are 0–7 columns, 8–11 free cells, 12–15 foundations in suit order,
-/// 16 waste, 17 stock.
+/// 16 waste, 17 stock, 18 cards taken out of play in Pyramid. In Golf,
+/// TriPeaks, and Pyramid, each card dealt out has its own place from 20 on, by
+/// row, and the waste is the pile that Golf and TriPeaks play to.
 #[wasm_bindgen]
 pub struct Solitaire {
     game: so::Game,
@@ -264,7 +266,8 @@ pub struct Solitaire {
 
 #[wasm_bindgen]
 impl Solitaire {
-    /// `kind`: 0 Klondike drawing one, 1 Klondike drawing three, 2 FreeCell.
+    /// `kind`: 0 Klondike drawing one, 1 Klondike drawing three, 2 FreeCell,
+    /// 3 Yukon, 4 Golf, 5 TriPeaks, 6 Pyramid.
     #[wasm_bindgen(constructor)]
     pub fn new(kind: u8, seed_hi: u32, seed_lo: u32) -> Solitaire {
         let kind = so::Kind::from_u8(kind).unwrap_or(so::Kind::KlondikeOne);
@@ -316,6 +319,11 @@ impl Solitaire {
     /// Places the last `count` cards of `from` can go.
     pub fn targets(&self, from: u8, count: u8) -> Vec<u32> {
         indices(self.game.table().targets(from as usize, count as usize))
+    }
+    /// Whether there's a card in a place that can be played, or would be if
+    /// something matched it. Only for Golf, TriPeaks, and Pyramid.
+    pub fn free(&self, place: u8) -> bool {
+        self.game.table().free(place as usize)
     }
     /// The one a tap should choose, or -1.
     pub fn best(&self, from: u8, count: u8) -> i32 {
