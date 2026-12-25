@@ -1,6 +1,6 @@
 //! Plays many games with simulated players, and checks every frame.
 
-use dally_corral::{CELLS, Cell, Event, FEWEST_BALLS, Game, HEIGHT, LEVELS, MOST_BALLS, RADIUS, WIDTH};
+use dally_corral::{CELLS, Cell, Event, Game, HEIGHT, LEVELS, MOST_BALLS, RADIUS, WIDTH};
 use dally_rng::Rng;
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -9,10 +9,10 @@ fn chance(rng: &mut Rng) -> f64 {
     rng.below(1 << 20) as f64 / (1 << 20) as f64
 }
 
-/// The open cells that can be reached from a cell.
-fn reach(cells: &[Cell; CELLS], from: usize) -> Vec<bool> {
+/// The open cells that can be reached from any of these.
+fn reach(cells: &[Cell; CELLS], from: &[usize]) -> Vec<bool> {
     let mut seen = vec![false; CELLS];
-    let mut next = vec![from];
+    let mut next = from.to_vec();
     while let Some(c) = next.pop() {
         if cells[c] != Cell::Open || std::mem::replace(&mut seen[c], true) {
             continue;
@@ -53,15 +53,14 @@ fn advance(g: &mut Game, seconds: f64) -> Vec<Event> {
     for (was, &is) in before.balls().zip(&balls) {
         // Up to one step is drawn ahead of where the ball has got to.
         assert!(overlap(now, is) < 0.06, "a ball is in a wall at {is:?}");
-        assert!(reach(then, cell_at(was))[cell_at(is)], "a ball got through a wall from {was:?} to {is:?}");
+        let (from, to) = (cell_at(was), cell_at(is));
+        assert!(from == to || reach(then, &[from])[to], "a ball got through a wall from {was:?} to {is:?}");
     }
-    let mut held = vec![false; CELLS];
-    for &b in &balls {
-        reach(now, cell_at(b)).iter().zip(&mut held).for_each(|(&r, h)| *h |= r);
-    }
+    let held = reach(now, &balls.iter().map(|&b| cell_at(b)).collect::<Vec<_>>());
     for c in 0..CELLS {
         let merged = then[c] == Cell::Wall && now[c] == Cell::Filled;
         assert!(then[c] == Cell::Open || then[c] == now[c] || merged, "something solid changed");
+        assert_eq!(now[c] == Cell::Open, held[c], "cell {c} is {:?}, but can a ball get there: {}", now[c], held[c]);
         // Only walls with something open beside them are left.
         let (col, row) = (c % WIDTH, c / WIDTH);
         let rows = row.saturating_sub(1)..=(row + 1).min(HEIGHT - 1);
@@ -101,7 +100,7 @@ impl Player {
             later.push(next);
         }
         let mut best = (0, None);
-        for _ in 0..12 {
+        for _ in 0..30 {
             let (x, y) = (chance(&mut self.rng) * WIDTH as f64, chance(&mut self.rng) * HEIGHT as f64);
             let upright = self.rng.below(2) == 0;
             let gains = later.iter().map(|g| {
@@ -143,15 +142,16 @@ impl Player {
     }
 }
 
-/// One test for each level, so they run side by side.
-fn players_finish(level: u8) {
+/// Split into several tests, so they run side by side.
+fn players_finish(level: u8, balls: &[u8]) {
     const GAMES: u64 = 20;
-    for balls in [FEWEST_BALLS, 6, MOST_BALLS] {
+    for &balls in balls {
         let (mut won, mut time) = (0, 0.0);
         for seed in 0..GAMES {
             let mut player = Player { rng: Rng::new(seed ^ 0xc0), delay: 0.5 };
-            let mut g = Game::with_balls(level, balls, seed);
-            let seconds = player.play(&mut g, 300.0);
+            let mut g = Game::new(level, balls, seed);
+            // Closing off the last percent on Hard can take a cautious player several minutes.
+            let seconds = player.play(&mut g, 900.0);
             assert!(g.solved() || g.over(), "stuck at {}% on level {level} with {balls} balls", g.percent());
             if g.solved() {
                 won += 1;
@@ -164,15 +164,19 @@ fn players_finish(level: u8) {
 }
 #[test]
 fn players_finish_easy_boards() {
-    players_finish(0);
+    players_finish(0, &[2, 6, MOST_BALLS]);
 }
 #[test]
 fn players_finish_medium_boards() {
-    players_finish(1);
+    players_finish(1, &[2, 6, MOST_BALLS]);
 }
 #[test]
 fn players_finish_hard_boards() {
-    players_finish(2);
+    players_finish(2, &[2, 6]);
+}
+#[test]
+fn players_finish_the_hardest_boards() {
+    players_finish(2, &[MOST_BALLS]);
 }
 
 #[test]
@@ -180,7 +184,7 @@ fn careless_walls_are_fair_too() {
     // Walls anywhere, at any time, on screens of any speed.
     for seed in 0..200 {
         let mut rng = Rng::new(seed);
-        let mut g = Game::with_balls((seed % 3) as u8, 1 + (seed % MOST_BALLS as u64) as u8, seed);
+        let mut g = Game::new((seed % 3) as u8, 1 + (seed % MOST_BALLS as u64) as u8, seed);
         while !g.solved() && !g.over() {
             let (x, y) = (chance(&mut rng) * WIDTH as f64, chance(&mut rng) * HEIGHT as f64);
             let growing = g.growing().count() > 0;
@@ -199,7 +203,7 @@ fn careless_walls_are_fair_too() {
 fn balls_keep_moving() {
     for seed in 0..60 {
         let mut rng = Rng::new(seed);
-        let mut g = Game::with_balls(2, 1 + (seed % MOST_BALLS as u64) as u8, seed);
+        let mut g = Game::new(2, 1 + (seed % MOST_BALLS as u64) as u8, seed);
         let mut player = Player { rng: Rng::new(seed), delay: 0.3 };
         player.play(&mut g, 4.0 + chance(&mut rng) * 20.0);
         if g.solved() || g.over() {
@@ -216,16 +220,45 @@ fn balls_keep_moving() {
         }
         let speed = LEVELS[2].speed;
         for (far, ball) in far.iter().zip(g.balls()) {
-            let room = reach(g.cells(), cell_at(ball)).iter().filter(|&&r| r).count();
+            let room = reach(g.cells(), &[cell_at(ball)]).iter().filter(|&&r| r).count();
             assert!(room < 12 || *far > 2.0 * speed * 0.9, "a ball went {far} of {} with {room} cells", 2.0 * speed);
         }
     }
 }
 
 #[test]
+fn balls_always_bounce_off_each_other() {
+    for seed in 0..100 {
+        let mut g = Game::new((seed % 3) as u8, 2 + (seed % 9) as u8, seed);
+        let speed = LEVELS[g.level() as usize].speed;
+        let mut meetings = 0;
+        let mut before: Vec<_> = g.balls().collect();
+        let mut touching = vec![false; 100];
+        for step in 0..240 * 20 {
+            g.advance(1.0 / 240.0 + 1e-12);
+            let now: Vec<_> = g.balls().collect();
+            for (i, a) in now.iter().enumerate() {
+                let went = (a.0 - before[i].0).hypot(a.1 - before[i].1);
+                assert!(went < speed / 240.0 * 1.01, "a ball jumped");
+                for (j, b) in now.iter().enumerate().skip(i + 1) {
+                    let far = (a.0 - b.0).hypot(a.1 - b.1);
+                    // One step is as far as they can get into each other.
+                    assert!(far > 2.0 * RADIUS - 0.2, "balls are {far} apart at step {step} of {seed}");
+                    let touch = far < 2.0 * RADIUS;
+                    meetings += (touch && !touching[i * 10 + j]) as u32;
+                    touching[i * 10 + j] = touch;
+                }
+            }
+            before = now;
+        }
+        assert!(g.balls().len() < 5 || meetings > 0, "no two balls met in seed {seed}");
+    }
+}
+
+#[test]
 fn slow_screens_play_the_same_game() {
     let play = |frames: usize| {
-        let mut g = Game::with_balls(1, 5, 7);
+        let mut g = Game::new(1, 5, 7);
         g.build(6.0, 9.0, true, 0.0);
         (0..frames).for_each(|_| drop(g.advance(2.0 / frames as f64)));
         (g.cells().to_vec(), g.lives(), g.balls().collect::<Vec<_>>())
@@ -241,11 +274,10 @@ fn slow_screens_play_the_same_game() {
 }
 
 #[test]
-fn boards_add_a_ball_and_restart_the_same() {
+fn boards_have_the_balls_asked_for_and_restart_the_same() {
     for level in 0..LEVELS.len() as u8 {
-        let mut g = Game::new(level, 3);
-        for board in 0..15 {
-            let balls = (FEWEST_BALLS + board).min(MOST_BALLS);
+        for balls in 1..=MOST_BALLS {
+            let mut g = Game::new(level, balls, balls as u64);
             assert_eq!(g.balls().len(), balls as usize);
             assert_eq!(g.lives(), balls + LEVELS[level as usize].spare);
             let fresh = g.clone();
@@ -255,14 +287,15 @@ fn boards_add_a_ball_and_restart_the_same() {
             g.advance(0.2);
             g.restart();
             assert_eq!(g, fresh);
-            g = g.next(board as u64);
         }
     }
+    assert_eq!(Game::new(0, 0, 1).balls().len(), 1);
+    assert_eq!(Game::new(0, 200, 1).balls().len(), MOST_BALLS as usize);
 }
 
 #[test]
 fn walls_go_where_they_are_aimed() {
-    let g = Game::with_balls(0, 1, 1);
+    let g = Game::new(0, 1, 1);
     let a = g.aim(6.2, 9.9, true, 0.0).unwrap();
     assert_eq!((a.line, a.split, a.from, a.to), (6, 10, 0, HEIGHT as u8));
     let a = g.aim(6.2, 9.9, false, 0.0).unwrap();
@@ -275,7 +308,7 @@ fn walls_go_where_they_are_aimed() {
     }
 
     // A finger that lands on a wall gets the open cell beside it.
-    let mut g = (0..).map(|s| Game::with_balls(0, 1, s)).find_map(|mut g| {
+    let mut g = (0..).map(|s| Game::new(0, 1, s)).find_map(|mut g| {
         g.build(8.5, 13.0, true, 0.0);
         while g.growing().next().is_some() {
             g.advance(FRAME);
@@ -292,7 +325,7 @@ fn walls_go_where_they_are_aimed() {
 fn saves_pick_up_in_motion() {
     for seed in 0..80 {
         let mut rng = Rng::new(seed);
-        let mut g = Game::with_balls((seed % 3) as u8, 2 + (seed % 8) as u8, seed);
+        let mut g = Game::new((seed % 3) as u8, 2 + (seed % 8) as u8, seed);
         for _ in 0..200 {
             g.build(chance(&mut rng) * WIDTH as f64, chance(&mut rng) * HEIGHT as f64, rng.below(2) == 0, 0.0);
             g.advance(FRAME * 4.0);
@@ -311,7 +344,7 @@ fn saves_pick_up_in_motion() {
 
 #[test]
 fn damaged_saves_are_refused() {
-    let mut g = Game::new(1, 5);
+    let mut g = Game::new(1, 2, 5);
     g.build(5.0, 5.0, true, 0.0);
     g.advance(0.1);
     let good = g.save();

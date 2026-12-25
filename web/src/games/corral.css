@@ -62,6 +62,13 @@
   .co-panel > .btn { flex: none; }
   .co-tools { display: grid; }
 }
+
+/* In Options, like the switches under it. */
+.co-count { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; font-size: 15px; }
+.co-count span { flex: 1; }
+.co-count .btn { width: 44px; padding: 0; }
+.co-count output { width: 36px; text-align: center; font-weight: 750; font-size: 17px; font-variant-numeric: tabular-nums; }
+
 /* ---------- Field ---------- */
 /* 5cqw is the width of a cell. */
 .co-board {

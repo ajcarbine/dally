@@ -6,4 +6,4 @@
 
 pub mod game;
 
-pub use game::{Aim, CELLS, Cell, Event, FEWEST_BALLS, Game, HEIGHT, LEVELS, Level, MOST_BALLS, RADIUS, WIDTH};
+pub use game::{Aim, CELLS, Cell, Event, Game, HEIGHT, LEVELS, Level, MOST_BALLS, RADIUS, WIDTH};

@@ -17,6 +17,8 @@ const UPRIGHT_KEY = "dally.corral.upright";
 const WIDTH = 20;
 const HEIGHT = 26;
 const MOST_BALLS = 10;
+/** Until the player picks another number, in Options. After that, each board has as many as the last. */
+const FIRST_BALLS = 3;
 
 /** Pixels a finger has to move for a press to be a swipe. */
 const SWIPE = 14;
@@ -51,14 +53,20 @@ const KEYS = [
   ["Shift+arrows", "Move it slower"],
   ["S / right-click", "Switch direction"],
   ["Space", "Build, or resume"],
-  ["N", "New game"],
+  ["N", "New board"],
   ["Esc", "Pause or resume"],
 ];
 
-/** What phones have in Options instead of as buttons. */
-const PHONE_ACTIONS = `
-  <button class="btn phone" data-act="restart">Restart board</button>
-  <button class="btn phone" data-act="new">New game</button>`;
+/** How many balls a board has, then what phones have in Options instead of as buttons. */
+const ACTIONS = `
+  <div class="co-count" role="group" aria-label="Balls">
+    <span>Balls</span>
+    <button class="btn" data-count="-1" aria-label="Fewer">${icons.minus}</button>
+    <output></output>
+    <button class="btn" data-count="1" aria-label="More">${icons.plus}</button>
+  </div>
+  <button class="btn phone" data-act="restart">Start over</button>
+  <button class="btn phone" data-act="new">New board</button>`;
 
 /** A length in cells, as CSS. */
 const u = (n: number) => `${(n * 100) / WIDTH}cqw`;
@@ -87,8 +95,8 @@ export function mountCorral(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Corral</h1>
-        <div class="segmented" role="group" aria-label="New game by level">
-          ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} game">${name}</button>`).join("")}
+        <div class="segmented" role="group" aria-label="New board by level">
+          ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} board">${name}</button>`).join("")}
         </div>
         <button class="btn ghost phone" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
@@ -121,13 +129,13 @@ export function mountCorral(root: HTMLElement): () => void {
           <button class="btn" data-act="turn" title="Switch direction (S)">${icons.across}<span></span></button>
           <div class="co-tools">
             ${tool("pause", icons.pause, "Pause", "Pause (Esc)")}
-            ${tool("restart", icons.restart, "Restart", "Restart board")}
-            ${tool("new", icons.refresh, "New game", "New game (N)")}
+            ${tool("restart", icons.restart, "Start over", "Start over")}
+            ${tool("new", icons.refresh, "New", "New board (N)")}
           </div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
-      ${optionsHtml(OPTIONS, PHONE_ACTIONS, KEYS)}
+      ${optionsHtml(OPTIONS, ACTIONS, KEYS)}
     </main>`;
 
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -147,6 +155,8 @@ export function mountCorral(root: HTMLElement): () => void {
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Corral;
   let paused = false;
+  /** Balls on the next board. It's the same as on this one, until it's changed in Options. */
+  let count = FIRST_BALLS;
   let cells = new Uint8Array(WIDTH * HEIGHT);
 
   /** Where the next wall goes, and which way. A finger shows it only while it's down. */
@@ -261,7 +271,7 @@ export function mountCorral(root: HTMLElement): () => void {
 
   /** What to say about the board as it now is. */
   function report() {
-    if (game.solved) say("Corralled!", { label: "Next board", run: next });
+    if (game.solved) say("Corralled!", { label: "New board", run: () => newGame() });
     else if (game.over) say("Out of lives", { label: "Try again", run: restart });
     else say("");
   }
@@ -289,11 +299,13 @@ export function mountCorral(root: HTMLElement): () => void {
   function open(next: Corral, wait = false) {
     game?.free();
     game = next;
+    count = game.count;
     show(wait);
   }
 
   /** There's no undo, so make it easy to go back after leaving a board by accident. */
-  function leave(previous: Uint8Array | null, change: () => void, news: string) {
+  function leave(change: () => void, news: string) {
+    const previous = game.started && !done() ? game.save() : null;
     change();
     announce(news);
     if (!previous) return;
@@ -305,26 +317,13 @@ export function mountCorral(root: HTMLElement): () => void {
       },
     });
   }
-  function next() {
-    open(game.next(...randomSeed()));
-    announce(`${game.balls().length / 2} balls`);
-  }
-  function newGame(level = game.level) {
-    // After a win, what there is to lose is the board that comes next.
-    const kept = () => {
-      if (!game.solved) return game.save();
-      const after = game.next(...randomSeed());
-      const data = after.save();
-      after.free();
-      return data;
-    };
-    leave(game.started || game.later ? kept() : null, () => open(new Corral(level, ...randomSeed())), "New game");
-  }
+  const newGame = (level = game.level, wait = false) =>
+    leave(() => open(new Corral(level, count, ...randomSeed()), wait), `New board, ${count} ${count === 1 ? "ball" : "balls"}`);
   const restart = () =>
-    leave(game.started && !done() ? game.save() : null, () => {
+    leave(() => {
       game.restart();
       show(false);
-    }, "Board restarted");
+    }, "Started over");
 
   /* ---------- Time ---------- */
   let frameId = 0;
@@ -508,13 +507,18 @@ export function mountCorral(root: HTMLElement): () => void {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
     if (target.closest("[data-appearance]")) return pause();
-    const t = target.closest<HTMLElement>("[data-act], [data-level]");
+    const t = target.closest<HTMLElement>("[data-act], [data-level], [data-count]");
     if (!t) return;
+    if (t.dataset.count) {
+      count += Number(t.dataset.count);
+      return drawCount();
+    }
     if (t.dataset.level) return newGame(Number(t.dataset.level));
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options":
         pause();
+        drawCount();
         dialog.showModal();
         break;
       case "close": dialog.close(); break;
@@ -522,7 +526,8 @@ export function mountCorral(root: HTMLElement): () => void {
       case "turn": face(!upright); break;
       case "restart":
         dialog.close();
-        restart();
+        // With another number of balls, it can't be the same board.
+        count === game.count ? restart() : newGame();
         break;
       case "new":
         dialog.close();
@@ -532,6 +537,17 @@ export function mountCorral(root: HTMLElement): () => void {
   });
 
   bindOptions(dialog, OPTIONS_KEY, options, paint);
+  function drawCount() {
+    dialog.querySelector("output")!.textContent = String(count);
+    const [fewer, more] = dialog.querySelectorAll<HTMLButtonElement>("[data-count]");
+    fewer.disabled = count <= 1;
+    more.disabled = count >= MOST_BALLS;
+  }
+  // However it's closed. The new board waits, like any other after Options. This comes a moment
+  // after closing, when the player may have left.
+  dialog.addEventListener("close", () => {
+    if (dialog.isConnected && count !== game.count) newGame(game.level, true);
+  });
 
   /* ---------- Keyboard ---------- */
   const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -569,7 +585,7 @@ export function mountCorral(root: HTMLElement): () => void {
       case " ":
       case "Enter":
         if (paused) resume();
-        else if (game.solved) next();
+        else if (game.solved) newGame();
         else if (game.over) restart();
         else build();
         break;
@@ -606,10 +622,10 @@ export function mountCorral(root: HTMLElement): () => void {
   }
   const saved = restore();
   if (saved?.solved) {
-    open(saved.next(...randomSeed()), true);
+    open(new Corral(saved.level, saved.count, ...randomSeed()), true);
     saved.free();
   } else {
-    open(saved ?? new Corral(0, ...randomSeed()), true);
+    open(saved ?? new Corral(0, FIRST_BALLS, ...randomSeed()), true);
   }
 
   return () => {
