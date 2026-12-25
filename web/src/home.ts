@@ -20,11 +20,11 @@ function loadPins(): Set<string> {
 const sorted = (pins: Set<string>) =>
   GAMES.filter((g) => !g.unlisted).sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
 
-const cardHtml = ({ id, name, about, art }: Game) => `
+const cardHtml = ({ id, name, art }: Game) => `
   <li class="game-card" data-game="${id}">
     <div class="art" aria-hidden="true">${art()}</div>
     <div class="caption">
-      <a href="#/${id}" draggable="false"><h2>${name}</h2><p>${about}</p></a>
+      <a href="#/${id}" draggable="false"><h2>${name}</h2></a>
       <button class="pin" aria-label="Pin ${name}">${icons.pin}</button>
     </div>
   </li>`;

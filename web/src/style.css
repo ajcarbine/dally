@@ -134,11 +134,11 @@ button { font: inherit; color: inherit; }
 .game-card:hover { transform: translateY(-3px); }
 .game-card:has(a:active) { transform: scale(0.98); }
 .game-card:has(a:focus-visible) { outline: 2.5px solid var(--accent); outline-offset: 2px; }
-.game-card .art { aspect-ratio: 16 / 10; border-radius: 12px; background: var(--bg-2); overflow: hidden; display: grid; place-items: center; }
+/* Isolated, so nothing in a picture can sit above the card's link and take its taps. */
+.game-card .art { aspect-ratio: 16 / 10; border-radius: 12px; background: var(--bg-2); overflow: hidden; isolation: isolate; display: grid; place-items: center; }
 .game-card h2 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
-.game-card p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
-/* Only the name makes room for the pin; the description runs the full width. */
-.caption { display: flex; align-items: flex-start; }
+/* The pin overlaps the link, so the name leaves room for it. */
+.caption { display: flex; align-items: center; }
 .caption h2 { padding-right: 32px; overflow-wrap: break-word; }
 .caption a { flex: 1; min-width: 0; color: inherit; text-decoration: none; outline: none; }
 /* The whole card is the link, apart from the pin. */
@@ -164,8 +164,7 @@ button { font: inherit; color: inherit; }
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .game-card { padding: 10px; gap: 4px; }
   .game-card h2 { font-size: 15px; line-height: 1.2; }
-  .game-card p { display: none; }
-  .caption { align-items: center; min-height: 40px; }
+  .caption { min-height: 40px; }
   .pin { margin: -4px -10px -6px -34px; }
 }
 .art-mines { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 74%; }
