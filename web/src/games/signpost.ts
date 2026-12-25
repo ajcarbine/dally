@@ -16,6 +16,13 @@ const LONG_PRESS_MS = 340;
 const HEAD = 0.24;
 /** How long the winning pulse takes: a little to start with, and more for each square. */
 const PULSE_MS = 700, PULSE_STEP_MS = 40;
+/** Units to a square where it's drawn. With only one, browsers measure curves too roughly, and
+    leave gaps between the links. */
+const UNIT = 100;
+/** How far its curves swing: a share of each link, up to a limit. */
+const SWING = 0.4, MAX_SWING = 0.8 * UNIT;
+/** How near the edge a curve can aim. It never gets quite that far, so its glow stays on the board. */
+const EDGE = 0.08 * UNIT;
 
 const OPTIONS = {
   sources: { label: "Mark links both ways", on: true },
@@ -153,7 +160,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return c;
     });
     boardEl.style.setProperty("--n", String(size));
-    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><defs><marker id="sp-head" viewBox="0 0 10 10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0 0l10 5-10 5z"/></marker></defs><line marker-end="url(#sp-head)" /></svg><svg class="sp-pulse" viewBox="0 0 ${size} ${size}" aria-hidden="true"></svg>`;
+    boardEl.innerHTML = `<svg class="sp-line" viewBox="0 0 ${size} ${size}" aria-hidden="true"><defs><marker id="sp-head" viewBox="0 0 10 10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${HEAD}" markerHeight="${HEAD}" orient="auto"><path d="M0 0l10 5-10 5z"/></marker></defs><line marker-end="url(#sp-head)" /></svg><svg class="sp-pulse" viewBox="0 0 ${size * UNIT} ${size * UNIT}" aria-hidden="true"></svg>`;
     line = boardEl.querySelector("line")!;
     boardEl.append(
       ...Array.from({ length: size }, (_, r) => {
@@ -318,18 +325,44 @@ export function mountSignpost(root: HTMLElement): () => void {
     game.numbers().forEach((n, i) => (path[n - 1] = i));
     const step = (PULSE_MS + PULSE_STEP_MS * path.length) / (path.length - 1);
     // The middle of a square's arrow, which leaves the numbers clear.
-    const spot = (i: number) => [(i % size) + 0.67, Math.floor(i / size) + 0.67];
+    const spot = (i: number) => [((i % size) + 0.67) * UNIT, (Math.floor(i / size) + 0.67) * UNIT];
     const wait = (k: number) => `--d:${Math.round(k * step)}ms`;
     path.forEach((i, k) => cells[i].style.setProperty("--d", `${Math.round(k * step)}ms`));
 
-    const links = path.slice(1).map((to, k) => {
-      const d = `M${spot(path[k]).join(" ")}L${spot(to).join(" ")}`;
+    // One smooth curve. It crosses each arrow halfway between the way in and the way out.
+    const spots = path.map(spot);
+    const ways = spots.slice(1).map(([x, y], k) => {
+      const dx = x - spots[k][0], dy = y - spots[k][1], length = Math.hypot(dx, dy);
+      return { x: dx / length, y: dy / length, swing: Math.min(length * SWING, MAX_SWING) };
+    });
+    const headings = spots.map((at, k) => {
+      const way = ways[k - 1] ?? ways[k], out = ways[k] ?? way;
+      const x = way.x + out.x, y = way.y + out.y, length = Math.hypot(x, y);
+      if (length > 0.01) return [x / length, y / length];
+      // Straight back the way it came: turn around on the side nearer the middle of the board.
+      const center = (size * UNIT) / 2;
+      const side = (center - at[0]) * -way.y + (center - at[1]) * way.x < 0 ? -1 : 1;
+      return [-way.y * side, way.x * side];
+    });
+
+    /** Less of a swing near the edge, but the same way, so the curve stays smooth. */
+    const aim = (at: number[], heading: number[], swing: number) => {
+      const room = heading.map((h, axis) => (h > 0 ? size * UNIT - EDGE - at[axis] : at[axis] - EDGE) / Math.abs(h));
+      const reach = Math.min(swing, ...room);
+      return at.map((v, axis) => v + heading[axis] * reach);
+    };
+
+    const links = ways.map(({ swing }, k) => {
+      const [from, to] = [spots[k], spots[k + 1]];
+      const leave = aim(from, headings[k], swing);
+      const arrive = aim(to, headings[k + 1].map((v) => -v), swing);
+      const d = `M${from.join(" ")}C${[...leave, ...arrive, ...to].map((v) => v.toFixed(1)).join(" ")}`;
       return `<g style="${wait(k)}">${["halo", "glow", ""].map((c) => `<path class="${c}" pathLength="1" d="${d}"/>`).join("")}</g>`;
     });
-    const [x, y] = spot(path[path.length - 1]);
+    const [x, y] = spots[spots.length - 1];
     const pulse = boardEl.querySelector<SVGElement>(".sp-pulse")!;
     pulse.style.setProperty("--step", `${Math.round(step)}ms`);
-    pulse.innerHTML = `${links.join("")}<circle style="${wait(path.length - 1)}" cx="${x}" cy="${y}" r="1.6"/>`;
+    pulse.innerHTML = `${links.join("")}<circle style="${wait(path.length - 1)}" cx="${x}" cy="${y}" r="${1.6 * UNIT}"/>`;
   }
 
   function changed() {

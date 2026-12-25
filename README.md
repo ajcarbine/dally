@@ -190,7 +190,7 @@ Link every square into one path, from 1 to the last number, by following the arr
   - Hint works in steps: where to look, then why, then it makes the link if you ask. The cross, or Esc, dismisses it.
   - Check says whether any link so far is wrong. Nothing is checked unless you ask, though consecutive numbers that can't connect are marked.
   - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
-  - When it's solved, a pulse of light runs along the path, from 1 to the star.
+  - When it's solved, a pulse of light runs along the path in one smooth curve, from 1 to the star.
   - Options cover those marks, whether the path runs from corner to corner, and which side the buttons sit on.
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space selects or links, Shift+Space selects to link backward, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
