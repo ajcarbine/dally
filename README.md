@@ -190,6 +190,7 @@ Link every square into one path, from 1 to the last number, by following the arr
   - Hint works in steps: where to look, then why, then it makes the link if you ask. The cross, or Esc, dismisses it.
   - Check says whether any link so far is wrong. Nothing is checked unless you ask, though consecutive numbers that can't connect are marked.
   - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - When it's solved, a pulse of light runs along the path, from 1 to the star.
   - Options cover those marks, whether the path runs from corner to corner, and which side the buttons sit on.
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space selects or links, Shift+Space selects to link backward, Backspace unlinks, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle, Esc clears the selection.
@@ -338,7 +339,7 @@ Draw a single closed loop along the edges. A number says how many of its cell's 
 - **Play.**
   - Tap an edge for a line, again to rule it out, and again to bring its dots back. Hold it, or right-click, to go the other way. Several quick taps on one edge are one undo. A tap counts for the closest edge, so you don't have to hit it exactly.
   - Drag from dot to dot to draw several lines at once, and back over them to take them away. Starting on a line clears instead. Dragging with the right button rules edges out the same way.
-  - Broken rules are marked: a number with too many lines or too few edges left turns red and underlined, a dot where the loop branches or stops short turns red and grows, and a loop that closes too soon turns red and thin. Wrong lines that Check finds look the same. The dots of an edge that was wrongly ruled out come back, red and heavier.
+  - Broken rules are marked: a number with too many lines or too few edges left turns red and tilts, a dot where the loop branches or stops short turns red and grows, and a loop that closes too soon turns red and thin. Wrong lines that Check finds look the same. The dots of an edge that was wrongly ruled out come back, red and heavier.
   - A number dims once it has all its lines.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint works in steps: where to look, then why, then it draws the line or rules out the edge if you ask. The numbers it follows from are highlighted, and never more than it needs. The cross, or Esc, dismisses it.

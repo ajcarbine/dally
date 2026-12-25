@@ -385,7 +385,7 @@ button { font: inherit; color: inherit; }
 @keyframes wave { 40% { transform: translateY(-22%); filter: brightness(1.25); } }
 
 /* A win lights up the board. Where there are squares, it spreads from the last one played:
-   `ripple` in ui.ts sets each one's --d. */
+   `ripple` in ui.ts sets each one's --d. Signpost's follows the path instead. */
 @keyframes win-light { from { background-color: var(--open); } 35% { background-color: color-mix(in srgb, var(--accent) 60%, var(--open)); } }
 @keyframes win-pop { 35% { transform: scale(1.22); } }
 /* Rubble and Windfall end up empty, so a ring of light crosses them instead. It's in their own styles. */

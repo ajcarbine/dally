@@ -6,6 +6,7 @@
   --sp-bad: color-mix(in srgb, var(--danger) 38%, var(--ink));
   --sp-no: #cf2e2e; /* a rejected link; the same in every theme, and white is 5:1 on it */
   --sp-taken: var(--sp-no); /* the number already placed that it conflicts with */
+  --sp-light: color-mix(in srgb, var(--accent) 80%, var(--ink)); /* the winning pulse */
   --sp-flash: color-mix(in srgb, var(--accent) 45%, var(--open));
 }
 
@@ -153,6 +154,28 @@
 .sp-board.solved { cursor: default; }
 .sp-board.solved .sp { background: color-mix(in srgb, var(--accent) 12%, var(--open)); animation: win-light 0.7s var(--d, 0ms) ease-out backwards; }
 .sp-board.solved .sp b { animation: win-pop 0.5s var(--d, 0ms) ease-out; }
+.sp-board.solved .star { animation: sp-star 1s var(--d, 0ms) ease-out; }
+@keyframes sp-star { 30% { transform: scale(1.25) rotate(36deg); } to { transform: rotate(72deg); } }
+
+/* The pulse draws each link as it gets there, and the ones behind it fade, so it has a tail.
+   At the star it spreads out in a ring. */
+.sp-pulse { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.sp-board:not(.solved) .sp-pulse { display: none; } /* undone before it got there */
+.sp-pulse * { opacity: 0; }
+.sp-pulse g { opacity: 1; }
+.sp-pulse path {
+  fill: none; stroke: var(--sp-light); stroke-width: 0.05; stroke-linecap: round; stroke-dasharray: 1;
+  animation: sp-draw var(--step) var(--d) linear backwards, sp-fade 0.9s var(--d) ease-out;
+}
+.sp-pulse .glow { stroke: var(--accent); stroke-width: 0.13; --peak: 0.5; }
+.sp-pulse .halo { stroke: var(--accent); stroke-width: 0.28; --peak: 0.25; }
+.sp-pulse circle {
+  fill: none; stroke: var(--gold); stroke-width: 0; transform-box: fill-box; transform-origin: center;
+  animation: sp-ring 0.9s var(--d) ease-out;
+}
+@keyframes sp-draw { from { stroke-dashoffset: 1; } }
+@keyframes sp-fade { from { opacity: var(--peak, 1); } }
+@keyframes sp-ring { from { opacity: 1; transform: scale(0.15); stroke-width: 0.5; } to { opacity: 0; stroke-width: 0; } }
 
 /* ---------- Dragging ---------- */
 .sp-line { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; visibility: hidden;
