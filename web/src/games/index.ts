@@ -4,6 +4,7 @@ import { bubble } from "../bubble-sets";
 import { suits } from "../icons";
 import { light } from "../lights";
 import { face } from "../tiles";
+import { mountCorral } from "./corral";
 import { mountHearts } from "./hearts";
 import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
@@ -28,6 +29,10 @@ export interface Game {
   /** Being tried out: its address works, but it isn't on the home screen. */
   unlisted?: boolean;
 }
+
+const corralArt = () =>
+  // One side is closed off, and a wall is on its way across the rest.
+  `<svg class="art-corral" viewBox="0 0 10 7" aria-hidden="true"><defs><pattern id="co-art" width=".9" height=".9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ground" width=".9" height=".9"/><rect class="line" width=".24" height=".9"/></pattern></defs><rect class="field" width="10" height="7" rx=".4"/><path fill="url(#co-art)" d="M.4 0H3V7H.4A.4 .4 0 0 1 0 6.6V.4A.4 .4 0 0 1 .4 0z"/><path class="wall" d="M3 0h.7v7H3z"/><path class="grow" d="M3.7 4.15H7"/><circle cx="8" cy="1.9" r=".55"/><circle cx="5.3" cy="5.8" r=".55"/></svg>`;
 
 const lightUpArt = () => {
   // Two lights in, and a few squares still dark.
@@ -110,6 +115,7 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
+  { id: "corral", name: "Corral", art: corralArt, mount: mountCorral },
   { id: "hearts", name: "Hearts", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
   { id: "lightup", name: "Light Up", art: lightUpArt, mount: mountLightUp },
   { id: "loopy", name: "Loopy", art: loopyArt, mount: mountLoopy },

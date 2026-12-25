@@ -13,6 +13,7 @@ crates/
   signpost/      Pure-Rust game core: Tatham's generator + solver, game state, tests
   windfall/      Pure-Rust game core: bubble shooter board, exact aiming, power-ups, hints, game state, tests
   rubble/        Pure-Rust game core: brick breaker motion, board generator, game state, tests
+  corral/        Pure-Rust game core: ball and wall motion, filling, game state, tests
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
   lightup/       Pure-Rust game core: generator and explaining solver, game state, tests
@@ -237,7 +238,7 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 
 ## Rubble
 
-A brick breaker. Move the paddle to keep the ball up, and break every brick. It's the one game in Dally played in real time.
+A brick breaker. Move the paddle to keep the ball up, and break every brick. It's played in real time, like Corral.
 
 - **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
 
@@ -284,6 +285,37 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
   - Options include a slower ball. It starts out on if your device asks for reduced motion, which also leaves out the falling pieces.
 - **No record is kept.** There's no timer or score, and balls count only on the board you're playing. Only that board and your options are stored.
 - **Keyboard.** Left and right aim, then move the paddle, Shift makes that finer, Space launches, pauses, or resumes, N starts a new board, Esc pauses.
+
+## Corral
+
+Balls bounce around a field, and you build walls to close off the parts they aren't in. Close off enough of the field to finish the board. It's played in real time.
+
+- **Walls.** A wall grows from the spot you pick in two opposite directions, across or up and down. Each half stops at the first edge or wall it reaches, and balls bounce off it from then on. If a ball hits a half that's still growing, the whole wall is gone, and so is a life. Nothing of it stays behind.
+- **One at a time.** You can't start a wall while another is growing, or right on top of a ball.
+- **Filling.** When both halves are done, any area without a ball in it fills in. Walls with nothing open beside them any more merge into it, so the only ones left are those that hold a ball in. Walls count toward the goal too.
+- **Boards.** The first has 2 balls, and each one after it has one more, up to 10. Running out of lives starts the same board over, so you never lose your place.
+- **Levels.** Harder levels have faster balls, slower walls, fewer lives, and more to close off. Speeds are in cells a second, on a field of 20 by 26.
+
+  | | Balls | Walls | Lives | To close off |
+  |---|---|---|---|---|
+  | Easy | 8 | 15 | One for each ball, and 3 more | 70% |
+  | Medium | 10.5 | 14 | One for each ball, and 1 more | 75% |
+  | Hard | 13 | 13 | One for each ball | 80% |
+
+- **Motion.** `crates/corral/src/game.rs` moves everything in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. Balls keep their speed and angle, at least 30° from level and from upright, so none gets stuck going back and forth on one line. They pass through each other.
+- **Gaps.** A ball is just narrower than a cell, so it fits through any gap. An area stays open exactly when a ball can get to it.
+- **Tests.** Simulated players, who react as late as a person might, play 20 games with 2, 6, and 10 balls at every level, and have to win more than half. Others build anywhere, at any time. Every frame, the tests check that no ball is in a wall or got through one, that a wall that breaks leaves nothing behind, and that the open areas are the ones with a ball in them.
+- **Telling them apart.** Open ground is plain, finished walls are solid, filled areas are faintly hatched, and a growing wall is striped with an arrow at each end. The hatching and stripes follow the theme, but nothing depends on color.
+- **Play.**
+  - On a touch screen, tap where you want the wall. While your finger is down, a dashed outline shows where it would go, all the way to both ends, so your finger can't hide it. Swipe before letting go to choose the direction. Drag back to where you pressed to call it off. A press just off an open cell counts as that cell.
+  - The direction button shows which way the next wall goes, and switches it. So does right-clicking. A swipe changes it too.
+  - With a mouse, that outline follows the pointer, and a click builds.
+  - The bar at the top shows how much is closed off, with a mark at how much it takes. The heart shows how many lives are left on this board.
+  - It pauses when you open Options or look away, and picks up in the same place after closing the app, even with a wall half built. The balls take a second to get back up to speed, and do the same if the game freezes for a moment.
+  - There's no undo or hint. Restart and New game are always free, and Restore last board brings back one you left by accident.
+  - Options include slower balls. Walls slow down with them. It starts out on if your device asks for reduced motion, which also leaves out the flash when an area fills in.
+- **No record is kept.** There's no timer or score. Only the board you're on and your options are stored.
+- **Keyboard.** Arrow keys move the marker, Shift makes that slower, S switches direction, Space builds or resumes, N starts a new game, Esc pauses or resumes.
 
 ## Unruly
 
@@ -446,7 +478,7 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Unruly, Loopy, Light Up, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble does.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
