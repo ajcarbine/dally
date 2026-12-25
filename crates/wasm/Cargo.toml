@@ -22,5 +22,6 @@ dally-solitaire = { path = "../solitaire" }
 dally-sudoku = { path = "../sudoku" }
 dally-tricks = { path = "../tricks" }
 dally-unruly = { path = "../unruly" }
+dally-whittle = { path = "../whittle" }
 dally-windfall = { path = "../windfall" }
 wasm-bindgen = "=0.2.130"

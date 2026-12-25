@@ -1,0 +1,116 @@
+.whittle {
+  --wh-line: color-mix(in srgb, var(--ink) 20%, var(--open));
+  --wh-box: color-mix(in srgb, var(--ink) 62%, var(--open));
+  /* Stronger than the tokens they come from, to show on every kind of square in every theme. */
+  --wh-x: color-mix(in srgb, var(--danger) 72%, var(--ink));
+  --wh-hint: color-mix(in srgb, var(--gold) 74%, var(--ink));
+}
+/* What stays has a ring, and what's crossed out has a stroke through a smaller, paler number on
+   sunken ground, so neither depends on color. Out here on the root because the home screen's
+   picture uses them. */
+:root {
+  --wh-ring: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  --wh-keep: color-mix(in srgb, var(--accent) 20%, var(--open));
+  --wh-out: color-mix(in srgb, var(--ink) 12%, var(--bg-2));
+  --wh-pale: color-mix(in srgb, var(--ink) 62%, var(--wh-out));
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. */
+.wh-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.wh-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.wh-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.wh-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.wh-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) {
+  /* The board sits low, nearer the thumb. */
+  .wh-stage { margin-inline: -10px; place-items: end center; }
+}
+/* Wide: panel beside the board. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .wh-play {
+    --panel: 260px;
+    --board: minmax(0, min(700px, 100dvh - 78px));
+    grid-template: minmax(0, 1fr) / var(--board) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .wh-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .wh-tools { grid-template-columns: repeat(3, 1fr); }
+  .whittle.left .wh-play { grid-template-columns: var(--panel) var(--board); }
+  .whittle.left .wh-panel { order: -1; }
+  .whittle .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+/* Totals go above and to the left, where a hand on the board doesn't cover them. They're a bit
+   narrower than the squares, which leaves those more room to tap. */
+.wh-frame {
+  --side: calc(100% * 0.8 / (var(--n) + 0.8));
+  width: min(100cqw, 100cqh); aspect-ratio: 1;
+  display: grid; grid-template: var(--side) minmax(0, 1fr) / var(--side) minmax(0, 1fr);
+}
+.wh-board {
+  grid-area: 2 / 2;
+  display: grid; grid-template: repeat(var(--n), minmax(0, 1fr)) / repeat(var(--n), minmax(0, 1fr));
+  gap: 1px;
+  border: 2px solid var(--wh-box); border-radius: 8px; overflow: hidden;
+  background: var(--wh-line);
+  touch-action: none; cursor: pointer;
+}
+.wh-board > div { display: contents; }
+.wh { position: relative; container-type: size; display: grid; place-items: center; background: var(--open); }
+.wh b { font-size: 50cqh; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wh.keep { background: var(--wh-keep); }
+.wh.keep::before { content: ""; position: absolute; inset: 9%; border: max(2px, 5cqh) solid var(--wh-ring); border-radius: 50%; }
+.wh.keep b { font-size: 44cqh; }
+.wh.out { background: var(--wh-out); }
+.wh.out b { font-size: 38cqh; font-weight: 600; color: var(--wh-pale); }
+.wh.out::before { content: ""; position: absolute; width: 78%; height: max(2px, 5cqh); border-radius: 9px; background: var(--wh-pale); rotate: -45deg; }
+
+/* An X from corner to corner of a wrong square, as in Unruly. It reaches just past the edge to be
+   sure to meet it, since squares are often a fraction of a pixel off. */
+.wh.wrong::after {
+  content: ""; position: absolute; inset: -0.5px; z-index: 1; background: var(--wh-x);
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" preserveAspectRatio="none"><path d="M-1-1l26 26M25-1L-1 25" stroke="%23000" stroke-width="1.8"/></svg>') center / 100% 100% no-repeat;
+}
+
+/* ---------- Totals ---------- */
+.wh-totals { display: grid; }
+.wh-above { grid-area: 1 / 2; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding-inline: 2px; }
+.wh-beside { grid-area: 2 / 1; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); padding-block: 2px; }
+/* The total, with what the line adds up to now under it. That keeps its space, so nothing moves. */
+.wh-total { container-type: size; display: grid; align-content: center; justify-items: center; gap: 2px; font-variant-numeric: tabular-nums; line-height: 1; }
+.wh-total b { font-size: clamp(13px, 42cqmin, 26px); font-weight: 800; }
+.wh-total span { height: 1em; font-size: clamp(11px, 30cqmin, 18px); font-weight: 600; color: var(--ink-2); }
+.wh-total.done b { opacity: 0.45; font-weight: 600; }
+/* Marked by shape as well as color. */
+.wh-total.clash :is(b, span) { color: var(--wh-x); }
+.wh-total.clash b { text-decoration: underline; text-decoration-thickness: 0.12em; text-underline-offset: 0.12em; }
+
+/* ---------- Hint and cursor ---------- */
+/* A hint: its row or column, then the squares. */
+.wh.dim > b, .wh.dim::before, .wh-total.dim { opacity: 0.3; }
+.wh-total.key { border-radius: 8px; box-shadow: inset 0 0 0 2.5px var(--wh-hint); }
+.wh.key { background: color-mix(in srgb, var(--wh-hint) 26%, var(--open)); box-shadow: inset 0 0 0 4px var(--wh-hint); }
+.wh.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 2; }
+
+/* ---------- Winning ---------- */
+/* What stays lights up in turn. Then the grid and everything crossed out fall away. */
+.wh-frame.solved .wh-board { cursor: default; background: transparent; border-color: transparent; transition: background 0.4s 0.6s, border-color 0.4s 0.6s; }
+.wh-frame.solved .keep { border-radius: 18%; animation: win-light 0.7s var(--d, 0ms) ease-out backwards; }
+.wh-frame.solved .keep b { animation: win-pop 0.5s var(--d, 0ms) ease-out; }
+.wh-frame.solved .keep::before { opacity: 0; transition: opacity 0.4s var(--d, 0ms); }
+.wh-frame.solved .out { opacity: 0; scale: 0.6; transition: opacity 0.4s calc(var(--d, 0ms) + 0.2s), scale 0.4s calc(var(--d, 0ms) + 0.2s); }
+
+/* ---------- New puzzle ---------- */
+.whittle .wh-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
+.whittle .wh-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+@media (max-width: 520px) { .whittle .wh-kind { margin-right: auto; } }
+.wh-new .options-sheet { gap: 14px; }
+.wh-new .segmented button { flex: 1; }
+
+/* ---------- Legend ---------- */
+.wh-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.wh-legend li { display: flex; align-items: center; gap: 12px; }
+.wh-legend .wh { flex: none; width: 28px; height: 28px; border-radius: 4px; font-style: normal; color: var(--ink); }
+.wh-legend b { flex: none; color: var(--ink); font-weight: 650; }

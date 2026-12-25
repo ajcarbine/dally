@@ -16,6 +16,7 @@ import { mountSolitaire } from "./solitaire";
 import { mountSpades } from "./spades";
 import { mountSudoku } from "./sudoku";
 import { mountUnruly } from "./unruly";
+import { mountWhittle } from "./whittle";
 import { mountWindfall } from "./windfall";
 
 export interface Game {
@@ -107,6 +108,12 @@ const unrulyArt = () =>
   // Two colors, with one square still empty.
   `<div class="art-unruly">${[..."1121221211.21221"].map((k) => `<i class="k${k}"></i>`).join("")}</div>`;
 
+const whittleArt = () => {
+  // Totals above and to the left, solved but for the last square.
+  const row = (total: string, squares: string) => `<b>${total}</b>${squares.split(" ").map((s) => `<i class="wh ${{ x: "out", o: "keep" }[s[1]] ?? ""}"><b>${s[0]}</b></i>`).join("")}`;
+  return `<div class="art-whittle"><b></b><b>9</b><b>5</b><b>8</b>${row("7", "4x 5o 2o")}${row("15", "9o 3x 6")}</div>`;
+};
+
 const windfallArt = () => {
   // Colors by row, hanging from the top, with one on its way up.
   const rows = [[1, 1, 3, 3, 2], [4, 1, 3, 2], [4, 4, 0, 2, 2]];
@@ -127,5 +134,6 @@ export const GAMES: Game[] = [
   { id: "spades", name: "Spades", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
   { id: "sudoku", name: "Sudoku", art: sudokuArt, mount: mountSudoku },
   { id: "unruly", name: "Unruly", art: unrulyArt, mount: mountUnruly },
+  { id: "whittle", name: "Whittle", art: whittleArt, mount: mountWhittle },
   { id: "windfall", name: "Windfall", art: windfallArt, mount: mountWindfall },
 ];

@@ -565,8 +565,16 @@ dependencies = [
  "dally-sudoku",
  "dally-tricks",
  "dally-unruly",
+ "dally-whittle",
  "dally-windfall",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "dally-whittle"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
 ]
 
 [[package]]
