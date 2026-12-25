@@ -71,7 +71,7 @@ The web version is at [dally.wedeftly.com](https://dally.wedeftly.com), on Cloud
 - **Updating.** Dally looks for a new deploy each time it's opened or brought back to the front. Once one has downloaded, the home screen shows an Update button that switches to it right away. Until then, the button there checks for one, then downloads it and switches. A game open in another tab stays as it is until you leave it. Saved games and options are kept (`web/src/update.ts`).
 - **Https.** Offline play and updates only work over https or on `localhost`, so not on the dev server reached over Wi-Fi.
 - **Missing files.** `web/public/404.html` makes Cloudflare answer with an error. Without it, Cloudflare sends the home page in place of any missing file, and caches can keep that. Files in `/assets/` also stay out of Cloudflare's cache for the domain, since a bad copy there could last a year. Pages has a cache of its own, and browsers still keep the files.
-- **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` come from `src-tauri/icons`.
+- **Installing.** Chrome on Android offers to install Dally, and "Add to Home Screen" works on iPhone. Either way it opens full screen, like an app. The icons in `web/public/icons/` are made by `src-tauri/icons/src/build.sh`, along with every other platform's.
 - **Trying a build the way Cloudflare serves it,** headers and offline play included:
 
   ```bash
@@ -496,9 +496,10 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
+- **The icon.** Dally's icon, in `src-tauri/icons/`, `web/public/icon.svg`, and `web/public/icons/`, is © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](src-tauri/icons/LICENSE) there says how to build without it.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back, bubble, light, and Mahjong tile notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, bubble, light, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

@@ -1,0 +1,16 @@
+Icon artwork
+Copyright (c) 2026 We Deftly LLC. All rights reserved.
+
+This notice covers Dally's icon: every image in this folder and the folders
+inside it, the drawing in src/make.py, and the icons in web/public (icon.svg,
+and the .png files in web/public/icons). It also covers any copy, rendering, or
+adaptation of them, including the copies inside a built version of Dally.
+
+They are not part of the software released under the MIT license in the LICENSE
+file at the root of this repository, and that license grants no rights in them.
+You may not copy, modify, distribute, or otherwise use them without written
+permission from We Deftly LLC.
+
+The script src/build.sh is code and is under the MIT license. To build Dally
+without the artwork, replace these files with an icon of your own. The command
+"npx tauri icon" makes the ones in this folder from a single image.
