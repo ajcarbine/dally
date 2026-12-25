@@ -1520,14 +1520,10 @@ pub struct Corral {
 
 #[wasm_bindgen]
 impl Corral {
-    /// The first board, at level 0 to 2.
+    /// Levels are 0 to 2, and there can be 1 to 10 balls.
     #[wasm_bindgen(constructor)]
-    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Corral {
-        Corral { game: co::Game::new(level, seed(seed_hi, seed_lo)) }
-    }
-    /// The board after this one, with one more ball.
-    pub fn next(&self, seed_hi: u32, seed_lo: u32) -> Corral {
-        Corral { game: self.game.next(seed(seed_hi, seed_lo)) }
+    pub fn new(level: u8, balls: u8, seed_hi: u32, seed_lo: u32) -> Corral {
+        Corral { game: co::Game::new(level, balls, seed(seed_hi, seed_lo)) }
     }
     /// Restore from `save` output; undefined if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Corral> {
@@ -1570,10 +1566,10 @@ impl Corral {
     pub fn started(&self) -> bool {
         self.game.started()
     }
-    /// Whether this isn't the first board.
+    /// How many balls there are.
     #[wasm_bindgen(getter)]
-    pub fn later(&self) -> bool {
-        self.game.balls().len() > co::FEWEST_BALLS as usize
+    pub fn count(&self) -> u8 {
+        self.game.balls().len() as u8
     }
 
     /// Row by row: 0 is open, 1 a wall, and 2 filled.

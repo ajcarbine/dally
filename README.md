@@ -293,16 +293,17 @@ Balls bounce around a field, and you build walls to close off the parts they are
 - **Walls.** A wall grows from the spot you pick in two opposite directions, across or up and down. Each half stops at the first edge or wall it reaches, and balls bounce off it from then on. If a ball hits a half that's still growing, the whole wall is gone, and so is a life. Nothing of it stays behind.
 - **One at a time.** You can't start a wall while another is growing, or right on top of a ball.
 - **Filling.** When both halves are done, any area without a ball in it fills in. Walls with nothing open beside them any more merge into it, so the only ones left are those that hold a ball in. Walls count toward the goal too.
-- **Boards.** The first has 2 balls, and each one after it has one more, up to 10. Running out of lives starts the same board over, so you never lose your place.
+- **Balls.** Options sets how many there are, from 1 to 10. It starts at 3, and every new board has as many as you last picked. Changing it brings a new board.
+- **Lives.** Running out ends the board, and you can try the same one again.
 - **Levels.** Harder levels have faster balls, slower walls, fewer lives, and more to close off. Speeds are in cells a second, on a field of 20 by 26.
 
   | | Balls | Walls | Lives | To close off |
   |---|---|---|---|---|
   | Easy | 8 | 15 | One for each ball, and 3 more | 70% |
-  | Medium | 10.5 | 14 | One for each ball, and 1 more | 75% |
-  | Hard | 13 | 13 | One for each ball | 80% |
+  | Medium | 10.5 | 14 | One for each ball, and 2 more | 75% |
+  | Hard | 13 | 13 | One for each ball, and 1 more | 80% |
 
-- **Motion.** `crates/corral/src/game.rs` moves everything in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. Balls keep their speed and angle, at least 30° from level and from upright, so none gets stuck going back and forth on one line. They pass through each other.
+- **Motion.** `crates/corral/src/game.rs` moves everything in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. Balls keep their speed and angle, at least 30° from level and from upright, so none gets stuck going back and forth on one line. They bounce off each other too, and only ever turn around, so that doesn't change either.
 - **Gaps.** A ball is just narrower than a cell, so it fits through any gap. An area stays open exactly when a ball can get to it.
 - **Tests.** Simulated players, who react as late as a person might, play 20 games with 2, 6, and 10 balls at every level, and have to win more than half. Others build anywhere, at any time. Every frame, the tests check that no ball is in a wall or got through one, that a wall that breaks leaves nothing behind, and that the open areas are the ones with a ball in them.
 - **Telling them apart.** Open ground is plain, finished walls are solid, filled areas are faintly hatched, and a growing wall is striped with an arrow at each end. The hatching and stripes follow the theme, but nothing depends on color.
@@ -312,10 +313,10 @@ Balls bounce around a field, and you build walls to close off the parts they are
   - With a mouse, that outline follows the pointer, and a click builds.
   - The bar at the top shows how much is closed off, with a mark at how much it takes. The heart shows how many lives are left on this board.
   - It pauses when you open Options or look away, and picks up in the same place after closing the app, even with a wall half built. The balls take a second to get back up to speed, and do the same if the game freezes for a moment.
-  - There's no undo or hint. Restart and New game are always free, and Restore last board brings back one you left by accident.
+  - There's no undo or hint. Start over and New are always free, and Restore last board brings back one you left by accident.
   - Options include slower balls. Walls slow down with them. It starts out on if your device asks for reduced motion, which also leaves out the flash when an area fills in.
 - **No record is kept.** There's no timer or score. Only the board you're on and your options are stored.
-- **Keyboard.** Arrow keys move the marker, Shift makes that slower, S switches direction, Space builds or resumes, N starts a new game, Esc pauses or resumes.
+- **Keyboard.** Arrow keys move the marker, Shift makes that slower, S switches direction, Space builds or resumes, N starts a new board, Esc pauses or resumes.
 
 ## Unruly
 

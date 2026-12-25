@@ -12,8 +12,6 @@ pub const CELLS: usize = WIDTH * HEIGHT;
 /// open exactly when a ball can get to it.
 pub const RADIUS: f64 = 0.45;
 
-/// Balls on the first board. Each board after it has one more, up to the most.
-pub const FEWEST_BALLS: u8 = 2;
 pub const MOST_BALLS: u8 = 10;
 
 /// Seconds. Nothing moves more than a small part of a cell in one. A ball has to
@@ -24,6 +22,11 @@ const CATCH_UP: f64 = 0.25;
 /// Balls set off at least this many degrees from level and from upright. They
 /// keep their angle, so none ends up bouncing back and forth on one line.
 const LEAN: f64 = 30.0;
+/// Balls start at least this far apart, from middle to middle.
+const APART: f64 = 2.0;
+/// Balls that touch bounce back along each direction that makes up at least this share
+/// of the way between them. It splits the circle evenly: level, upright, and slanted.
+const SLANT: f64 = 0.38;
 /// Touching isn't overlapping.
 const HAIR: f64 = 1e-9;
 
@@ -41,8 +44,8 @@ pub struct Level {
 
 pub const LEVELS: [Level; 3] = [
     Level { speed: 8.0, growth: 15.0, spare: 3, goal: 70 },
-    Level { speed: 10.5, growth: 14.0, spare: 1, goal: 75 },
-    Level { speed: 13.0, growth: 13.0, spare: 0, goal: 80 },
+    Level { speed: 10.5, growth: 14.0, spare: 2, goal: 75 },
+    Level { speed: 13.0, growth: 13.0, spare: 1, goal: 80 },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +118,24 @@ impl Wall {
 }
 
 impl Ball {
+    /// Bounce off another ball, if they touch. Each only turns around, so both keep their
+    /// speed and how steep they go. They're never moved, so neither can end up in a wall.
+    fn meet(&mut self, other: &mut Ball) {
+        let (dx, dy) = (other.x - self.x, other.y - self.y);
+        let far = dx.hypot(dy);
+        let closing = dx * (other.vx - self.vx) + dy * (other.vy - self.vy) < 0.0;
+        if far >= 2.0 * RADIUS || !closing {
+            return;
+        }
+        if dx.abs() > SLANT * far {
+            self.vx = -self.vx.abs().copysign(dx);
+            other.vx = other.vx.abs().copysign(dx);
+        }
+        if dy.abs() > SLANT * far {
+            self.vy = -self.vy.abs().copysign(dy);
+            other.vy = other.vy.abs().copysign(dy);
+        }
+    }
     fn overlaps(&self, [left, top, right, bottom]: Area) -> bool {
         let over = |at: f64, from: f64, to: f64| at + RADIUS > from + HAIR && at - RADIUS < to - HAIR;
         right > left && bottom > top && over(self.x, left, right) && over(self.y, top, bottom)
@@ -135,38 +156,33 @@ pub struct Game {
 }
 
 impl Game {
-    /// The first board. `level` is 0 to 2, easiest first.
-    pub fn new(level: u8, seed: u64) -> Self {
-        Game::with_balls(level, FEWEST_BALLS, seed)
-    }
-
-    pub fn with_balls(level: u8, balls: u8, seed: u64) -> Self {
+    /// `level` is 0 to 2, easiest first. The same seed always gives the same board.
+    pub fn new(level: u8, balls: u8, seed: u64) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
         let balls = balls.clamp(1, MOST_BALLS);
         let speed = LEVELS[level as usize].speed;
         let mut rng = Rng::new(seed);
         let mut chance = || rng.below(1 << 20) as f64 / (1 << 20) as f64;
-        let balls = (0..balls).map(|_| {
+        let count = balls as usize;
+        let mut balls: Vec<Ball> = Vec::with_capacity(count);
+        while balls.len() < count {
             // Clear of the edges, so the first bounce is never at once.
             let x = 2.0 + chance() * (WIDTH as f64 - 4.0);
             let y = 2.0 + chance() * (HEIGHT as f64 - 4.0);
             let (sin, cos) = (LEAN + chance() * (90.0 - 2.0 * LEAN)).to_radians().sin_cos();
             let mut way = || if chance() < 0.5 { -speed } else { speed };
-            Ball { x, y, vx: way() * cos, vy: way() * sin }
-        });
-        let balls: Vec<Ball> = balls.collect();
+            let ball = Ball { x, y, vx: way() * cos, vy: way() * sin };
+            if balls.iter().all(|b| (b.x - x).hypot(b.y - y) >= APART) {
+                balls.push(ball);
+            }
+        }
         let lives = balls.len() as u8 + LEVELS[level as usize].spare;
         Game { level, seed, lives, cells: [Cell::Open; CELLS], balls, wall: None, owed: 0.0 }
     }
 
-    /// The board after this one.
-    pub fn next(&self, seed: u64) -> Self {
-        Game::with_balls(self.level, self.balls.len() as u8 + 1, seed)
-    }
-
     /// The same board from the start.
     pub fn restart(&mut self) {
-        *self = Game::with_balls(self.level, self.balls.len() as u8, self.seed);
+        *self = Game::new(self.level, self.balls.len() as u8, self.seed);
     }
 
     pub fn rules(&self) -> &'static Level {
@@ -280,6 +296,10 @@ impl Game {
     fn step(&mut self, events: &mut Vec<Event>) {
         let mut balls = std::mem::take(&mut self.balls);
         balls.iter_mut().for_each(|b| self.travel(b));
+        for i in 1..balls.len() {
+            let (before, rest) = balls.split_at_mut(i);
+            before.iter_mut().for_each(|b| b.meet(&mut rest[0]));
+        }
         self.balls = balls;
         self.grow(events);
     }
