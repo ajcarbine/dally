@@ -97,6 +97,12 @@ impl Minesweeper {
         self.game.undo()
     }
 
+    /// After hitting a mine, show the others and any wrong flags.
+    #[wasm_bindgen(js_name = showMines)]
+    pub fn show_mines(&mut self) -> bool {
+        self.game.show_mines()
+    }
+
     /// A provably safe cell, or -1.
     pub fn hint(&self) -> i32 {
         self.game.hint().map_or(-1, |t| t as i32)

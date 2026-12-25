@@ -58,6 +58,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
       <div class="toolbar">
         <button class="btn" data-act="undo" title="Undo (U)">${icons.undo}<span class="label">Undo</span></button>
         <button class="btn" data-act="hint" title="Hint (H)">${icons.hint}<span class="label">Hint</span></button>
+        <button class="btn" data-act="mines" title="Show mines (M)" hidden>${icons.mineChip}<span class="label">Show mines</span></button>
         <button class="btn" data-act="flag" title="Flag mode (F)" aria-pressed="false">${icons.flagOutline}<span class="label">Flag mode</span></button>
         <button class="btn primary" data-act="new" title="New game (N)">${icons.refresh}<span class="label">New game</span></button>
       </div>
@@ -70,6 +71,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   const statusOut = $('[data-out="status"]');
   const undoBtn = $<HTMLButtonElement>('[data-act="undo"]');
   const hintBtn = $<HTMLButtonElement>('[data-act="hint"]');
+  const minesBtn = $<HTMLButtonElement>('[data-act="mines"]');
   const flagBtn = $<HTMLButtonElement>('[data-act="flag"]');
 
   let diff: Diff = "easy";
@@ -79,6 +81,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   let flagMode = false;
   let cursor = -1;
   let hintTimer: number | undefined;
+  let minesShown = false; // asked for, after hitting one
 
   /* ---------- Persistence ---------- */
   function persist() {
@@ -138,6 +141,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     const n = game.width * game.height;
     boardEl.style.setProperty("--cols", String(game.width));
     boardEl.classList.remove("won", "shake");
+    minesShown = false;
     boardEl.setAttribute("aria-rowcount", String(game.height));
     boardEl.setAttribute("aria-colcount", String(game.width));
     cells = Array.from({ length: n }, (_, i) => {
@@ -227,6 +231,12 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     minesOut.textContent = String(game.mines - game.flags);
     undoBtn.disabled = !game.canUndo;
     hintBtn.disabled = game.status !== PLAYING;
+    // There's nothing to hint at after a mine, so its place goes to showing the rest.
+    const lost = game.status === LOST;
+    hintBtn.hidden = lost;
+    minesBtn.hidden = !lost;
+    minesBtn.disabled = minesShown;
+    boardEl.classList.toggle("lost", lost);
   }
 
   function setCursor(i: number) {
@@ -288,9 +298,18 @@ export function mountMinesweeper(root: HTMLElement): () => void {
 
   function undo() {
     if (!game.undo()) return;
+    minesShown = false;
     statusOut.textContent = "";
     boardEl.classList.remove("shake");
     paint();
+    persist();
+  }
+
+  function showMines() {
+    if (minesShown || !game.showMines()) return;
+    minesShown = true;
+    paint(shown.indexOf(EXPLODED));
+    statusOut.textContent = "Mines shown";
     persist();
   }
 
@@ -340,7 +359,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     endPress();
     press = { i, id: e.pointerId, x: e.clientX, y: e.clientY, fired: false };
     const code = game.board()[i];
-    if (code === HIDDEN || code === FLAG) cells[i].classList.add("press");
+    if ((code === HIDDEN || code === FLAG) && game.status !== LOST) cells[i].classList.add("press");
     if (e.pointerType !== "mouse") {
       press.timer = window.setTimeout(() => {
         if (!press) return;
@@ -394,6 +413,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     else if (e.metaKey || e.ctrlKey) return;
     else if (k === "u") undo();
     else if (k === "h") hint();
+    else if (k === "m") showMines();
     else if (k === "n") newGame();
     else if (k === "f") toggleFlagMode();
     else return;
@@ -410,6 +430,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
       case "home": location.hash = "#/"; break;
       case "undo": undo(); break;
       case "hint": hint(); break;
+      case "mines": showMines(); break;
       case "flag": toggleFlagMode(); break;
       case "new": newGame(); break;
     }

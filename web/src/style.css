@@ -112,6 +112,7 @@ button { font: inherit; color: inherit; }
 .btn.ghost { background: transparent; box-shadow: none; }
 .btn.on { background: var(--accent-soft); box-shadow: 0 0 0 1.5px var(--accent); color: var(--accent); }
 .btn .label { white-space: nowrap; }
+.btn[hidden] { display: none; }
 
 /* ---------- Home ---------- */
 .home { max-width: 880px; width: 100%; margin: 0 auto; gap: 28px; }
@@ -306,6 +307,8 @@ button { font: inherit; color: inherit; }
 }
 .cell svg { width: 62%; height: 62%; pointer-events: none; }
 
+.board.lost .cell { cursor: default; }
+
 /* Raised, glazed tile */
 .cell.h, .cell.f {
   background: linear-gradient(180deg, var(--tile-top), var(--tile-bot));
@@ -314,7 +317,7 @@ button { font: inherit; color: inherit; }
   transition: transform 0.12s var(--ease), filter 0.15s, box-shadow 0.12s;
 }
 @media (hover: hover) {
-  .cell.h:hover, .cell.f:hover { filter: brightness(1.07) saturate(1.05); }
+  .board:not(.lost) :is(.cell.h, .cell.f):hover { filter: brightness(1.07) saturate(1.05); }
 }
 .cell.h.press, .cell.f.press {
   transform: translateY(calc(var(--cell) * 0.02));
