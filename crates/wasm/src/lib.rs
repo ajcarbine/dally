@@ -42,7 +42,7 @@ impl Minesweeper {
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
     pub fn load(data: &[u8]) -> Option<Minesweeper> {
-        ms::Game::load(data, 0).map(|game| Minesweeper { game })
+        ms::Game::load(data).map(|game| Minesweeper { game })
     }
 
     pub fn save(&self) -> Vec<u8> {
