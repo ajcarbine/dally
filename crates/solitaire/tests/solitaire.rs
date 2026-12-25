@@ -1,13 +1,19 @@
 use dally_rng::Rng;
-use dally_solitaire::table::{is_red, rank, shuffled, suit, FOUNDATIONS, STOCK, WASTE};
+use dally_solitaire::table::{is_red, rank, shuffled, suit, AWAY, FOUNDATIONS, SPOTS, STOCK, WASTE};
 use dally_solitaire::{Game, Kind, Move, Table};
 
-const KINDS: [Kind; 3] = [Kind::KlondikeOne, Kind::KlondikeThree, Kind::FreeCell];
+/// The games with columns, and those where cards are cleared from a spread.
+const COLUMNS: [Kind; 4] = [Kind::KlondikeOne, Kind::KlondikeThree, Kind::FreeCell, Kind::Yukon];
+const SPREADS: [Kind; 3] = [Kind::Golf, Kind::TriPeaks, Kind::Pyramid];
+
+/// Every place there is, and the most cards that could be moved from one.
+const PLACES: usize = SPOTS + 35;
+const MOST: usize = 52;
 
 fn legal_moves(t: &Table) -> Vec<Move> {
     let mut out = Vec::new();
-    for from in 0..=WASTE {
-        for count in 1..=13 {
+    for from in 0..PLACES {
+        for count in 1..=MOST {
             out.extend(t.targets(from, count).into_iter().map(|to| Move::new(from, to, count)));
         }
     }
@@ -41,7 +47,7 @@ fn play_randomly(game: &mut Game, rng: &mut Rng, moves: usize) {
 #[test]
 fn deals_are_laid_out_properly() {
     let deck = shuffled(&mut Rng::new(1));
-    for kind in KINDS {
+    for kind in COLUMNS {
         let t = Table::deal(kind, &deck);
         check(&t);
         let mut sizes = [0; 18];
@@ -53,17 +59,31 @@ fn deals_are_laid_out_properly() {
         if kind == Kind::FreeCell {
             assert_eq!(sizes[..8], [7, 7, 7, 7, 6, 6, 6, 6]);
             assert_eq!(up, 52);
+        } else if kind == Kind::Yukon {
+            assert_eq!(sizes[..8], [1, 6, 7, 8, 9, 10, 11, 0]);
+            assert_eq!(up, 31);
         } else {
             assert_eq!(sizes[..8], [1, 2, 3, 4, 5, 6, 7, 0]);
             assert_eq!(sizes[STOCK], 24);
             assert_eq!(up, 7);
         }
     }
+    for (kind, dealt, free, waste) in [(Kind::Golf, 35, 7, 1), (Kind::TriPeaks, 28, 10, 1), (Kind::Pyramid, 28, 7, 0)] {
+        let t = Table::deal(kind, &deck);
+        check(&t);
+        let count = |from: usize, to: usize| t.layout().iter().filter(|c| (from..to).contains(&(c.0 as usize))).count();
+        assert_eq!(count(SPOTS, PLACES), dealt);
+        assert_eq!(count(WASTE, STOCK), waste);
+        assert_eq!(count(STOCK, AWAY), 52 - dealt - waste);
+        // Only the bottom row is free.
+        let open: Vec<usize> = (0..PLACES).filter(|&p| t.free(p)).collect();
+        assert_eq!(open, (SPOTS + dealt - free..SPOTS + dealt).collect::<Vec<_>>());
+    }
 }
 
 #[test]
 fn every_deal_can_be_won_by_following_hints() {
-    for kind in KINDS {
+    for kind in Kind::ALL {
         for seed in 0..40 {
             let mut game = Game::new(kind, seed);
             let mut moves = 0;
@@ -82,7 +102,7 @@ fn every_deal_can_be_won_by_following_hints() {
 #[test]
 fn columns_only_take_what_the_rules_allow() {
     let mut rng = Rng::new(2);
-    for kind in KINDS {
+    for kind in COLUMNS {
         for seed in 0..10 {
             let mut game = Game::new(kind, seed);
             for _ in 0..150 {
@@ -155,7 +175,7 @@ fn drawing_goes_round_in_the_same_order() {
 #[test]
 fn undo_and_redo_retrace_every_step() {
     let mut rng = Rng::new(4);
-    for kind in KINDS {
+    for kind in Kind::ALL {
         let mut game = Game::new(kind, 5);
         let start = *game.table();
         play_randomly(&mut game, &mut rng, 120);
@@ -174,11 +194,11 @@ fn undo_and_redo_retrace_every_step() {
 fn rewind_goes_back_to_where_a_win_can_be_found() {
     let mut rng = Rng::new(6);
     let mut lost = 0;
-    for kind in KINDS {
+    for kind in Kind::ALL {
         for seed in 0..6 {
             let mut game = Game::new(kind, seed);
             play_randomly(&mut game, &mut rng, 80);
-            if game.hint().is_none() {
+            if !game.won() && game.hint().is_none() {
                 lost += 1;
                 assert!(game.rewind());
                 assert!(game.can_redo());
@@ -194,7 +214,7 @@ fn rewind_goes_back_to_where_a_win_can_be_found() {
 
 #[test]
 fn finishing_waits_for_the_columns_to_show_then_puts_every_card_up() {
-    for kind in KINDS {
+    for kind in COLUMNS {
         let mut offered = 0;
         let mut with_stock = 0;
         for seed in 0..20 {
@@ -215,20 +235,20 @@ fn finishing_waits_for_the_columns_to_show_then_puts_every_card_up() {
             assert!(!game.finishable() && !game.finish_step());
         }
         assert!(offered > 0, "{kind:?} never offers to finish");
-        assert!(kind == Kind::FreeCell || with_stock > 0, "{kind:?} waits for the stock");
+        assert!(matches!(kind, Kind::FreeCell | Kind::Yukon) || with_stock > 0, "{kind:?} waits for the stock");
     }
 }
 
 #[test]
 fn a_tap_never_makes_an_illegal_or_pointless_move() {
     let mut rng = Rng::new(7);
-    for kind in KINDS {
+    for kind in COLUMNS {
         let mut game = Game::new(kind, 8);
         for _ in 0..60 {
             play_randomly(&mut game, &mut rng, 1);
             let t = game.table();
-            for from in 0..=WASTE {
-                for count in 1..=13 {
+            for from in 0..PLACES {
+                for count in 1..=MOST {
                     let Some(to) = t.best(from, count) else { continue };
                     let m = Move::new(from, to, count);
                     assert!(t.legal(m));
@@ -260,7 +280,7 @@ fn stuck_means_nothing_can_move() {
 #[test]
 fn saves_survive_and_damage_is_caught() {
     let mut rng = Rng::new(10);
-    for kind in KINDS {
+    for kind in Kind::ALL {
         let mut game = Game::new(kind, 11);
         play_randomly(&mut game, &mut rng, 40);
         for _ in 0..10 {
@@ -284,6 +304,135 @@ fn saves_survive_and_damage_is_caught() {
             bad[i] ^= 1 << rng.below(8);
             if let Some(g) = Game::load(&bad) {
                 check(g.table());
+            }
+        }
+    }
+}
+
+/// Every spot, with the row and column of its left edge, in halves of a card.
+fn shape(kind: Kind) -> Vec<(i32, i32)> {
+    let row = |r: i32, at: &[i32]| at.iter().map(|&x| (r, x)).collect::<Vec<_>>();
+    match kind {
+        Kind::Golf => (0..5).flat_map(|r| (0..7).map(move |c| (r, c * 2))).collect(),
+        Kind::TriPeaks => [
+            row(0, &[3, 9, 15]),
+            row(1, &[2, 4, 8, 10, 14, 16]),
+            row(2, &[1, 3, 5, 7, 9, 11, 13, 15, 17]),
+            row(3, &[0, 2, 4, 6, 8, 10, 12, 14, 16, 18]),
+        ]
+        .concat(),
+        _ => (0..7).flat_map(|r| (0..=r).map(move |c| (r, c * 2 - r))).collect(),
+    }
+}
+
+#[test]
+fn a_card_is_free_once_nothing_overlaps_it() {
+    let mut rng = Rng::new(12);
+    for kind in SPREADS {
+        let shape = shape(kind);
+        for seed in 0..20 {
+            let mut game = Game::new(kind, seed);
+            for _ in 0..60 {
+                let t = game.table();
+                let mut there = vec![false; shape.len()];
+                for (place, ..) in t.layout() {
+                    if place as usize >= SPOTS {
+                        there[place as usize - SPOTS] = true;
+                    }
+                }
+                for (i, &(row, x)) in shape.iter().enumerate() {
+                    let covered = (0..shape.len()).any(|j| there[j] && shape[j].0 == row + 1 && (shape[j].1 - x).abs() < 2);
+                    assert_eq!(t.free(SPOTS + i), there[i] && !covered, "{kind:?} spot {i}");
+                }
+                play_randomly(&mut game, &mut rng, 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn spreads_only_clear_what_the_rules_allow() {
+    let mut rng = Rng::new(13);
+    let mut round_the_corner = 0;
+    for kind in SPREADS {
+        for seed in 0..40 {
+            let mut game = Game::new(kind, seed);
+            for _ in 0..80 {
+                let before = game.table().layout();
+                let options = legal_moves(game.table());
+                let Some(&m) = options.get(rng.below(options.len().max(1))) else { break };
+                let top = |place: u8| (0..52).filter(|&c| before[c].0 == place).max_by_key(|&c| before[c].1).map(|c| rank(c as u8));
+                if !game.play(m) {
+                    assert!(game.won());
+                    break;
+                }
+                if m == Move::DRAW {
+                    continue;
+                }
+                let card = top(m.from).unwrap();
+                if kind == Kind::Pyramid {
+                    assert_eq!(card + if m.to as usize == AWAY { 0 } else { top(m.to).unwrap() }, 13);
+                    continue;
+                }
+                assert_eq!(m.to as usize, WASTE);
+                let apart = card.abs_diff(top(m.to).unwrap());
+                round_the_corner += (apart == 12) as usize;
+                assert!(apart == 1 || (apart == 12 && kind == Kind::TriPeaks));
+            }
+        }
+    }
+    assert!(round_the_corner > 0);
+}
+
+#[test]
+fn golf_and_tripeaks_go_through_the_stock_once_and_pyramid_as_often_as_you_like() {
+    let deck = shuffled(&mut Rng::new(14));
+    for (kind, draws) in [(Kind::Golf, 16), (Kind::TriPeaks, 23)] {
+        let mut t = Table::deal(kind, &deck);
+        for _ in 0..draws {
+            assert!(t.play(Move::DRAW));
+        }
+        assert!(!t.play(Move::DRAW));
+    }
+    let start = Table::deal(Kind::Pyramid, &deck);
+    let mut t = start;
+    for _ in 0..3 {
+        for _ in 0..24 {
+            assert!(t.play(Move::DRAW));
+            assert!(t.free(WASTE));
+        }
+        assert!(t.play(Move::DRAW));
+        assert_eq!(t, start);
+    }
+}
+
+#[test]
+fn yukon_moves_any_face_up_card_with_all_that_is_on_it() {
+    // A column ends 7♥ 2♣ 9♦, and another ends 8♠. The seven goes, and takes the others along.
+    let picked = [13 + 6u8, 26 + 1, 39 + 8, 7];
+    let mut deck: Vec<u8> = (0..52).filter(|c| !picked.contains(c)).collect();
+    deck.splice(4..4, picked[..3].iter().copied());
+    deck.insert(1 + 6 + 6, picked[3]);
+    let mut t = Table::deal(Kind::Yukon, &deck.try_into().unwrap());
+    let at = |t: &Table, c: u8| (t.layout()[c as usize].0, t.layout()[c as usize].1);
+    assert_eq!((at(&t, picked[0]), at(&t, picked[2]), at(&t, picked[3])), ((1, 3), (1, 5), (2, 6)));
+    assert!(t.play(Move::new(1, 2, 3)));
+    assert_eq!((at(&t, picked[0]), at(&t, picked[1]), at(&t, picked[2])), ((2, 7), (2, 8), (2, 9)));
+}
+
+#[test]
+fn a_pair_is_the_same_either_way_round() {
+    for seed in 0..20 {
+        let mut game = Game::new(Kind::Pyramid, seed);
+        while !game.won() {
+            let m = game.hint().expect("a way to win");
+            let turned = Move { from: m.to, to: m.from, count: m.count };
+            let pair = m != Move::DRAW && m.to as usize != AWAY;
+            let mut other = game.clone();
+            assert!(game.play(m));
+            if pair {
+                assert!(other.play(turned));
+                assert_eq!(other.table(), game.table());
             }
         }
     }

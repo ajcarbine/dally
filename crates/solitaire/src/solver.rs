@@ -1,19 +1,20 @@
-//! Looks for a way to win, seeing every card. It's a best-first search with a
+//! Looks for a way to win the column games, seeing every card. It's a best-first search with a
 //! limit, so finding nothing doesn't prove there's nothing to find.
 
-use crate::table::{is_red, rank, suit, Card, Kind, Move, Table, CELLS, FOUNDATIONS, WASTE};
+use crate::columns::Columns;
+use crate::table::{is_red, rank, stacks, suit, Card, Kind, Move, CELLS, FOUNDATIONS, WASTE};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 
 struct Node {
-    table: Table,
+    table: Columns,
     parent: u32,
     draws: u8,
     last: Move,
 }
 
 /// The moves that win from here, looking at no more than `limit` positions.
-pub fn solve(start: &Table, limit: usize) -> Option<Vec<Move>> {
+pub fn solve(start: &Columns, limit: usize) -> Option<Vec<Move>> {
     if start.won() {
         return Some(Vec::new());
     }
@@ -67,7 +68,7 @@ fn mix(x: u64) -> u64 {
 }
 
 /// The same for positions that differ only in the order of columns or cells.
-fn key(t: &Table) -> u64 {
+fn key(t: &Columns) -> u64 {
     let hash = |cards: &[Card], seed: u64| cards.iter().fold(mix(seed), |h, &c| mix(h ^ (c as u64 + 1)));
     let cols = t.cols.iter().fold(0u64, |h, c| h.wrapping_add(hash(c.cards(), 100 + c.down as u64)));
     let cells = t.cells.iter().flatten().fold(0u64, |h, &c| h.wrapping_add(mix(1000 + c as u64)));
@@ -77,13 +78,13 @@ fn key(t: &Table) -> u64 {
 }
 
 /// Putting this card up can't hurt: nothing that could sit on it still needs to.
-fn safe(t: &Table, c: Card) -> bool {
+fn safe(t: &Columns, c: Card) -> bool {
     let other = if is_red(c) { [0, 2] } else { [1, 3] };
     rank(c) <= 2 || other.iter().all(|&s| t.up[s] + 1 >= rank(c))
 }
 
 /// Moves worth trying, each after some number of draws.
-fn options(t: &Table, out: &mut Vec<(u8, Move)>) {
+fn options(t: &Columns, out: &mut Vec<(u8, Move)>) {
     let up = |from: usize, c: Card| Move::new(from, FOUNDATIONS + suit(c), 1);
     for from in 0..FOUNDATIONS {
         if let Some(c) = t.lift(from, 1) {
@@ -107,13 +108,13 @@ fn options(t: &Table, out: &mut Vec<(u8, Move)>) {
 
     for from in 0..columns {
         let cards = t.cols[from].cards();
-        let run = t.cols[from].run();
-        for count in 1..=run {
+        for count in 1..=t.grip(from) {
             let whole = count == cards.len();
-            // In Klondike, splitting a run is only useful to put up the card it uncovers.
-            if !freecell && count < run {
-                let c = cards[cards.len() - count - 1];
-                if t.up[suit(c)] + 1 != rank(c) {
+            // Outside FreeCell, splitting a run is only useful to put up the card it uncovers.
+            if !freecell && count < t.grip(from) {
+                let first = cards.len() - count;
+                let c = cards[first - 1];
+                if stacks(cards[first], c) && t.up[suit(c)] + 1 != rank(c) {
                     continue;
                 }
             }
@@ -154,7 +155,7 @@ fn options(t: &Table, out: &mut Vec<(u8, Move)>) {
 }
 
 /// Roughly how far a position is from won. Lower is better.
-fn cost(t: &Table) -> i32 {
+fn cost(t: &Columns) -> i32 {
     let left = 52 - t.up.iter().map(|&n| n as i32).sum::<i32>();
     let mut cost = left * 4;
     for col in &t.cols {
@@ -170,7 +171,7 @@ fn cost(t: &Table) -> i32 {
             if let Some(i) = cards.iter().position(|&c| t.up[suit(c)] + 1 == rank(c)) {
                 cost += 4 * (cards.len() - 1 - i) as i32;
             }
-            cost += 2 * cards.windows(2).filter(|w| !crate::table::stacks(w[1], w[0])).count() as i32;
+            cost += 2 * cards.windows(2).filter(|w| !stacks(w[1], w[0])).count() as i32;
             cost -= 4 * cards.is_empty() as i32;
         }
     }
