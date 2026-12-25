@@ -18,6 +18,7 @@ crates/
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
   lightup/       Pure-Rust game core: generator and explaining solver, game state, tests
   whittle/       Pure-Rust game core: generator and explaining solver, game state, tests
+  unequal/       Pure-Rust game core: generator and explaining solver, game state, tests
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
@@ -445,6 +446,36 @@ A grid of numbers, with a total for each row and column. Cross out numbers until
 - **Nothing is counted.** There's no timer, score, or move count, and no levels to unlock. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps from crossed out to kept to undecided, Shift+Space goes the other way, X crosses out, K keeps, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Unequal
+
+Fill the grid so that each number appears once in every row and column, and every sign between two squares is true. A sign's narrow end points at the lower number.
+
+In Adjacent mode, there are bars instead of signs. A bar is between two squares when their numbers are one apart. Every such pair has one, so where there's no bar, the numbers are more than one apart.
+
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/unequal/src/{solver,generator}.rs` are Dally's own, so that hints can explain a whole run of signs at once. A grid is filled at random with every sign showing, then numbers and signs are taken away for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of every puzzle they make by brute force.
+- **Mostly signs.** Numbers are taken away before signs, which leaves the signs to do most of the work. A Hard 7×7 starts with about 2 numbers and 24 signs. In a random order, it started with about 11 numbers and 10 signs. Easy always starts with a few numbers.
+- **Adjacent.** The bars all follow from the solution, and a gap with no bar is a clue too, so only numbers are taken away. Bars read the same if every number is counted from the other end, so there's always at least one number to start from. A Hard 5×5 usually has just one.
+- **Sizes.** 4×4 to 7×7, in both modes. Anything bigger wouldn't leave room on a phone for notes and signs both.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it. The original's hardest level can need guessing, so there's nothing like it here.
+  - Easy: signs, the one place a number can go, and the one number a square can take.
+  - Medium: also pairs, triples, and a square that's higher than both its neighbors in a line, or lower. Those two can't be the same, so in a fresh row, a square higher than both is at least 3.
+  - Hard: also X-wing, XY-wing, or swordfish.
+- **Levels in Adjacent.** These are divided up differently, because bars do most of the work. An X-wing or swordfish is almost never needed, and with Unequal's levels, no Hard 4×4 turned up in about 17,000 tries.
+  - Easy: bars one at a time, the one place a number can go, and the one number a square can take.
+  - Medium: also bars in a line. No number repeats there, so three or more squares joined by bars go straight up or straight down.
+  - Hard: also what a gap with no bar rules out when a square still has a few numbers left, pairs, triples, X-wing, XY-wing, or swordfish.
+- **Playing it like Sudoku.** The keypad, notes, ways of selecting squares, and keyboard are the same as [Sudoku](#sudoku)'s, and so is the code, in `web/src/digits.ts`. Only these differ:
+  - The button with the size and level starts a new kind of puzzle, in either mode.
+  - Placing a number also clears the notes it rules out across a sign, a bar, or a gap with no bar.
+  - A tap in a gap counts for the closer square.
+  - A sign turns pale on a red disc when it can't be true. That takes two numbers the wrong way around, or just one that nothing can go above or below. Repeated numbers in a row or column are marked too.
+  - In Adjacent, a broken bar is marked the same way once both numbers are in. Two numbers one apart with no bar between them get a hollow bar on a red disc.
+  - Hint heads for the easiest number to fill in, and only shows what that needs. For a run of signs, it highlights the whole run, and says how far its low end is from its high end.
+- **Fitting a phone.** Notes go in two rows, which leaves the most room for each. At 7×7 with every note showing, they fit without touching on a screen 320 pixels wide. In every theme, light and dark, signs and bars are at least 10:1 against the background, and notes at least 5:1 against an empty square.
+- **Looking at puzzles.** `cargo run --release -p dally-unequal --example signs -- 1` prints a puzzle of each kind, how long they take to make, and how often each kind of step comes up. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** As in Sudoku, with 1 up to the size of the grid.
+
 ## Mahjong Solitaire
 
 Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
@@ -512,13 +543,13 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, and Light Up are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, Light Up, and Unequal are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 

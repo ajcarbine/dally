@@ -21,6 +21,7 @@ dally-signpost = { path = "../signpost" }
 dally-solitaire = { path = "../solitaire" }
 dally-sudoku = { path = "../sudoku" }
 dally-tricks = { path = "../tricks" }
+dally-unequal = { path = "../unequal" }
 dally-unruly = { path = "../unruly" }
 dally-whittle = { path = "../whittle" }
 dally-windfall = { path = "../windfall" }

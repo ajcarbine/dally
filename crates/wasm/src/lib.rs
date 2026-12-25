@@ -11,6 +11,7 @@ use dally_signpost as sp;
 use dally_solitaire as so;
 use dally_sudoku as su;
 use dally_tricks as tr;
+use dally_unequal as uq;
 use dally_unruly as un;
 use dally_whittle as wh;
 use dally_windfall as wf;
@@ -1025,6 +1026,177 @@ impl Rubble {
             rb::Event::Caught(power) => [2, power as u8, 0],
         };
         self.game.advance(seconds).into_iter().flat_map(numbers).collect()
+    }
+}
+
+/// Squares are in reading order. Sets of numbers are bitmasks: bit 0 is 1.
+#[wasm_bindgen]
+pub struct Unequal {
+    game: uq::Game,
+}
+
+#[wasm_bindgen]
+impl Unequal {
+    /// `size` is 4 to 7. Anything else gets 5. `mode`: 0 unequal, 1 adjacent.
+    /// `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(size: u8, mode: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Unequal {
+        let mode = uq::Mode::from_u8(mode).unwrap_or(uq::Mode::Unequal);
+        let level = uq::Level::from_u8(level).unwrap_or(uq::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = uq::Game::new(size as usize, mode, level, seed).or_else(|| uq::Game::new(5, mode, level, seed));
+        Unequal { game: game.expect("5 is in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Unequal> {
+        uq::Game::load(data).map(|game| Unequal { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> u8 {
+        self.game.rules().size as u8
+    }
+    /// 0 unequal, 1 adjacent.
+    #[wasm_bindgen(getter)]
+    pub fn mode(&self) -> u8 {
+        self.game.rules().mode() as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Two squares for each sign, the lower one first. None in adjacent.
+    pub fn signs(&self) -> Vec<u32> {
+        self.game.rules().signs.iter().flat_map(|s| [s.low as u32, s.high as u32]).collect()
+    }
+    /// For adjacent, every two squares that touch, and 1 if there's a bar between them or 0 if not.
+    pub fn gaps(&self) -> Vec<u32> {
+        self.game.rules().gaps.iter().flat_map(|g| [g.cells[0] as u32, g.cells[1] as u32, g.bar as u32]).collect()
+    }
+    pub fn givens(&self) -> Vec<u8> {
+        self.game.puzzle().givens.clone()
+    }
+    /// Numbers on the board, 0 for empty.
+    pub fn values(&self) -> Vec<u8> {
+        self.game.values()
+    }
+    pub fn notes(&self) -> Vec<u16> {
+        self.game.notes()
+    }
+    /// Squares whose number repeats in a row or column.
+    pub fn clashes(&self) -> Vec<u32> {
+        indices(self.game.clashes())
+    }
+    /// Signs that can't be true, by their place in `signs()`, or in `gaps()` for adjacent.
+    pub fn broken(&self) -> Vec<u32> {
+        indices(self.game.broken())
+    }
+    /// Squares whose number isn't the solution's.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    pub fn place(&mut self, cell: u32, number: u8, tidy: bool) -> bool {
+        self.game.place(cell as usize, number, tidy)
+    }
+    #[wasm_bindgen(js_name = toggleNote)]
+    pub fn toggle_note(&mut self, selection: &[u32], number: u8) -> bool {
+        self.game.toggle_note(&cells(selection), number)
+    }
+    pub fn erase(&mut self, selection: &[u32]) -> bool {
+        self.game.erase(&cells(selection))
+    }
+    #[wasm_bindgen(js_name = fillNotes)]
+    pub fn fill_notes(&mut self) -> bool {
+        self.game.fill_notes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The next step to the easiest number, or undefined if solved or a number is wrong.
+    pub fn hint(&self) -> Option<UnequalHint> {
+        self.game.hint().map(|hint| UnequalHint { hint })
+    }
+    #[wasm_bindgen(js_name = applyHint)]
+    pub fn apply_hint(&mut self, tidy: bool) -> bool {
+        self.game.apply_hint(tidy)
+    }
+}
+
+/// The same shape as `SudokuHint`.
+#[wasm_bindgen]
+pub struct UnequalHint {
+    hint: uq::Hint,
+}
+
+#[wasm_bindgen]
+impl UnequalHint {
+    /// 0 hidden single, 1 naked single, 2 run of signs, 3 across a bar, 4 between
+    /// two higher or two lower, 5 bars in a line, 6 across a gap with no bar,
+    /// 7 naked pair, 8 hidden pair, 9 naked triple, 10 hidden triple, 11 X-wing,
+    /// 12 XY-wing, 13 swordfish.
+    #[wasm_bindgen(getter)]
+    pub fn technique(&self) -> u8 {
+        self.hint.step.technique as u8
+    }
+    /// Rows first, then columns.
+    pub fn houses(&self) -> Vec<u32> {
+        indices(self.hint.step.lines.clone())
+    }
+    /// A run is in order, ending with the square that limits the rest. For 4,
+    /// the one between comes first. For 3 and 6, the one that limits the other
+    /// comes last.
+    pub fn cells(&self) -> Vec<u32> {
+        indices(self.hint.step.cells.clone())
+    }
+    #[wasm_bindgen(getter)]
+    pub fn digits(&self) -> u16 {
+        self.hint.step.numbers
+    }
+    /// Number to place in the first of `cells`, or 0.
+    #[wasm_bindgen(getter)]
+    pub fn place(&self) -> u8 {
+        self.hint.step.place
+    }
+    /// Numbers ruled out, for each square.
+    pub fn eliminated(&self) -> Vec<u16> {
+        let mut out = vec![0; self.hint.marks.len()];
+        for &(cell, set) in &self.hint.step.eliminate {
+            out[cell] |= set;
+        }
+        out
+    }
+    /// What each empty square can hold when the step applies.
+    pub fn marks(&self) -> Vec<u16> {
+        self.hint.marks.clone()
     }
 }
 

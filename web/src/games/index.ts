@@ -15,6 +15,7 @@ import { mountSignpost } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSpades } from "./spades";
 import { mountSudoku } from "./sudoku";
+import { chevron, mountUnequal } from "./unequal";
 import { mountUnruly } from "./unruly";
 import { mountWhittle } from "./whittle";
 import { mountWindfall } from "./windfall";
@@ -104,6 +105,18 @@ const rubbleArt = () => {
   return `<svg class="art-rubble" viewBox="0 0 5 4.4" aria-hidden="true">${bricks.join("")}<circle cx="2.1" cy="2.5" r=".22"/><rect x="1.9" y="3.9" width="1.7" height=".32" rx=".16"/></svg>`;
 };
 
+const unequalArt = () => {
+  // Two rows of three, with two squares still empty.
+  const at = (v: number) => v * 1.4;
+  const squares = ["2", "3", "", "", "1", "4"].map((v, i) => {
+    const [x, y] = [at(i % 3), at(Math.floor(i / 3))];
+    return `<rect x="${x}" y="${y}" width="1" height="1" rx=".14"/><text x="${x + 0.5}" y="${y + 0.72}">${v}</text>`;
+  });
+  // Where each one is, in squares, and how far it's turned from "less than".
+  const signs = [[0.5, 0, 0], [1.5, 0, 180], [1, 0.5, -90]].map(([x, y, turn]) => `<path transform="translate(${at(x) + 0.5} ${at(y) + 0.5}) rotate(${turn}) scale(.028)" d="${chevron}"/>`);
+  return `<svg class="art-unequal" viewBox="-.05 -.05 3.9 2.5" aria-hidden="true">${squares.join("")}${signs.join("")}</svg>`;
+};
+
 const unrulyArt = () =>
   // Two colors, with one square still empty.
   `<div class="art-unruly">${[..."1121221211.21221"].map((k) => `<i class="k${k}"></i>`).join("")}</div>`;
@@ -133,6 +146,7 @@ export const GAMES: Game[] = [
   { id: "solitaire", name: "Solitaire", art: cardsArt, mount: mountSolitaire },
   { id: "spades", name: "Spades", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
   { id: "sudoku", name: "Sudoku", art: sudokuArt, mount: mountSudoku },
+  { id: "unequal", name: "Unequal", art: unequalArt, mount: mountUnequal },
   { id: "unruly", name: "Unruly", art: unrulyArt, mount: mountUnruly },
   { id: "whittle", name: "Whittle", art: whittleArt, mount: mountWhittle },
   { id: "windfall", name: "Windfall", art: windfallArt, mount: mountWindfall },
