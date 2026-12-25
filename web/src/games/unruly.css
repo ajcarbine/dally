@@ -52,10 +52,6 @@
   .unruly .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
 }
 
-/* The switch between two colors and three. */
-.un-colors button { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 9px; }
-.un-colors i { width: 11px; height: 11px; border-radius: 3px; background: var(--fill); }
-
 /* ---------- Board ---------- */
 .un-board {
   width: min(100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h);
@@ -114,13 +110,11 @@
 /* ---------- New puzzle ---------- */
 .unruly .un-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
 .unruly .un-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
-/* On two lines, to leave the colors room. */
-@media (max-width: 520px) {
-  .unruly .un-kind { padding: 0 6px 0 10px; font-size: 13px; line-height: 1.2; text-align: left; }
-  .un-kind span span { display: block; }
-}
+@media (max-width: 520px) { .unruly .un-kind { margin-right: auto; } }
 .un-new .options-sheet { gap: 14px; }
 .un-new .segmented button { flex: 1; }
+.un-colors button { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.un-colors i { width: 14px; height: 14px; border-radius: 3px; background: var(--fill); }
 .un-new label[hidden] { display: none; }
 
 /* ---------- Legend ---------- */

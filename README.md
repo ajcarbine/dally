@@ -333,7 +333,7 @@ Fill the grid so that every row and column has the same number of each color, wi
   | Three colors, no two together | 14% | 50% | 31% | 18% |
 
 - **No notes.** The solver only ever fills in a color, working from the colors already on the board. So there's never a need to note what a square could be, even with three.
-- **Sizes.** 8×8, 10×10, and 10×14 with two colors, and 6×6, 9×9, and 9×12 with three. The longest ones turn sideways on wide screens. Each number of colors keeps its own place when you switch to the other.
+- **Sizes.** 8×8, 10×10, and 10×14 with two colors, and 6×6, 9×9, and 9×12 with three. The longest ones turn sideways on wide screens. The number of colors is chosen with the size and level, and one puzzle is kept at a time.
 - **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs, not how many squares it starts with. The tests check that no easier level finishes it.
   - Easy: neighbors and counting.
   - Medium: also whole lines with one of a color left to place, or that would match another line.

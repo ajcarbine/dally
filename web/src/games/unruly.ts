@@ -5,8 +5,7 @@ import { icons } from "../icons";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { randomSeed, Unruly } from "../wasm";
 
-// No timer, score, or mistake count: only the puzzles in play are saved, one for two colors
-// and one for three.
+// No timer, score, or mistake count: only the puzzle in play is saved.
 
 type Count = 2 | 3;
 /** How light each is, in the order of the Rust core's codes, from 1. */
@@ -19,8 +18,9 @@ const SIZES: Record<Count, [number, number][]> = {
 const LEVELS = ["Easy", "Medium", "Hard"]; // codes from the Rust core
 const WIDE = "(min-width: 760px), (orientation: landscape) and (max-height: 520px)"; // as in unruly.css
 
-const saveKey = (count: Count) => `dally.unruly.${count}`;
-const LAST_KEY = "dally.unruly.last";
+const SAVE_KEY = "dally.unruly";
+/** There used to be a puzzle in play for each number of colors. This is the one set aside. */
+const OTHER_KEY = "dally.unruly.other";
 const OPTIONS_KEY = "dally.unruly.options";
 const LONG_PRESS_MS = 340;
 /** Taps on one square closer together than this are one move. */
@@ -59,6 +59,21 @@ interface Hint {
   explained: boolean;
 }
 
+/** From when each number of colors had its own: the last one played stays in play. */
+function adoptOldSaves() {
+  try {
+    const last = localStorage.getItem("dally.unruly.last") === "3" ? 3 : 2;
+    const current = localStorage.getItem(`dally.unruly.${last}`);
+    const other = localStorage.getItem(`dally.unruly.${5 - last}`);
+    // If there's no room, this stops before anything is removed.
+    if (other) localStorage.setItem(OTHER_KEY, other);
+    if (current) localStorage.setItem(SAVE_KEY, current);
+    for (const old of ["2", "3", "last"]) localStorage.removeItem(`dally.unruly.${old}`);
+  } catch {
+    // Blocked or full storage: there's nothing to move, or nowhere to move it.
+  }
+}
+
 export function mountUnruly(root: HTMLElement): () => void {
   const tool = (act: string, icon: string, label: string, key: string) =>
     `<button class="btn" data-act="${act}" title="${label} (${key})">${icon}<span>${label}</span></button>`;
@@ -69,18 +84,13 @@ export function mountUnruly(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Unruly</h1>
-        <div class="segmented un-colors" role="group" aria-label="Colors">
-          ${([2, 3] as Count[])
-            .map((n) => `<button data-colors="${n}" title="${counts[n]}" aria-label="${counts[n]}">${COLORS[n].map((c) => `<i class="un-${c}"></i>`).join("")}</button>`)
-            .join("")}
-        </div>
-        <button class="btn un-kind" data-act="kind" aria-haspopup="dialog" title="Size and level"></button>
+        <button class="btn un-kind" data-act="kind" aria-haspopup="dialog" title="Colors, size, and level"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
         ${appearanceButton}
       </div>
       <div class="un-play">
         <div class="un-stage">
-          <div class="un-board" role="grid" tabindex="0" aria-label="Unruly board"></div>
+          <div class="un-board" role="grid" tabindex="0"></div>
         </div>
         <div class="un-panel">
           ${messageHtml}
@@ -108,6 +118,11 @@ export function mountUnruly(root: HTMLElement): () => void {
       <dialog class="options un-new" aria-label="New puzzle">
         <div class="options-sheet">
           <header><h2>New puzzle</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
+          <div class="segmented un-colors" role="group" aria-label="Colors">
+            ${([2, 3] as Count[])
+              .map((n) => `<button data-colors="${n}" title="${counts[n]}" aria-label="${counts[n]}">${COLORS[n].map((c) => `<i class="un-${c}"></i>`).join("")}</button>`)
+              .join("")}
+          </div>
           <div class="segmented" role="group" aria-label="Size">${[0, 1, 2].map((k) => `<button data-size="${k}"></button>`).join("")}</div>
           <div class="segmented" role="group" aria-label="Level">${LEVELS.map((l, k) => `<button data-level="${k}">${l}</button>`).join("")}</div>
           <label><span>${UNIQUE.unique.label}</span><input type="checkbox" role="switch" data-option="unique" /></label>
@@ -143,8 +158,11 @@ export function mountUnruly(root: HTMLElement): () => void {
   /** What a color code is called. The same names are the classes that paint it. */
   const name = (color: number) => COLORS[count][color - 1];
   /** Width and height, for this screen. */
-  const shape = (k: number) => (wide.matches ? [...SIZES[count][k]].reverse() : SIZES[count][k]);
-  const sizeOf = (g: Unruly) => Math.max(0, SIZES[count].findIndex(([a, b]) => a * b === g.width * g.height));
+  const shape = (colors: Count, k: number) => (wide.matches ? [...SIZES[colors][k]].reverse() : SIZES[colors][k]);
+  const colorsOf = (g: Unruly) => g.colors as Count;
+  const sizeOf = (g: Unruly) => Math.max(0, SIZES[colorsOf(g)].findIndex(([a, b]) => a * b === g.width * g.height));
+  /** Worth going back to. */
+  const underway = (g: Unruly) => g.canUndo && !g.solved;
 
   const lineName = (line: number) => (line < h ? "row" : "column");
   const LineName = (line: number) => (line < h ? "Row" : "Column");
@@ -177,6 +195,7 @@ export function mountUnruly(root: HTMLElement): () => void {
       c.innerHTML = `<i class="un-tile"></i>`;
       return c;
     });
+    boardEl.setAttribute("aria-label", `Unruly board, ${counts[count].toLowerCase()}`);
     playEl.style.setProperty("--w", String(w));
     playEl.style.setProperty("--h", String(h));
     boardEl.replaceChildren(
@@ -224,10 +243,7 @@ export function mountUnruly(root: HTMLElement): () => void {
     redoBtn.disabled = !game.canRedo;
     hintBtn.disabled = checkBtn.disabled = solved;
     newBtn.classList.toggle("primary", solved);
-    root.querySelectorAll<HTMLButtonElement>("[data-colors]").forEach((b) =>
-      b.setAttribute("aria-pressed", String(Number(b.dataset.colors) === count)),
-    );
-    kindBtn.innerHTML = `<span>${w}×${h} <span>${LEVELS[game.level]}</span></span>${icons.back}`;
+    kindBtn.innerHTML = `<span>${w}×${h} ${LEVELS[game.level]}</span>${icons.back}`;
     screen.classList.toggle("left", options.left);
   }
 
@@ -239,28 +255,26 @@ export function mountUnruly(root: HTMLElement): () => void {
   }
 
   /* ---------- Saving ---------- */
-  function persist() {
-    store(saveKey(count), toB64(game.save()));
-    store(LAST_KEY, String(count));
-  }
+  const persist = () => store(SAVE_KEY, toB64(game.save()));
 
-  function load(of: Count): Unruly | undefined {
+  function load(key: string): Unruly | undefined {
     try {
-      return Unruly.load(fromB64(localStorage.getItem(saveKey(of)) ?? ""));
+      return Unruly.load(fromB64(localStorage.getItem(key) ?? ""));
     } catch {
       return undefined;
     }
   }
 
-  function create(k: number, level: number): Unruly {
-    const [x, y] = shape(k);
-    return new Unruly(x, y, count, level, count === 2 && options.unique, ...randomSeed());
+  function create(colors: Count, k: number, level: number): Unruly {
+    const [x, y] = shape(colors, k);
+    return new Unruly(x, y, colors, level, colors === 2 && options.unique, ...randomSeed());
   }
 
   function open(next: Unruly) {
     endDrag();
     game?.free();
     game = next;
+    count = colorsOf(game);
     w = game.width;
     h = game.height;
     givens = game.givens();
@@ -272,10 +286,10 @@ export function mountUnruly(root: HTMLElement): () => void {
     persist();
   }
 
-  function newGame(k = sizeOf(game), level = game.level) {
+  function newGame(colors = count, k = sizeOf(game), level = game.level) {
     // Never ask "are you sure?"; just make it easy to go back.
-    const previous = game.canUndo && !game.solved ? game.save() : null;
-    open(create(k, level));
+    const previous = underway(game) ? game.save() : null;
+    open(create(colors, k, level));
     if (previous) {
       announce("New puzzle");
       say("", {
@@ -288,29 +302,47 @@ export function mountUnruly(root: HTMLElement): () => void {
     }
   }
 
-  /** Each number of colors keeps its own place. */
-  function switchTo(next: Count) {
-    count = next;
-    const saved = load(count);
-    open(saved && !saved.solved ? saved : create(saved ? sizeOf(saved) : 0, saved?.level ?? 0));
+  /** The puzzle set aside, if it's worth going back to. */
+  function loadOther(): Unruly | undefined {
+    const other = load(OTHER_KEY);
+    if (other && underway(other)) return other;
+    other?.free();
+  }
+
+  /** Trade places with the puzzle set aside, so neither is lost. */
+  function swap() {
+    const other = loadOther();
+    if (!other) return;
+    const current = underway(game) ? toB64(game.save()) : "";
+    open(other);
+    store(OTHER_KEY, current);
+    offerOther();
+  }
+
+  function offerOther() {
+    const other = loadOther();
+    if (!other) return;
+    say("", { label: `Restore ${colorsOf(other) === 2 ? "two" : "three"}-color puzzle`, run: swap });
+    other.free();
   }
 
   /* ---------- New puzzle ---------- */
-  let pick = { size: 0, level: 0 };
+  let pick: { colors: Count; size: number; level: number } = { colors: 2, size: 0, level: 0 };
 
   function paintPick() {
     const mark = (b: HTMLElement, on: boolean) => b.setAttribute("aria-pressed", String(on));
+    root.querySelectorAll<HTMLElement>("[data-colors]").forEach((b) => mark(b, Number(b.dataset.colors) === pick.colors));
     root.querySelectorAll<HTMLElement>("[data-size]").forEach((b, k) => {
-      b.textContent = shape(k).join("×");
+      b.textContent = shape(pick.colors, k).join("×");
       mark(b, k === pick.size);
     });
     root.querySelectorAll<HTMLElement>("[data-level]").forEach((b, k) => mark(b, k === pick.level));
     // With three colors, matching lines never come into it.
-    newDialog.querySelector("label")!.hidden = count === 3;
+    newDialog.querySelector("label")!.hidden = pick.colors === 3;
   }
 
   function choose() {
-    pick = { size: sizeOf(game), level: game.level };
+    pick = { colors: count, size: sizeOf(game), level: game.level };
     paintPick();
     newDialog.showModal();
   }
@@ -502,11 +534,8 @@ export function mountUnruly(root: HTMLElement): () => void {
     if (!t) return;
     if (t.dataset.size) pick.size = Number(t.dataset.size);
     if (t.dataset.level) pick.level = Number(t.dataset.level);
-    if (t.dataset.size || t.dataset.level) return paintPick();
-    if (t.dataset.colors) {
-      const next = Number(t.dataset.colors) as Count;
-      return next === count ? undefined : switchTo(next);
-    }
+    if (t.dataset.colors) pick.colors = Number(t.dataset.colors) as Count;
+    if (t.dataset.size || t.dataset.level || t.dataset.colors) return paintPick();
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options": dialog.showModal(); break;
@@ -514,7 +543,7 @@ export function mountUnruly(root: HTMLElement): () => void {
       case "kind": choose(); break;
       case "start":
         newDialog.close();
-        newGame(pick.size, pick.level);
+        newGame(pick.colors, pick.size, pick.level);
         break;
       case "undo": undo(); break;
       case "redo": redo(); break;
@@ -600,13 +629,16 @@ export function mountUnruly(root: HTMLElement): () => void {
   document.addEventListener("keydown", onKey);
 
   /* ---------- Start ---------- */
-  let last: string | null = null;
-  try {
-    last = localStorage.getItem(LAST_KEY);
-  } catch {
-    // Blocked storage: start with two.
+  adoptOldSaves();
+  const saved = load(SAVE_KEY);
+  if (saved && !saved.solved) {
+    open(saved);
+    offerOther();
+  } else {
+    const other = loadOther();
+    open(other ?? (saved ? create(colorsOf(saved), sizeOf(saved), saved.level) : create(2, 0, 0)));
+    if (other) store(OTHER_KEY, "");
   }
-  switchTo(last === "3" ? 3 : 2);
 
   return () => {
     clearTimeout(hold);
