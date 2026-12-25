@@ -213,6 +213,10 @@ button { font: inherit; color: inherit; }
 .art-unruly .k2 { background: var(--un-dark); }
 .art-rubble { width: 58%; height: 88%; fill: var(--ink); }
 .art-rubble [class] { fill: var(--paint); }
+.art-corral { width: 72%; fill: var(--ink); }
+.art-corral .field { fill: var(--open); }
+.art-corral .wall { fill: var(--co-wall); }
+.art-corral .grow { stroke: var(--accent); stroke-width: 0.7; stroke-dasharray: 0.35 0.18; }
 .art-windfall { width: 58%; height: 88%; }
 .options-sheet.appearance { gap: 16px; }
 .appearance .segmented { align-self: stretch; }
@@ -388,7 +392,8 @@ button { font: inherit; color: inherit; }
    `ripple` in ui.ts sets each one's --d. Signpost's follows the path instead. */
 @keyframes win-light { from { background-color: var(--open); } 35% { background-color: color-mix(in srgb, var(--accent) 60%, var(--open)); } }
 @keyframes win-pop { 35% { transform: scale(1.22); } }
-/* Rubble and Windfall end up empty, so a ring of light crosses them instead. It's in their own styles. */
+/* Rubble, Windfall, and Corral have no squares left to light, so a ring of light crosses them
+   instead. It's in their own styles. */
 
 /* ---------- Touch area ---------- */
 /* A place for the thumb, below the board on an upright phone and beside it on one held

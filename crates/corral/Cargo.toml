@@ -1,0 +1,10 @@
+[package]
+name = "dally-corral"
+description = "Corral core: bouncing balls and the walls that close them in, in small fixed steps of time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

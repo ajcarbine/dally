@@ -1,6 +1,7 @@
 //! WebAssembly bindings. Each game core gets a thin `#[wasm_bindgen]`
 //! wrapper here; the UI talks only to these.
 
+use dally_corral as co;
 use dally_lightup as lu;
 use dally_loopy as lp;
 use dally_mahjong as mj;
@@ -1507,5 +1508,103 @@ impl Loopy {
             let head = vec![step.reason as usize, what as usize, step.dot.map_or(0, |d| d + 1), edges.len()];
             indices([head, edges, step.faces].concat())
         })
+    }
+}
+
+/// Lengths are in cells, from the field's top left corner. `upright` is for a wall
+/// that goes up and down, and `slack` is how far off an open cell the spot can be.
+#[wasm_bindgen]
+pub struct Corral {
+    game: co::Game,
+}
+
+#[wasm_bindgen]
+impl Corral {
+    /// The first board, at level 0 to 2.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Corral {
+        Corral { game: co::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+    /// The board after this one, with one more ball.
+    pub fn next(&self, seed_hi: u32, seed_lo: u32) -> Corral {
+        Corral { game: self.game.next(seed(seed_hi, seed_lo)) }
+    }
+    /// Restore from `save` output; undefined if the data is damaged.
+    pub fn load(data: &[u8]) -> Option<Corral> {
+        co::Game::load(data).map(|game| Corral { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+    pub fn restart(&mut self) {
+        self.game.restart();
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn lives(&self) -> u8 {
+        self.game.lives()
+    }
+    /// How much of the field is closed off, and how much it takes to finish, in percent.
+    #[wasm_bindgen(getter)]
+    pub fn percent(&self) -> u32 {
+        self.game.percent()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn goal(&self) -> u32 {
+        self.game.rules().goal
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn over(&self) -> bool {
+        self.game.over()
+    }
+    /// Whether starting this board over would lose anything.
+    #[wasm_bindgen(getter)]
+    pub fn started(&self) -> bool {
+        self.game.started()
+    }
+    /// Whether this isn't the first board.
+    #[wasm_bindgen(getter)]
+    pub fn later(&self) -> bool {
+        self.game.balls().len() > co::FEWEST_BALLS as usize
+    }
+
+    /// Row by row: 0 is open, 1 a wall, and 2 filled.
+    pub fn cells(&self) -> Vec<u8> {
+        self.game.cells().iter().map(|&c| c as u8).collect()
+    }
+    /// x and y of the middle of each ball.
+    pub fn balls(&self) -> Vec<f64> {
+        self.game.balls().flat_map(|(x, y)| [x, y]).collect()
+    }
+    /// The halves of a wall that isn't finished, left or upper one first, in fives: 1 if it
+    /// has got to its end or 0, then its left, top, right, and bottom.
+    pub fn growing(&self) -> Vec<f64> {
+        self.game.growing().flat_map(|(done, [l, t, r, b])| [done as u8 as f64, l, t, r, b]).collect()
+    }
+    /// Where a wall from here would go: the column or row it's in, the side both halves
+    /// grow from, and where they stop. Empty if there's no room for one.
+    pub fn aim(&self, x: f64, y: f64, upright: bool, slack: f64) -> Vec<u8> {
+        self.game.aim(x, y, upright, slack).map_or(Vec::new(), |a| vec![a.line, a.split, a.from, a.to])
+    }
+    pub fn build(&mut self, x: f64, y: f64, upright: bool, slack: f64) -> bool {
+        self.game.build(x, y, upright, slack)
+    }
+    /// Let time pass. Returns what happened, in order: 0 when the wall broke, 1 when it was
+    /// finished, and 2 when an area filled in.
+    pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
+        let number = |e| match e {
+            co::Event::Broke => 0,
+            co::Event::Built => 1,
+            co::Event::Filled => 2,
+        };
+        self.game.advance(seconds).into_iter().map(number).collect()
     }
 }
