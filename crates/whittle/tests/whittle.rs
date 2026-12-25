@@ -1,51 +1,71 @@
 use dally_rng::Rng;
-use dally_whittle::{generate, Game, Grid, Level, Puzzle, Reason, Solver, KEEP, LEVELS, OPEN, OUT};
+use dally_whittle::{generate, Game, Grid, Level, Op, Puzzle, Reason, Solver, KEEP, LEVELS, OPEN, OPS, OUT};
 use std::collections::HashMap;
 
-const TOPS: [usize; 2] = [9, 19];
+/// Every choice of operation and highest number.
+const KINDS: [(Op, usize); 4] = [(Op::Add, 9), (Op::Add, 19), (Op::Multiply, 9), (Op::Multiply, 12)];
 
-/// Every way to make the totals of these rows, as the sums it leaves in the
-/// columns. Each column gets a byte, since none can go past 8 × 19.
-fn column_sums(g: &Grid, rows: std::ops::Range<usize>) -> Vec<u64> {
+fn plain(op: Op, a: u16, b: u16) -> u16 {
+    if op == Op::Add { a + b } else { a * b }
+}
+
+/// Every way to make the totals of these rows, as what it leaves each column
+/// making. Unused columns stay as they start.
+fn columns(g: &Grid, rows: std::ops::Range<usize>) -> Vec<[u16; 8]> {
     let n = g.size;
-    let fits = |sums: &u64| (0..n).all(|x| (sums >> (8 * x) & 255) as u32 <= g.totals[n + x]);
-    rows.fold(vec![0], |sums, y| {
+    let start = [if g.op == Op::Add { 0 } else { 1 }; 8];
+    let fits = |made: &[u16; 8]| {
+        (0..n).all(|x| {
+            let total = g.totals[n + x] as u16;
+            if g.op == Op::Add { made[x] <= total } else { total % made[x] == 0 }
+        })
+    };
+    rows.fold(vec![start], |made, y| {
         let ways = (0..1u32 << n).filter_map(|set| {
-            let kept = (0..n).filter(|x| set >> x & 1 == 1).map(|x| (x, g.numbers[y * n + x] as u64));
-            let total: u64 = kept.clone().map(|(_, v)| v).sum();
-            (total == g.totals[y] as u64).then(|| kept.map(|(x, v)| v << (8 * x)).sum::<u64>())
+            let mut way = start;
+            (0..n).filter(|x| set >> x & 1 == 1).for_each(|x| way[x] = g.numbers[y * n + x] as u16);
+            let total = way.iter().fold(start[0] as u32, |t, &v| if g.op == Op::Add { t + v as u32 } else { t * v as u32 });
+            (total == g.totals[y]).then_some(way)
         });
-        let ways: Vec<u64> = ways.collect();
-        sums.iter().flat_map(|s| ways.iter().map(move |w| s + w)).filter(fits).collect()
+        let ways: Vec<[u16; 8]> = ways.collect();
+        let join = |m: &[u16; 8], w: &[u16; 8]| std::array::from_fn(|x| plain(g.op, m[x], w[x]));
+        made.iter().flat_map(|m| ways.iter().map(move |w| join(m, w))).filter(fits).collect()
     })
 }
 
 /// Counts every solution: all the ways to fill the top half, matched with the
 /// ways to fill the bottom half that make up the rest of each column.
-/// Deliberately independent of the solver and of `Grid`'s own sums.
+/// Deliberately independent of the solver and of `Grid`'s own arithmetic.
 fn count_solutions(g: &Grid) -> usize {
     let n = g.size;
-    let goal: u64 = (0..n).map(|x| (g.totals[n + x] as u64) << (8 * x)).sum();
-    let mut top: HashMap<u64, usize> = HashMap::new();
-    for sums in column_sums(g, 0..n / 2) {
-        *top.entry(sums).or_default() += 1;
+    let mut top: HashMap<[u16; 8], usize> = HashMap::new();
+    for made in columns(g, 0..n / 2) {
+        *top.entry(made).or_default() += 1;
     }
-    column_sums(g, n / 2..n).iter().filter_map(|sums| top.get(&(goal - sums))).sum()
+    let rest = |made: &[u16; 8]| {
+        let mut rest = *made;
+        for x in 0..n {
+            let total = g.totals[n + x] as u16;
+            rest[x] = if g.op == Op::Add { total - made[x] } else { total / made[x] };
+        }
+        rest
+    };
+    columns(g, n / 2..n).iter().filter_map(|made| top.get(&rest(made))).sum()
 }
 
 #[test]
 fn puzzles_have_one_solution_and_logic_finds_it() {
     for size in 5..=8 {
-        for top in TOPS {
+        for (op, top) in KINDS {
             for seed in 0..60 {
                 let level = LEVELS[seed as usize % 3];
-                let Puzzle { grid, solution, level: made, .. } = generate(size, top, level, &mut Rng::new(seed));
-                let name = format!("{size}x{size}, 1 to {top}, seed {seed}");
+                let Puzzle { grid, solution, level: made, .. } = generate(op, size, top, level, &mut Rng::new(seed));
+                let name = format!("{op:?} {size}x{size}, up to {top}, seed {seed}");
                 assert_eq!(made, level, "{name}");
-                assert!(grid.numbers.iter().all(|&n| (1..=top).contains(&(n as usize))));
+                assert!(grid.numbers.iter().all(|&n| (op.lowest()..=top).contains(&(n as usize))));
                 for l in 0..size * 2 {
                     let kept = grid.line(l).filter(|&c| solution[c] == KEEP);
-                    assert_eq!(kept.clone().map(|c| grid.numbers[c] as u32).sum::<u32>(), grid.totals[l], "{name}");
+                    assert_eq!(kept.clone().map(|c| grid.numbers[c] as u16).reduce(|a, b| plain(op, a, b)), Some(grid.totals[l] as u16), "{name}");
                     assert!((1..size).contains(&kept.count()), "{name}");
                 }
                 let mut marks = vec![OPEN; size * size];
@@ -67,9 +87,11 @@ fn puzzles_have_one_solution_and_logic_finds_it() {
 fn counting_finds_every_solution() {
     for (size, arrangements) in [(2, 2), (3, 6), (4, 24), (5, 120)] {
         let solution: Vec<u8> = (0..size * size).map(|c| if c % size == c / size { KEEP } else { OUT }).collect();
-        let grid = Grid::new(size, vec![5; size * size], &solution);
-        assert_eq!(count_solutions(&grid), arrangements);
-        assert!(Solver::new(&grid).level().is_none());
+        for op in OPS {
+            let grid = Grid::new(op, size, vec![5; size * size], &solution);
+            assert_eq!(count_solutions(&grid), arrangements);
+            assert!(Solver::new(&grid).level().is_none());
+        }
     }
 }
 
@@ -77,11 +99,11 @@ fn counting_finds_every_solution() {
 /// has got to, and lead to the end.
 #[test]
 fn hints_are_sound_and_finish_the_puzzle() {
-    let mut seen = [0; 4];
+    let mut seen = [[0; 4]; 2];
     for size in 5..=8 {
-        for top in TOPS {
+        for (op, top) in KINDS {
             for seed in 0..24 {
-                let mut game = Game::new(size, top, LEVELS[seed as usize % 3], seed).unwrap();
+                let mut game = Game::new(op, size, top, LEVELS[seed as usize % 3], seed).unwrap();
                 let solution = game.puzzle().solution.clone();
                 let mut rng = Rng::new(seed);
                 for _ in 0..rng.below(size * size / 2) {
@@ -100,23 +122,24 @@ fn hints_are_sound_and_finish_the_puzzle() {
                         assert_eq!(solution[c], step.mark, "{step:?}");
                         assert!(game.grid().line(step.line).any(|x| x == c));
                     }
-                    seen[step.reason as usize] += 1;
+                    seen[op as usize][step.reason as usize] += 1;
                     assert!(game.mark(&step.cells, step.mark));
                 }
                 assert!(game.hint().is_none() && game.mistakes().is_empty() && game.clashes().is_empty());
-                assert_eq!(game.sums(), game.grid().totals);
+                assert_eq!(game.current(), game.grid().totals);
             }
         }
     }
-    assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
+    assert!(seen.iter().flatten().all(|&n| n > 0), "{seen:?}");
 }
 
 /// What a hint says is true of its line alone: marking the square the other way
 /// leaves no way to make the total.
 #[test]
 fn hints_follow_from_their_line() {
-    for seed in 0..30 {
-        let mut game = Game::new(7, TOPS[seed as usize % 2], LEVELS[seed as usize % 3], seed).unwrap();
+    for seed in 0..60 {
+        let (op, top) = KINDS[seed as usize % 4];
+        let mut game = Game::new(op, 7, top, LEVELS[seed as usize % 3], seed).unwrap();
         while let Some(step) = game.hint() {
             let grid = game.grid();
             for &cell in &step.cells {
@@ -128,8 +151,9 @@ fn hints_follow_from_their_line() {
                         OPEN => true,
                         m => stays(i) == (m == KEEP),
                     });
-                    let sum: u32 = line.iter().enumerate().filter(|(i, _)| stays(*i)).map(|(_, &c)| grid.numbers[c] as u32).sum();
-                    fits && sum == grid.totals[step.line]
+                    let kept = line.iter().enumerate().filter(|(i, _)| stays(*i)).map(|(_, &c)| grid.numbers[c] as u32);
+                    let made: u32 = if op == Op::Add { kept.sum() } else { kept.product() };
+                    fits && made == grid.totals[step.line]
                 });
                 assert!(!possible, "{step:?}");
             }
@@ -142,7 +166,7 @@ fn hints_follow_from_their_line() {
 /// Crossing out the right numbers is enough. Marking the rest isn't needed.
 #[test]
 fn solved_without_marking_what_stays() {
-    let mut game = Game::new(6, 9, Level::Easy, 1).unwrap();
+    let mut game = Game::new(Op::Add, 6, 9, Level::Easy, 1).unwrap();
     let out: Vec<usize> = (0..36).filter(|&c| game.puzzle().solution[c] == OUT).collect();
     game.mark(&out[1..], OUT);
     assert!(!game.solved());
@@ -156,8 +180,9 @@ fn solved_without_marking_what_stays() {
 
 #[test]
 fn random_play_holds_together() {
-    for size in 5..=8 {
-        let mut game = Game::new(size, TOPS[size % 2], LEVELS[size % 3], size as u64).unwrap();
+    for (size, op) in (5..=8).flat_map(|size| OPS.map(|op| (size, op))) {
+        let top = KINDS[op as usize * 2 + size % 2].1;
+        let mut game = Game::new(op, size, top, LEVELS[size % 3], size as u64).unwrap();
         let mut rng = Rng::new(size as u64 + 100);
         let mut history = vec![game.marks().to_vec()];
         for _ in 0..200 {
@@ -189,34 +214,50 @@ fn random_play_holds_together() {
 
 #[test]
 fn damaged_saves_never_panic() {
-    let mut game = Game::new(5, 9, Level::Medium, 3).unwrap();
-    for _ in 0..8 {
-        let step = game.hint().unwrap();
-        game.mark(&step.cells, step.mark);
-    }
-    game.undo();
-    let data = game.save();
-    for len in 0..data.len() {
-        assert!(Game::load(&data[..len]).is_none());
-    }
-    let mut rng = Rng::new(9);
-    for _ in 0..5000 {
-        let mut bad = data.clone();
-        bad[rng.below(data.len())] = rng.below(256) as u8;
-        if let Some(mut g) = Game::load(&bad) {
-            g.hint();
-            g.clashes();
-            g.sums();
-            g.undo();
-            g.redo();
-            g.redo();
+    for op in OPS {
+        let mut game = Game::new(op, 5, 9, Level::Medium, 3).unwrap();
+        for _ in 0..8 {
+            let step = game.hint().unwrap();
+            game.mark(&step.cells, step.mark);
+        }
+        game.undo();
+        let data = game.save();
+        for len in 0..data.len() {
+            assert!(Game::load(&data[..len]).is_none());
+        }
+        let mut rng = Rng::new(9);
+        for _ in 0..5000 {
+            let mut bad = data.clone();
+            bad[rng.below(data.len())] = rng.below(256) as u8;
+            if let Some(mut g) = Game::load(&bad) {
+                g.hint();
+                g.clashes();
+                g.current();
+                g.undo();
+                g.redo();
+                g.redo();
+            }
         }
     }
 }
 
+/// Saves from before multiplying said nothing about the operation.
+#[test]
+fn older_saves_load_as_adding() {
+    let mut game = Game::new(Op::Add, 6, 19, Level::Medium, 7).unwrap();
+    let step = game.hint().unwrap();
+    game.mark(&step.cells, step.mark);
+    let mut old = game.save();
+    old[0] = 1;
+    old.remove(1);
+    let loaded = Game::load(&old).expect("an older save loads");
+    assert_eq!(loaded.puzzle(), game.puzzle());
+    assert_eq!(loaded.save(), game.save());
+}
+
 #[test]
 fn mistakes_are_found_and_cleared() {
-    let mut game = Game::new(6, 19, Level::Medium, 5).unwrap();
+    let mut game = Game::new(Op::Add, 6, 19, Level::Medium, 5).unwrap();
     let s = game.puzzle().solution.clone();
     game.mark(&[0], s[0]);
     game.mark(&[1], OUT + KEEP - s[1]);
@@ -230,16 +271,16 @@ fn mistakes_are_found_and_cleared() {
 /// A total is marked only once its line can't make it, whatever comes next.
 #[test]
 fn impossible_totals_are_marked() {
-    let mut game = Game::new(5, 9, Level::Easy, 2).unwrap();
+    let mut game = Game::new(Op::Add, 5, 9, Level::Easy, 2).unwrap();
     assert!(game.clashes().is_empty());
     let row: Vec<usize> = (0..5).collect();
     let solution = game.puzzle().solution.clone();
     let stays: Vec<usize> = row.iter().copied().filter(|&c| solution[c] == KEEP).collect();
     game.mark(&stays[..1], OUT);
-    let short = game.sums()[0] < game.grid().totals[0];
+    let short = game.current()[0] < game.grid().totals[0];
     assert_eq!(game.clashes().contains(&0), short);
     game.mark(&row, OUT);
-    assert!(game.clashes().contains(&0) && game.sums()[0] == 0);
+    assert!(game.clashes().contains(&0) && game.current()[0] == 0);
     // Keeping everything goes over, since every line has something to cross out.
     game.mark(&row, KEEP);
     assert!(game.clashes().contains(&0));
@@ -247,10 +288,28 @@ fn impossible_totals_are_marked() {
     assert!(game.clashes().is_empty());
 }
 
+/// When multiplying, a kept number that doesn't divide its total breaks the line,
+/// however small it is, and so does crossing out a factor the total needs.
+#[test]
+fn factors_that_cannot_work_are_marked() {
+    let row = [2, 3, 5, 7, 8];
+    let numbers = row.repeat(5);
+    let solution: Vec<u8> = (0..25).map(|c| if c % 5 < 3 { KEEP } else { OUT }).collect();
+    let grid = Grid::new(Op::Multiply, 5, numbers, &solution);
+    assert_eq!(grid.totals[0], 30);
+    let mut marks = vec![OPEN; 25];
+    assert_eq!(grid.split(&marks, 0), Some((30, 56)));
+    marks[3] = KEEP; // 7
+    assert_eq!(grid.split(&marks, 0), None);
+    marks[3] = OPEN;
+    marks[2] = OUT; // 5
+    assert_eq!(grid.split(&marks, 0), None);
+}
+
 /// Tapping through the marks is one move, and leaves the moves before it alone.
 #[test]
 fn remarking_is_one_move() {
-    let mut game = Game::new(8, 9, Level::Hard, 4).unwrap();
+    let mut game = Game::new(Op::Add, 8, 9, Level::Hard, 4).unwrap();
     game.mark(&[1, 2, 3], OUT);
     let before = game.marks().to_vec();
     game.mark(&[5], OUT);
@@ -272,6 +331,9 @@ fn remarking_is_one_move() {
 
 #[test]
 fn sizes_out_of_range_are_refused() {
-    assert!(Game::new(4, 9, Level::Easy, 1).is_none() && Game::new(9, 9, Level::Easy, 1).is_none());
-    assert!(Game::new(5, 8, Level::Easy, 1).is_none() && Game::new(5, 20, Level::Easy, 1).is_none());
+    let refused = |op, size, top| Game::new(op, size, top, Level::Easy, 1).is_none();
+    for op in OPS {
+        assert!(refused(op, 4, 9) && refused(op, 9, 9) && refused(op, 5, 8));
+    }
+    assert!(refused(Op::Add, 5, 20) && refused(Op::Multiply, 5, 13));
 }

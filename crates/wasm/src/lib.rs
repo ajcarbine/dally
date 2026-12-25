@@ -1149,13 +1149,15 @@ pub struct Whittle {
 
 #[wasm_bindgen]
 impl Whittle {
-    /// `size` is 5 to 8, and `top` the highest number, 9 to 19. Anything else
-    /// gets 5 and 9. `level`: 0 easy, 1 medium, 2 hard.
+    /// `op`: 0 add, 1 multiply. `size` is 5 to 8, and `top` the highest number,
+    /// 9 to 19, or to 12 when multiplying. Anything else gets 5 and 9. `level`:
+    /// 0 easy, 1 medium, 2 hard.
     #[wasm_bindgen(constructor)]
-    pub fn new(size: u8, top: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Whittle {
+    pub fn new(op: u8, size: u8, top: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Whittle {
+        let op = wh::Op::from_u8(op).unwrap_or(wh::Op::Add);
         let level = wh::Level::from_u8(level).unwrap_or(wh::Level::Easy);
         let seed = seed(seed_hi, seed_lo);
-        let game = wh::Game::new(size as usize, top as usize, level, seed).or_else(|| wh::Game::new(5, 9, level, seed));
+        let game = wh::Game::new(op, size as usize, top as usize, level, seed).or_else(|| wh::Game::new(op, 5, 9, level, seed));
         Whittle { game: game.expect("5 and 9 are in range") }
     }
 
@@ -1168,6 +1170,11 @@ impl Whittle {
         self.game.save()
     }
 
+    /// 0 add, 1 multiply.
+    #[wasm_bindgen(getter)]
+    pub fn op(&self) -> u8 {
+        self.game.grid().op as u8
+    }
     #[wasm_bindgen(getter)]
     pub fn size(&self) -> u8 {
         self.game.grid().size as u8
@@ -1198,13 +1205,13 @@ impl Whittle {
     pub fn numbers(&self) -> Vec<u8> {
         self.game.grid().numbers.clone()
     }
-    /// What each line has to add up to.
+    /// What each line has to make.
     pub fn totals(&self) -> Vec<u32> {
         self.game.grid().totals.clone()
     }
-    /// What each line adds up to, without the numbers crossed out.
-    pub fn sums(&self) -> Vec<u32> {
-        self.game.sums()
+    /// What each line makes, without the numbers crossed out.
+    pub fn current(&self) -> Vec<u32> {
+        self.game.current()
     }
     pub fn marks(&self) -> Vec<u8> {
         self.game.marks().to_vec()
@@ -1244,7 +1251,7 @@ impl Whittle {
 
     /// The easiest next step, or undefined if solved or a square is wrong. As
     /// the mark, the reason, the line it comes from, then the squares.
-    /// Reasons: 0 the rest of the line goes one way, 1 a number is too big, 2
+    /// Reasons: 0 the rest of the line goes one way, 1 a number can't fit, 2
     /// every combination of the few left agrees, 3 the same with more left.
     pub fn hint(&self) -> Option<Vec<u32>> {
         self.game.hint().map(|step| {

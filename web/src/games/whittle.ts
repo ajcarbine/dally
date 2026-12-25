@@ -7,9 +7,13 @@ import { randomSeed, Whittle } from "../wasm";
 
 // No timer, score, or mistake count: only the puzzle in play is saved.
 
+/** By code from the Rust core. `tops` are the highest numbers on the grid. */
+const OPS = [
+  { name: "Add", sign: "+", low: 1, tops: [9, 19] },
+  { name: "Multiply", sign: "×", low: 2, tops: [9, 12] },
+];
+const MULTIPLY = 1;
 const SIZES = [5, 6, 7, 8];
-/** The highest number on the grid. */
-const TOPS = [9, 19];
 const LEVELS = ["Easy", "Medium", "Hard"]; // codes from the Rust core
 
 const SAVE_KEY = "dally.whittle";
@@ -39,7 +43,7 @@ const KEYS = [
 // From the Rust core: a square's mark, and the reasons for a hint.
 const OPEN = 0, OUT = 1, KEEP = 2;
 const MARKS = ["undecided", "crossed out", "kept"];
-const DONE = 0, BIG = 1;
+const DONE = 0, ONE = 1;
 
 interface Hint {
   /** `OUT` or `KEEP`, for every square in it. */
@@ -63,16 +67,17 @@ export function mountWhittle(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Whittle</h1>
-        <button class="btn wh-kind" data-act="kind" aria-haspopup="dialog" title="Size and level"></button>
+        <button class="btn wh-kind" data-act="kind" aria-haspopup="dialog" title="Operation, size, and level"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
         ${appearanceButton}
       </div>
       <div class="wh-play">
         <div class="wh-stage">
           <div class="wh-frame">
+            <div class="wh-sign" aria-hidden="true"><b></b></div>
             <div class="wh-totals wh-above" aria-hidden="true"></div>
             <div class="wh-totals wh-beside" aria-hidden="true"></div>
-            <div class="wh-board" role="grid" tabindex="0" aria-label="Whittle board"></div>
+            <div class="wh-board" role="grid" tabindex="0"></div>
           </div>
         </div>
         <div class="wh-panel">
@@ -102,8 +107,9 @@ export function mountWhittle(root: HTMLElement): () => void {
       <dialog class="options wh-new" aria-label="New puzzle">
         <div class="options-sheet">
           <header><h2>New puzzle</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
+          ${choices("op", "Operation", OPS.map((o) => `<b aria-hidden="true">${o.sign}</b> ${o.name}`))}
           ${choices("size", "Size", SIZES.map((n) => `${n}×${n}`))}
-          ${choices("top", "Numbers", TOPS.map((n) => `1–${n}`))}
+          ${choices("top", "Numbers", ["", ""])}
           ${choices("level", "Level", LEVELS)}
           <button class="btn primary" data-act="start">Start</button>
         </div>
@@ -125,6 +131,7 @@ export function mountWhittle(root: HTMLElement): () => void {
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Whittle;
+  let times = false; // multiplying, not adding
   let n = 0; // squares to a side
   let numbers: Uint8Array = new Uint8Array();
   /** One for each line: rows, then columns. */
@@ -141,7 +148,7 @@ export function mountWhittle(root: HTMLElement): () => void {
   /** What to look for. The board shows where. */
   function nudge({ mark, reason, line }: Hint): string {
     if (reason === DONE) return `The rest of the ${lineName(line)}`;
-    if (reason === BIG) return mark === OUT ? "Too big a number" : `A number the ${lineName(line)} needs`;
+    if (reason === ONE) return mark === OUT ? (times ? "A number that doesn't fit" : "Too big a number") : `A number the ${lineName(line)} needs`;
     return `Ways to make ${totals[line]}`;
   }
 
@@ -149,11 +156,13 @@ export function mountWhittle(root: HTMLElement): () => void {
     const total = totals[line];
     const number = numbers[squares[0]];
     if (reason === DONE) return mark === OUT ? `Kept numbers already make ${total}` : `${total} takes everything left`;
-    if (reason === BIG) {
-      if (mark === KEEP) return `Without the ${number}, this ${lineName(line)} can't reach ${total}`;
-      if (number > total) return `The ${number} is more than ${total}`;
+    if (reason === ONE) {
+      if (mark === KEEP) return `Without the ${number}, this ${lineName(line)} can't ${times ? "make" : "reach"} ${total}`;
+      if (times ? total % number : number > total) return times ? `${total} doesn't divide by ${number}` : `The ${number} is more than ${total}`;
       const marks = game.marks();
-      const kept = numbers.reduce((sum, v, i) => (inLine(i, line) && marks[i] === KEEP ? sum + v : sum), 0);
+      const stays = numbers.filter((_, i) => inLine(i, line) && marks[i] === KEEP);
+      const kept = stays.reduce((made, v) => (times ? made * v : made + v), times ? 1 : 0);
+      if (times) return `With ${kept} kept, that leaves ${total / kept}, which doesn't divide by ${number}`;
       return `With ${kept} kept, the ${number} goes over ${total}`;
     }
     return mark === OUT ? `No way to make ${total} uses the ${number}` : `Every way to make ${total} uses the ${number}`;
@@ -162,6 +171,9 @@ export function mountWhittle(root: HTMLElement): () => void {
   /* ---------- Board ---------- */
   let cells: HTMLElement[] = [];
   let sides: HTMLElement[] = []; // the totals, one for each line
+
+  /** What a line makes now, short enough to go under its total. */
+  const short = (made: number) => (made < 10000 ? String(made) : made < 1e6 ? `${Math.floor(made / 1e3)}K` : `${Math.floor(made / 1e6)}M`);
 
   function build() {
     cells = Array.from(numbers, (v, i) => {
@@ -177,6 +189,8 @@ export function mountWhittle(root: HTMLElement): () => void {
       return s;
     });
     frameEl.style.setProperty("--n", String(n));
+    $(".wh-sign b").textContent = OPS[game.op].sign;
+    boardEl.setAttribute("aria-label", `Whittle board, ${times ? "multiplication" : "addition"}`);
     $(".wh-beside").replaceChildren(...sides.slice(0, n));
     $(".wh-above").replaceChildren(...sides.slice(n));
     boardEl.replaceChildren(
@@ -194,7 +208,7 @@ export function mountWhittle(root: HTMLElement): () => void {
     // Squares a drag has passed over show what letting go would do.
     if (drag?.moved) for (const i of drag.over) marks[i] = drag.mark;
     const solved = game.solved;
-    const sums = game.sums();
+    const current = game.current();
     const clashes = new Set(options.clashes ? game.clashes() : []);
     const key = new Set(hint?.explained ? hint.squares : []);
 
@@ -213,12 +227,12 @@ export function mountWhittle(root: HTMLElement): () => void {
       const [row, column] = [Math.floor(i / n), i % n];
       const says = [`Row ${row + 1}, column ${column + 1}`, numbers[i], MARKS[marks[i]]];
       if (wrong.has(i)) says.push("wrong");
-      says.push(`row ${sums[row]} of ${totals[row]}`, `column ${sums[n + column]} of ${totals[n + column]}`);
+      says.push(`row ${current[row]} of ${totals[row]}`, `column ${current[n + column]} of ${totals[n + column]}`);
       c.setAttribute("aria-label", says.join(", "));
     });
 
     sides.forEach((s, l) => {
-      const reached = sums[l] === totals[l];
+      const reached = current[l] === totals[l];
       let cls = "wh-total";
       if (clashes.has(l)) cls += " clash";
       else if (reached && options.done) cls += " done";
@@ -226,7 +240,7 @@ export function mountWhittle(root: HTMLElement): () => void {
       else if (hint) cls += " dim";
       s.className = cls;
       // Once they match, one number says it all.
-      s.lastElementChild!.textContent = options.sums && !reached ? String(sums[l]) : "";
+      s.lastElementChild!.textContent = options.sums && !reached ? short(current[l]) : "";
     });
 
     frameEl.classList.toggle("solved", solved);
@@ -257,12 +271,13 @@ export function mountWhittle(root: HTMLElement): () => void {
     }
   }
 
-  const create = (size: number, top: number, level: number) => new Whittle(size, top, level, ...randomSeed());
+  const create = (op: number, size: number, top: number, level: number) => new Whittle(op, size, top, level, ...randomSeed());
 
   function open(next: Whittle) {
     endDrag();
     game?.free();
     game = next;
+    times = game.op === MULTIPLY;
     n = game.size;
     numbers = game.numbers();
     totals = game.totals();
@@ -274,10 +289,10 @@ export function mountWhittle(root: HTMLElement): () => void {
     persist();
   }
 
-  function newGame(size = game.size, top = game.top, level = game.level) {
+  function newGame(op = game.op, size = game.size, top = game.top, level = game.level) {
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.solved ? game.save() : null;
-    open(create(size, top, level));
+    open(create(op, size, top, level));
     if (previous) {
       announce("New puzzle");
       say("", {
@@ -291,18 +306,21 @@ export function mountWhittle(root: HTMLElement): () => void {
   }
 
   /* ---------- New puzzle ---------- */
-  const pick = { size: 0, top: 0, level: 0 };
+  const pick = { op: 0, size: 0, top: 0, level: 0 };
   const PICKS = Object.keys(pick) as (keyof typeof pick)[];
 
   function paintPick() {
+    const { low, tops } = OPS[pick.op];
+    root.querySelectorAll("[data-top]").forEach((b, k) => (b.textContent = `${low}–${tops[k]}`));
     for (const name of PICKS) {
       root.querySelectorAll(`[data-${name}]`).forEach((b, k) => b.setAttribute("aria-pressed", String(k === pick[name])));
     }
   }
 
   function choose() {
+    pick.op = game.op;
     pick.size = Math.max(0, SIZES.indexOf(game.size));
-    pick.top = Math.max(0, TOPS.indexOf(game.top));
+    pick.top = Math.max(0, OPS[game.op].tops.indexOf(game.top));
     pick.level = game.level;
     paintPick();
     newDialog.showModal();
@@ -492,7 +510,7 @@ export function mountWhittle(root: HTMLElement): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLDialogElement) return target.close(); // the backdrop
-    const t = target.closest<HTMLElement>("[data-act], [data-size], [data-top], [data-level]");
+    const t = target.closest<HTMLElement>("[data-act], [data-op], [data-size], [data-top], [data-level]");
     if (!t) return;
     const picked = PICKS.find((name) => t.dataset[name]);
     if (picked) {
@@ -506,7 +524,7 @@ export function mountWhittle(root: HTMLElement): () => void {
       case "kind": choose(); break;
       case "start":
         newDialog.close();
-        newGame(SIZES[pick.size], TOPS[pick.top], pick.level);
+        newGame(pick.op, SIZES[pick.size], OPS[pick.op].tops[pick.top], pick.level);
         break;
       case "undo": undo(); break;
       case "redo": redo(); break;
@@ -585,7 +603,7 @@ export function mountWhittle(root: HTMLElement): () => void {
 
   /* ---------- Start ---------- */
   const saved = load();
-  open(saved && !saved.solved ? saved : create(saved?.size ?? SIZES[0], saved?.top ?? TOPS[0], saved?.level ?? 0));
+  open(saved && !saved.solved ? saved : create(saved?.op ?? 0, saved?.size ?? SIZES[0], saved?.top ?? OPS[0].tops[0], saved?.level ?? 0));
 
   return () => {
     clearTimeout(hold);
