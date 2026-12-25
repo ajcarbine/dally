@@ -81,7 +81,7 @@ fn first_click_opens_an_area_and_undo_survives_death() {
 
     // Find a mine by elimination of what's open, then click it.
     let save = g.save();
-    let loaded = Game::load(&save, 0).unwrap();
+    let loaded = Game::load(&save).unwrap();
     assert_eq!(loaded.board(), g.board());
     let mine = (0..81)
         .find(|&t| {
@@ -96,6 +96,26 @@ fn first_click_opens_an_area_and_undo_survives_death() {
     assert!(g.undo());
     assert_eq!(g.status(), Status::Playing);
     assert_eq!(g.board()[mine], cell::HIDDEN);
+}
+
+#[test]
+fn leaving_before_the_first_click_keeps_the_board() {
+    for seed in [1, 2, u64::MAX] {
+        let mut g = Game::new(9, 9, 10, seed, true);
+        let mut back = Game::load(&g.save()).unwrap();
+        g.reveal(40);
+        back.reveal(40);
+        assert_eq!(back.save(), g.save());
+    }
+}
+
+#[test]
+fn saves_without_a_seed_load_once_the_mines_are_placed() {
+    let mut g = Game::new(9, 9, 10, 1, true);
+    let old = |g: &Game| g.save()[..g.save().len() - 8].to_vec();
+    assert!(Game::load(&old(&g)).is_none());
+    g.reveal(40);
+    assert_eq!(Game::load(&old(&g)).unwrap().board(), g.board());
 }
 
 #[test]

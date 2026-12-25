@@ -45,7 +45,8 @@ pub struct Game {
     grid: Grid,
     nmines: usize,
     unique: bool,
-    rng: Rng,
+    /// Places the mines, along with the first click. 0 in a game that was started before saves kept it.
+    seed: u64,
     mines: Option<Vec<bool>>,
     board: Vec<u8>,
     status: Status,
@@ -65,7 +66,7 @@ impl Game {
             grid,
             nmines: nmines.min(max),
             unique,
-            rng: Rng::new(seed),
+            seed,
             mines: None,
             board: vec![cell::HIDDEN; n],
             status: Status::Ready,
@@ -115,7 +116,7 @@ impl Game {
         }
         self.snapshot();
         if self.mines.is_none() {
-            self.mines = Some(generator::generate(&self.grid, self.nmines, tile, self.unique, &mut self.rng));
+            self.mines = Some(generator::generate(&self.grid, self.nmines, tile, self.unique, &mut Rng::new(self.seed)));
         }
         self.status = Status::Playing;
         let opened = self.open_from(&[tile]);
@@ -290,16 +291,19 @@ impl Game {
             }
         }
         out.extend_from_slice(&self.board);
+        out.extend(self.seed.to_le_bytes());
         out
     }
 
-    pub fn load(data: &[u8], seed: u64) -> Option<Self> {
+    /// Restore from `save` output. `None` if the data is damaged, or if it's from before
+    /// saves kept the seed and has no mines yet, since nothing says where they'd go.
+    pub fn load(data: &[u8]) -> Option<Self> {
         let rd16 = |i: usize| Some(u16::from_le_bytes([*data.get(i)?, *data.get(i + 1)?]) as usize);
         if *data.first()? != 1 {
             return None;
         }
         let (w, h, n) = (rd16(1)?, rd16(3)?, rd16(5)?);
-        let mut g = Game::new(w, h, n, seed, *data.get(7)? != 0);
+        let mut g = Game::new(w, h, n, 0, *data.get(7)? != 0);
         g.status = Status::from_u8(*data.get(8)?)?;
         let len = w * h;
         let mut p = 10;
@@ -309,6 +313,11 @@ impl Game {
             p += len.div_ceil(8);
         }
         g.board = data.get(p..p + len)?.to_vec();
+        match data.get(p + len..)? {
+            [] if g.mines.is_none() => return None,
+            [] => {}
+            seed => g.seed = u64::from_le_bytes(seed.try_into().ok()?),
+        }
         Some(g)
     }
 }
