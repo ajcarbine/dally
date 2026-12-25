@@ -60,7 +60,7 @@ pub struct Columns {
 }
 
 impl Columns {
-    pub fn deal(kind: Kind, deck: &[Card; 52]) -> Self {
+    pub fn deal(kind: Kind, deck: &[Card]) -> Self {
         let mut t = Columns {
             kind,
             cols: [Column::EMPTY; 8],
@@ -294,8 +294,8 @@ impl Columns {
     }
 
     /// Where each of the 52 cards is: place, position within it, face up.
-    pub fn layout(&self) -> [(u8, u8, bool); 52] {
-        let mut out = [(0, 0, true); 52];
+    pub fn layout(&self) -> Vec<(u8, u8, bool)> {
+        let mut out = vec![(0, 0, true); 52];
         for (p, col) in self.cols.iter().enumerate() {
             for (i, &c) in col.cards().iter().enumerate() {
                 out[c as usize] = (p as u8, i as u8, i >= col.down as usize);

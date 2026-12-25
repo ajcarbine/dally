@@ -20,6 +20,10 @@ panic = "abort"
 [profile.release.package.dally-tricks]
 opt-level = 3
 
+# Every Solitaire deal is won before it's played, which takes a while in Spider.
+[profile.release.package.dally-solitaire]
+opt-level = 3
+
 # The generator tests are slow unoptimized. Debug assertions stay on.
 [profile.test]
 opt-level = 2

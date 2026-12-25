@@ -15,7 +15,7 @@ const SPREAD_HINT_LIMIT: usize = 400_000;
 
 #[derive(Clone, Debug)]
 pub struct Game {
-    deck: [Card; 52],
+    deck: Vec<Card>,
     table: Table,
     /// Every move so far, each with the table as it was before it.
     undo: Vec<(Table, Move)>,
@@ -31,7 +31,7 @@ impl Game {
     pub fn new(kind: Kind, seed: u64) -> Self {
         let mut rng = Rng::new(seed);
         loop {
-            let deck = shuffled(&mut rng);
+            let deck = shuffled(kind, &mut rng);
             let table = Table::deal(kind, &deck);
             if let Some(plan) = table.solve(DEAL_LIMIT) {
                 return Game { deck, table, undo: Vec::new(), redo: Vec::new(), known: 0, plan };
@@ -148,7 +148,7 @@ impl Game {
     /// Compact binary snapshot, undo history included.
     pub fn save(&self) -> Vec<u8> {
         let mut out = vec![SAVE_VERSION, self.table.kind() as u8];
-        out.extend(self.deck);
+        out.extend(&self.deck);
         out.extend((self.known as u32).to_le_bytes());
         let done: Vec<Move> = self.undo.iter().map(|&(_, m)| m).collect();
         for moves in [&done, &self.redo, &self.plan] {
@@ -166,8 +166,8 @@ impl Game {
             return None;
         }
         let kind = Kind::from_u8(r.take(1)?[0])?;
-        let deck: [Card; 52] = r.take(52)?.try_into().ok()?;
-        let mut sorted = deck;
+        let deck = r.take(kind.cards())?.to_vec();
+        let mut sorted = deck.clone();
         sorted.sort_unstable();
         if !sorted.iter().enumerate().all(|(i, &c)| i == c as usize) {
             return None;

@@ -31,5 +31,9 @@ export const pictures = {
     ...range(6).map((i) => card(across(i, 6, 6.4), 18.5)),
     ...row(26, 7, 6.4),
   ]),
+  spider: draw([
+    ...columns(5, [3, 3, 2, 2, 2].map((down) => ({ down, up: 2 }))),
+    ...range(3).map((i) => card(across(i, 3, 5), 33.5, "down")),
+  ]),
   pyramid: draw(range(5).flatMap((r) => row(6.5 + r * 6, r + 1, 8.6))),
 };

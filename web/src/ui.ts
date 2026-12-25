@@ -86,8 +86,11 @@ export function loadOptions<K extends string>(key: string, specs: Specs<K>): Rec
   return opts;
 }
 
-/** `actions` is the HTML for the buttons at the top; `keys` lists the keyboard shortcuts. */
-export const optionsHtml = <K extends string>(specs: Specs<K>, actions: string, keys: string[][]) => `
+/**
+ * `actions` is the HTML for the buttons at the top, and `more` for anything under the switches.
+ * `keys` lists the keyboard shortcuts.
+ */
+export const optionsHtml = <K extends string>(specs: Specs<K>, actions: string, keys: string[][], more = "") => `
   <dialog class="options" aria-label="Options">
     <div class="options-sheet">
       <header><h2>Options</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
@@ -95,6 +98,7 @@ export const optionsHtml = <K extends string>(specs: Specs<K>, actions: string, 
       ${(Object.keys(specs) as K[])
         .map((k) => `<label><span>${specs[k].label}</span><input type="checkbox" role="switch" data-option="${k}" /></label>`)
         .join("")}
+      ${more}
       <dl>${keys.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     </div>
   </dialog>`;
