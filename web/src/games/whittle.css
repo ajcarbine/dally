@@ -78,6 +78,9 @@
 .wh-totals { display: grid; }
 .wh-above { grid-area: 1 / 2; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding-inline: 2px; }
 .wh-beside { grid-area: 2 / 1; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); padding-block: 2px; }
+/* Whether the grid adds or multiplies, in the corner between the totals. */
+.wh-sign { container-type: size; grid-area: 1 / 1; display: grid; place-items: center; color: var(--ink-2); line-height: 1; }
+.wh-sign b { font-size: clamp(18px, 56cqmin, 34px); font-weight: 700; }
 /* The total, with what the line adds up to now under it. That keeps its space, so nothing moves. */
 .wh-total { container-type: size; display: grid; align-content: center; justify-items: center; gap: 2px; font-variant-numeric: tabular-nums; line-height: 1; }
 .wh-total b { font-size: clamp(13px, 42cqmin, 26px); font-weight: 800; }

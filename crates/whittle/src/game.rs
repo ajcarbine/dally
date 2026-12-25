@@ -2,11 +2,12 @@
 //! Nothing here keeps score.
 
 use crate::generator::{generate, Puzzle};
-use crate::grid::{Grid, KEEP, OPEN, OUT, SIZES, TOPS};
+use crate::grid::{Grid, Op, KEEP, OPEN, OUT, SIZES};
 use crate::solver::{Level, Solver, Step};
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 1;
+/// The first version had no operation, since every grid was for adding.
+const SAVE_VERSION: u8 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Game {
@@ -18,11 +19,11 @@ pub struct Game {
 
 impl Game {
     /// `top` is the highest number. `None` if it or the size is out of range.
-    pub fn new(size: usize, top: usize, level: Level, seed: u64) -> Option<Self> {
-        if !SIZES.contains(&size) || !TOPS.contains(&top) {
+    pub fn new(op: Op, size: usize, top: usize, level: Level, seed: u64) -> Option<Self> {
+        if !SIZES.contains(&size) || !op.tops().contains(&top) {
             return None;
         }
-        let puzzle = generate(size, top, level, &mut Rng::new(seed));
+        let puzzle = generate(op, size, top, level, &mut Rng::new(seed));
         let marks = vec![OPEN; size * size];
         Some(Game { puzzle, marks, undo: Vec::new(), redo: Vec::new() })
     }
@@ -115,17 +116,15 @@ impl Game {
         changed
     }
 
-    /// What each line adds up to, without the numbers crossed out.
-    pub fn sums(&self) -> Vec<u32> {
+    /// What each line makes, without the numbers crossed out.
+    pub fn current(&self) -> Vec<u32> {
         (0..self.grid().totals.len()).map(|l| self.grid().remaining(&self.marks, l)).collect()
     }
 
-    /// Lines that can't make their total any more: too much is crossed out, or
-    /// what's marked as staying is already over.
+    /// Lines that can't make their total any more, because of what's crossed out
+    /// or what's marked as staying.
     pub fn clashes(&self) -> Vec<usize> {
-        let (grid, marks) = (self.grid(), &self.marks);
-        let broken = |&l: &usize| grid.remaining(marks, l) < grid.totals[l] || grid.kept(marks, l) > grid.totals[l];
-        (0..grid.totals.len()).filter(broken).collect()
+        (0..self.grid().totals.len()).filter(|&l| self.grid().split(&self.marks, l).is_none()).collect()
     }
 
     /// Squares marked the other way in the solution.
@@ -146,7 +145,7 @@ impl Game {
     /// Compact binary snapshot, undo history included.
     pub fn save(&self) -> Vec<u8> {
         let Puzzle { grid, top, solution, .. } = &self.puzzle;
-        let mut out = vec![SAVE_VERSION, grid.size as u8, *top as u8];
+        let mut out = vec![SAVE_VERSION, grid.op as u8, grid.size as u8, *top as u8];
         for part in [&grid.numbers, solution, &self.marks] {
             out.extend(part);
         }
@@ -160,19 +159,24 @@ impl Game {
     /// Restore from `save` output. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
         let mut r = Reader(data);
-        let &[SAVE_VERSION, size, top] = r.take(3)? else { return None };
+        let op = match r.take(1)? {
+            [1] => Op::Add,
+            [SAVE_VERSION] => Op::from_u8(r.take(1)?[0])?,
+            _ => return None,
+        };
+        let &[size, top] = r.take(2)? else { return None };
         let (size, top) = (size as usize, top as usize);
-        if !SIZES.contains(&size) || !TOPS.contains(&top) {
+        if !SIZES.contains(&size) || !op.tops().contains(&top) {
             return None;
         }
         let squares = size * size;
         let numbers = r.take(squares)?.to_vec();
         let solution = r.marks(squares)?;
-        if numbers.iter().any(|&n| n == 0 || n as usize > top) || solution.contains(&OPEN) {
+        if numbers.iter().any(|&n| !(op.lowest()..=top).contains(&(n as usize))) || solution.contains(&OPEN) {
             return None;
         }
         // The totals and level follow from the rest, so they aren't saved.
-        let grid = Grid::new(size, numbers, &solution);
+        let grid = Grid::new(op, size, numbers, &solution);
         let level = Solver::new(&grid).level()?;
         let marks = r.marks(squares)?;
         let undo = r.moves(squares)?;

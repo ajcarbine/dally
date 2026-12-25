@@ -1,7 +1,7 @@
 //! Solves the way a person would, easiest reasons first, and never guesses.
 //! Every step comes from one row or column alone.
 
-use crate::grid::{Grid, KEEP, OPEN, OUT};
+use crate::grid::{Grid, Op, KEEP, OPEN, OUT};
 
 /// Easiest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -9,19 +9,27 @@ use crate::grid::{Grid, KEEP, OPEN, OUT};
 pub enum Reason {
     /// The numbers staying already make the total, or it takes all that are left.
     Done = 0,
-    /// One number is more than the line still needs, or more than it can lose.
-    Big = 1,
+    /// One number can't be part of what the line still needs, or of what it has
+    /// to lose. It's too big, or when multiplying, doesn't divide it.
+    One = 1,
     /// Every combination that makes the total agrees, with few numbers undecided.
     Few = 2,
     /// The same, with a few more of them.
     Many = 3,
 }
 
-pub const REASONS: [Reason; 4] = [Reason::Done, Reason::Big, Reason::Few, Reason::Many];
+pub const REASONS: [Reason; 4] = [Reason::Done, Reason::One, Reason::Few, Reason::Many];
 
-/// The most undecided numbers in a line for `Reason::Few`, and for `Reason::Many`.
-/// Weighing up more than that isn't something to ask of a person.
-pub const FEW: usize = 4;
+/// The most undecided numbers in a line for `Reason::Few`. Products are harder to
+/// weigh up than sums.
+fn few(op: Op) -> usize {
+    match op {
+        Op::Add => 4,
+        Op::Multiply => 3,
+    }
+}
+/// The most for `Reason::Many`. Weighing up more than that isn't something to ask
+/// of a person.
 pub const MANY: usize = 6;
 
 /// The hardest reason a puzzle needs.
@@ -47,7 +55,7 @@ impl Level {
 impl Reason {
     pub fn level(self) -> Level {
         match self {
-            Reason::Done | Reason::Big => Level::Easy,
+            Reason::Done | Reason::One => Level::Easy,
             Reason::Few => Level::Medium,
             Reason::Many => Level::Hard,
         }
@@ -81,26 +89,25 @@ impl<'a> Solver<'a> {
     /// none if the line can no longer make its total.
     fn steps(&self, marks: &[u8], line: usize, level: Level) -> Vec<Step> {
         let open = self.open(marks, line);
-        let (total, kept, remaining) = (self.grid.totals[line], self.grid.kept(marks, line), self.grid.remaining(marks, line));
-        if open.is_empty() || kept > total || remaining < total {
+        let Some((gain, lose)) = self.grid.split(marks, line).filter(|_| !open.is_empty()) else {
             return Vec::new();
-        }
-        // What the line still has to gain, and what it still has to lose.
-        let (gain, lose) = (total - kept, remaining - total);
+        };
+        let op = self.grid.op;
+        let nothing = op.combine(std::iter::empty());
         let step = |cells: Vec<usize>, mark, reason| Step { cells, mark, reason, line };
         let number = |c: usize| self.grid.numbers[c] as u32;
         if level == Level::Easy {
-            if gain == 0 || lose == 0 {
-                return vec![step(open, if gain == 0 { OUT } else { KEEP }, Reason::Done)];
+            if gain == nothing || lose == nothing {
+                return vec![step(open, if gain == nothing { OUT } else { KEEP }, Reason::Done)];
             }
-            let big = |c: usize| match number(c) {
-                n if n > gain => Some(OUT),
-                n if n > lose => Some(KEEP),
+            let only = |c: usize| match number(c) {
+                n if op.rest(gain, n).is_none() => Some(OUT),
+                n if op.rest(lose, n).is_none() => Some(KEEP),
                 _ => None,
             };
-            return open.iter().filter_map(|&c| Some(step(vec![c], big(c)?, Reason::Big))).collect();
+            return open.iter().filter_map(|&c| Some(step(vec![c], only(c)?, Reason::One))).collect();
         }
-        let reason = if open.len() <= FEW { Reason::Few } else { Reason::Many };
+        let reason = if open.len() <= few(op) { Reason::Few } else { Reason::Many };
         if reason.level() != level || open.len() > MANY {
             return Vec::new();
         }
@@ -108,7 +115,7 @@ impl<'a> Solver<'a> {
         let (mut always, mut ever) = (usize::MAX, 0);
         for set in 0..1usize << open.len() {
             let chosen = open.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1);
-            if chosen.map(|(_, &c)| number(c)).sum::<u32>() == gain {
+            if op.combine(chosen.map(|(_, &c)| number(c))) == gain {
                 always &= set;
                 ever |= set;
             }

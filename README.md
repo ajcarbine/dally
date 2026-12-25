@@ -415,21 +415,25 @@ Place lights so that every open square is lit, and no light shines on another. A
 
 ## Whittle
 
-A grid of numbers, with a total for each row and column. Cross out numbers until what's left adds up to every total.
+A grid of numbers, with a total for each row and column. Cross out numbers until what's left adds up to every total, or in the other version, multiplies to it.
 
 - **Generation.** `crates/whittle/src/{solver,generator}.rs` is Dally's own. Numbers and what stays are picked at random, and a grid is only used if the solver can finish it. Every row and column has something to cross out and something to keep. The solver looks at one row or column at a time and never guesses, so every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of every grid they make in a separate way, by matching up all the ways to fill its top and bottom halves.
-- **Sizes.** 5×5 to 8×8, with numbers from 1 to 9 or 1 to 19.
+- **Sizes.** 5×5 to 8×8, with numbers from 1 to 9 or 1 to 19. When multiplying, they're from 2 to 9 or 2 to 12.
+- **Multiplying.** The sign in the corner shows which version you're playing.
+  - There are no 1s, since nothing could show whether one stays.
+  - 2, 3, 4, and 6 come up most, then 12. They share factors, so there are several ways to make a total. A 5 or a 7 gives itself away, and with every number as likely, nearly every grid came out Easy.
+  - Fewer numbers stay, and totals stop at 999, to fit the board and to be manageable without a calculator.
 - **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it.
-  - Easy: one number against its total. It's more than the line has room for, or the line can't get there without it.
-  - Medium: also the ways to make a total from up to 4 undecided numbers.
-  - Hard: also from 5 or 6. Many random 8×8 grids need 7 or 8, which is up to 256 combinations at once, so those aren't used.
+  - Easy: one number against its total. It's more than the line has room for, or when multiplying, doesn't divide it. Or the line can't get there without it.
+  - Medium: also the ways to make a total from up to 4 undecided numbers, or 3 when multiplying, since products are harder to weigh up.
+  - Hard: also from up to 6. Many random 8×8 grids need 7 or 8, which is up to 256 combinations at once, so those aren't used.
 - **Telling squares apart.** A kept number has a ring around it. A crossed-out one is smaller and paler, with a stroke through it. Neither depends on color.
 - **Play.**
   - Tap a number to cross it out, again to keep it, and again to go back to undecided. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
   - Drag to cross out every undecided number you pass over, or with the right button, to keep them. Drag from a square that's already marked to copy its mark instead. None of these replaces a mark.
-  - Totals are above and to the left, where a hand on the board doesn't cover them. Under each is what its line adds up to now, without the numbers crossed out.
+  - Totals are above and to the left, where a hand on the board doesn't cover them. Under each is what its line makes now, without the numbers crossed out. Products from 10,000 up are shortened, as in 41K.
   - A total dims once it's reached. That doesn't prove the line is right, so it isn't marked as correct.
-  - A total turns red and underlined when its line can't make it any more: too much is crossed out, or the kept numbers are over it.
+  - A total turns red and underlined when its line can't make it any more: too much is crossed out, or the kept numbers are over it. When multiplying, that includes kept numbers that don't divide it, and a missing factor.
   - Nothing on the board is animated until you solve it, so every tap shows at once.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint works in steps: which line to look at, then why, then it marks the number if you ask. It suggests crossing out before keeping when both are as easy, since you might not mark what stays. The cross, or Esc, dismisses it.
