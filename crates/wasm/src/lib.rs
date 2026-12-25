@@ -12,6 +12,7 @@ use dally_solitaire as so;
 use dally_sudoku as su;
 use dally_tricks as tr;
 use dally_unruly as un;
+use dally_whittle as wh;
 use dally_windfall as wf;
 use wasm_bindgen::prelude::*;
 
@@ -1135,6 +1136,120 @@ impl Unruly {
             let line = step.line.map_or(0, |l| l as u32 + 1);
             let head = [step.cell as u32, step.color as u32, step.reason as u32, line];
             head.into_iter().chain(indices(support)).collect()
+        })
+    }
+}
+
+/// Squares are in reading order, and lines are rows, then columns. Marks: 0
+/// undecided, 1 crossed out, 2 staying.
+#[wasm_bindgen]
+pub struct Whittle {
+    game: wh::Game,
+}
+
+#[wasm_bindgen]
+impl Whittle {
+    /// `size` is 5 to 8, and `top` the highest number, 9 to 19. Anything else
+    /// gets 5 and 9. `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(size: u8, top: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Whittle {
+        let level = wh::Level::from_u8(level).unwrap_or(wh::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = wh::Game::new(size as usize, top as usize, level, seed).or_else(|| wh::Game::new(5, 9, level, seed));
+        Whittle { game: game.expect("5 and 9 are in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Whittle> {
+        wh::Game::load(data).map(|game| Whittle { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> u8 {
+        self.game.grid().size as u8
+    }
+    /// The highest number a square can have.
+    #[wasm_bindgen(getter)]
+    pub fn top(&self) -> u8 {
+        self.game.puzzle().top as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    pub fn numbers(&self) -> Vec<u8> {
+        self.game.grid().numbers.clone()
+    }
+    /// What each line has to add up to.
+    pub fn totals(&self) -> Vec<u32> {
+        self.game.grid().totals.clone()
+    }
+    /// What each line adds up to, without the numbers crossed out.
+    pub fn sums(&self) -> Vec<u32> {
+        self.game.sums()
+    }
+    pub fn marks(&self) -> Vec<u8> {
+        self.game.marks().to_vec()
+    }
+    /// Lines that can't make their total any more.
+    pub fn clashes(&self) -> Vec<u32> {
+        indices(self.game.clashes())
+    }
+    /// Squares marked the other way in the solution.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// Give squares a mark, or clear them with 0, as one move.
+    pub fn mark(&mut self, squares: &[u32], mark: u8) -> bool {
+        self.game.mark(&cells(squares), mark)
+    }
+    /// `mark` in place of the last move.
+    pub fn remark(&mut self, squares: &[u32], mark: u8) -> bool {
+        self.game.remark(&cells(squares), mark)
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the squares that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the squares that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next step, or undefined if solved or a square is wrong. As
+    /// the mark, the reason, the line it comes from, then the squares.
+    /// Reasons: 0 the rest of the line goes one way, 1 a number is too big, 2
+    /// every combination of the few left agrees, 3 the same with more left.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|step| {
+            let head = [step.mark as u32, step.reason as u32, step.line as u32];
+            head.into_iter().chain(indices(step.cells)).collect()
         })
     }
 }

@@ -17,6 +17,7 @@ crates/
   unruly/        Pure-Rust game core: generator and explaining solver for two or three colors, game state, tests
   loopy/         Pure-Rust game core: 18 tilings, generator and explaining solver, game state, tests
   lightup/       Pure-Rust game core: generator and explaining solver, game state, tests
+  whittle/       Pure-Rust game core: generator and explaining solver, game state, tests
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
@@ -412,6 +413,34 @@ Place lights so that every open square is lit, and no light shines on another. A
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space steps from light to ruled out to empty, Shift+Space goes the other way, L places a light, X rules a square out, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Whittle
+
+A grid of numbers, with a total for each row and column. Cross out numbers until what's left adds up to every total.
+
+- **Generation.** `crates/whittle/src/{solver,generator}.rs` is Dally's own. Numbers and what stays are picked at random, and a grid is only used if the solver can finish it. Every row and column has something to cross out and something to keep. The solver looks at one row or column at a time and never guesses, so every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of every grid they make in a separate way, by matching up all the ways to fill its top and bottom halves.
+- **Sizes.** 5×5 to 8×8, with numbers from 1 to 9 or 1 to 19.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it.
+  - Easy: one number against its total. It's more than the line has room for, or the line can't get there without it.
+  - Medium: also the ways to make a total from up to 4 undecided numbers.
+  - Hard: also from 5 or 6. Many random 8×8 grids need 7 or 8, which is up to 256 combinations at once, so those aren't used.
+- **Telling squares apart.** A kept number has a ring around it. A crossed-out one is smaller and paler, with a stroke through it. Neither depends on color.
+- **Play.**
+  - Tap a number to cross it out, again to keep it, and again to go back to undecided. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
+  - Drag to cross out every undecided number you pass over, or with the right button, to keep them. Drag from a square that's already marked to copy its mark instead. None of these replaces a mark.
+  - Totals are above and to the left, where a hand on the board doesn't cover them. Under each is what its line adds up to now, without the numbers crossed out.
+  - A total dims once it's reached. That doesn't prove the line is right, so it isn't marked as correct.
+  - A total turns red and underlined when its line can't make it any more: too much is crossed out, or the kept numbers are over it.
+  - Nothing on the board is animated until you solve it, so every tap shows at once.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: which line to look at, then why, then it marks the number if you ask. It suggests crossing out before keeping when both are as easy, since you might not mark what stays. The cross, or Esc, dismisses it.
+  - Check says whether any mark so far is wrong. Nothing is checked unless you ask, apart from totals that can't be made.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - It's solved once the right numbers are crossed out. Keeping the rest is only for you. What stays then lights up from the last square, and everything else falls away.
+  - Options cover the current totals, the dimming, the marks for broken rules, and which side the buttons sit on.
+- **Looking at puzzles.** `cargo run --release -p dally-whittle --example grids -- 1` prints a puzzle of each kind with its solution, how long they take to make, and how often each kind of step comes up. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or move count, and no levels to unlock. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move, Space steps from crossed out to kept to undecided, Shift+Space goes the other way, X crosses out, K keeps, Backspace clears, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
+
 ## Mahjong Solitaire
 
 Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
@@ -479,7 +508,7 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Mahjong Solitaire, Hearts, and Spades share. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
