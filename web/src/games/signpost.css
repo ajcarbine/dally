@@ -12,6 +12,17 @@
 
 [data-mode="dark"] .signpost { --sp-taken: #ff8478; }
 
+/* A square with a number is lighter than one without, in both modes. The home screen's
+   picture uses these too. */
+.signpost, .art-signpost {
+  --sp-empty: color-mix(in srgb, var(--ink) 14%, var(--open));
+  --sp-number: var(--open);
+}
+[data-mode="dark"] :is(.signpost, .art-signpost) {
+  --sp-empty: var(--open);
+  --sp-number: color-mix(in srgb, var(--ink) 14%, var(--open));
+}
+
 /* ---------- Layout ---------- */
 /* Narrow: board above, buttons in reach of the thumb. */
 .sp-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
@@ -39,6 +50,11 @@
   .signpost .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
 }
 
+/* Only with a square selected, and never beside a message. */
+.message p:not(:empty) ~ .sp-turn { display: none; }
+/* Room for it beside Restore last puzzle. */
+@media (max-width: 350px) { .signpost .message { gap: 6px; } .sp-turn { gap: 6px; padding: 0 9px; } }
+
 /* ---------- Board ---------- */
 .sp-board {
   position: relative;
@@ -51,10 +67,12 @@
 }
 .sp-board > div { display: contents; }
 .sp {
+  --base: var(--sp-empty);
   position: relative; container-type: size;
-  background: var(--open); color: var(--ink);
+  background: var(--base); color: var(--ink);
   line-height: 1;
 }
+.sp.number { --base: color-mix(in srgb, var(--sp-number) var(--sp-chain), var(--sp-empty)); }
 /* Number top left, arrow bottom right, so neither sits on the other. */
 .sp b { position: absolute; left: 7cqw; top: 7cqh; font-size: 36cqh; font-weight: 600; letter-spacing: -0.03em; color: var(--sp-own); }
 .sp.given b { font-weight: 800; color: var(--ink); }
@@ -74,9 +92,9 @@
 /* Chains: letters name them, and colors only help. The same in every theme. There are
    enough for a 7×7 board full of pairs. Each is as far as it can be (in OKLab) from
    those before it, so the first few letters differ most. Ink is at least 5:1 on all. */
-.sp.chain { background: color-mix(in srgb, var(--light) var(--sp-chain), var(--open)); }
+.sp.chain { background: color-mix(in srgb, var(--light) var(--sp-chain), var(--sp-empty)); }
 /* :where() keeps this from outranking the marks below, such as selected and can come next. */
-:where([data-mode="dark"]) .sp.chain { background: color-mix(in srgb, var(--dark) var(--sp-chain), var(--open)); }
+:where([data-mode="dark"]) .sp.chain { background: color-mix(in srgb, var(--dark) var(--sp-chain), var(--sp-empty)); }
 .sp.c0 { --light: #f3c080; --dark: #7a4306; }
 .sp.c1 { --light: #65b8fe; --dark: #295ca5; }
 .sp.c2 { --light: #e490d0; --dark: #6c2768; }
@@ -103,23 +121,19 @@
 .sp.c23 { --light: #40d9c1; --dark: #744244; }
 
 /* The rest of the board steps back while a square is selected, except what a drag would
-   change. Chain colors fade too, so it doesn't look used. What's already pale fades half
+   change. Backgrounds fade too, so it doesn't look used. What's already pale fades half
    as much, to stay readable. The square carries the fade because its marks are replaced
    on every paint, which would restart theirs. */
 @property --sp-marks { syntax: "<number>"; inherits: true; initial-value: 1; }
 @property --sp-chain { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
 .sp { transition: --sp-marks 0.12s, --sp-chain 0.12s; }
 .sp.dim:not(.ghost, .bad, .taken) { --sp-marks: 0.5; --sp-chain: 30%; }
-/* The dashed ones give up only some color, or they'd outshine what can come next. */
-.sp.soft:not(.ghost, .bad, .taken) { --sp-chain: 50%; }
 .sp > * { opacity: var(--sp-marks); }
 .sp.done > b, .sp > .used { opacity: calc((1 + var(--sp-marks)) / 2); }
 
-/* Marks differ in shape as well as color: inverted is selected, a solid ring can
-   come next, and dashes could lead here. */
+/* Marks differ in shape as well as color: inverted is selected, and a ring can be picked. */
 .sp::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-.sp.from::after { inset: 2px; border: 2px dashed var(--sp-ring); border-radius: 5px; }
-.sp.to { background: color-mix(in srgb, var(--accent) 26%, var(--open)); }
+.sp.to { background: color-mix(in srgb, var(--accent) 26%, var(--base)); }
 .sp.to::after { inset: 0; border: 2.5px solid var(--sp-ring); border-radius: 0; }
 /* Inverted: the marks take the board's color, and the square takes theirs. */
 .sp.sel { --ink: var(--open); --ink-2: var(--open); --sp-own: var(--open); background: var(--sp-ring); }
@@ -141,9 +155,9 @@
 .sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 
 .sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }
-.sp.wrong { background: color-mix(in srgb, var(--danger) 18%, var(--open)); }
+.sp.wrong { background: color-mix(in srgb, var(--danger) 18%, var(--base)); }
 .sp.wrong::after { inset: 0; border: 3px solid var(--danger); }
-.sp.key { background: color-mix(in srgb, var(--gold) 26%, var(--open)); }
+.sp.key { background: color-mix(in srgb, var(--gold) 26%, var(--base)); }
 .sp.key::after { inset: 0; border: 4px solid var(--gold); }
 .sp.out::after {
   inset: 8%; opacity: 0.6;

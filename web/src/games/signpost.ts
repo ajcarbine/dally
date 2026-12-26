@@ -25,7 +25,6 @@ const SWING = 0.4, MAX_SWING = 0.8 * UNIT;
 const EDGE = 0.08 * UNIT;
 
 const OPTIONS = {
-  sources: { label: "Mark links both ways", on: true },
   clashes: { label: "Mark conflicting numbers", on: true },
   corners: { label: "Corner to corner (next puzzle)", on: true },
   left: { label: "Buttons on the left (wide screens)", on: false },
@@ -132,8 +131,12 @@ export function mountSignpost(root: HTMLElement): () => void {
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
   const dialog = $<HTMLDialogElement>(".options");
+  $(".message").insertAdjacentHTML(
+    "beforeend",
+    `<button class="btn sp-turn" data-act="turn" title="Backward (Shift+Space)" hidden>${icons.swap}Backward</button>`,
+  );
   const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
-  const [undoBtn, redoBtn, cutBtn, hintBtn, checkBtn, newBtn] = ["undo", "redo", "cut", "hint", "check", "new"].map(button);
+  const [undoBtn, redoBtn, cutBtn, hintBtn, checkBtn, newBtn, turnBtn] = ["undo", "redo", "cut", "hint", "check", "new", "turn"].map(button);
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Signpost;
@@ -183,14 +186,12 @@ export function mountSignpost(root: HTMLElement): () => void {
 
   function paint() {
     const text = labels();
-    const letters = game.letters(), next = game.next(), prev = game.prev();
+    const numbers = game.numbers(), letters = game.letters(), next = game.next(), prev = game.prev();
     const solved = game.solved;
     const clashes = new Set(options.clashes ? game.clashes() : []);
     const explained = hint?.explained ? hint : null;
-    const after = selected >= 0 ? [...game.targets(selected)] : [];
     const before = selected >= 0 ? [...game.sources(selected)] : [];
-    targets = back ? before : after;
-    const others = options.sources ? (back ? after : before) : [];
+    targets = selected < 0 ? [] : back ? before : [...game.targets(selected)];
     // A nudge shows only the square to think about.
     const key = !hint ? [] : explained ? [hint.from, hint.to] : [hint.reason === CONSECUTIVE || hint.reason === ONE_WAY_OUT ? hint.from : hint.to];
     // With something to pick, everything that isn't part of the choice steps back.
@@ -206,17 +207,17 @@ export function mountSignpost(root: HTMLElement): () => void {
 
       let cls = "sp";
       if (givens[i]) cls += " given";
+      if (numbers[i]) cls += " number";
       if (letters[i]) cls += ` chain c${letters[i] - 1}`;
       if ((used || end) && !loose) cls += " done";
       if (i === selected) cls += back ? " sel back" : " sel";
       if (targets.includes(i)) cls += " to";
-      if (others.includes(i)) cls += " from";
       if (keys && i === cursor) cls += " cursor";
       if (clashes.has(i)) cls += " clash";
       if (wrong.has(i)) cls += " wrong";
       if (key.includes(i)) cls += " key";
       if (explained?.crowded.includes(i)) cls += " out";
-      if (targets.length && !bright.has(i)) cls += others.includes(i) ? " soft" : " dim";
+      if (targets.length && !bright.has(i)) cls += " dim";
       c.className = cls;
       if (!settled) c.innerHTML = `<b>${text[i]}</b>${end ? star : arrow(dirs[i], used)}${loose ? `<i class="dot"></i>` : ""}`;
 
@@ -226,8 +227,7 @@ export function mountSignpost(root: HTMLElement): () => void {
         end ? "the last square" : `points ${DIRECTIONS[dirs[i]]}, ${used ? "used" : "not used"}`,
       ];
       if (loose) says.push("nothing leads here yet");
-      if (after.includes(i)) says.push("can come next");
-      if (before.includes(i)) says.push("could lead to the selected square");
+      if (targets.includes(i)) says.push(back ? "could lead to the selected square" : "can come next");
       if (i === selected && back) says.push("linking backward");
       if (clashes.has(i)) says.push("conflict");
       if (wrong.has(i)) says.push("linked to the wrong square");
@@ -241,6 +241,10 @@ export function mountSignpost(root: HTMLElement): () => void {
     redoBtn.disabled = !game.canRedo;
     cutBtn.disabled = selected < 0 || !game.canCut(selected);
     hintBtn.disabled = checkBtn.disabled = solved;
+    turnBtn.hidden = selected < 0;
+    turnBtn.disabled = !back && !before.length;
+    turnBtn.classList.toggle("on", back);
+    turnBtn.setAttribute("aria-pressed", String(back));
     newBtn.classList.toggle("primary", solved);
     root.querySelectorAll<HTMLButtonElement>("[data-size]").forEach((b) =>
       b.setAttribute("aria-pressed", String(Number(b.dataset.size) === size)),
@@ -409,6 +413,13 @@ export function mountSignpost(root: HTMLElement): () => void {
     select(i, true);
     if (targets.length) announce("Backward");
     else stuck();
+  }
+
+  /** The button: the same square, the other way. */
+  function turnAround() {
+    if (!back) return reverse(selected);
+    select(selected);
+    announce("Forward");
   }
 
   /** The selected square has nowhere to go. If a link is in the way, show its other end. */
@@ -673,6 +684,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       case "undo": undo(); break;
       case "redo": redo(); break;
       case "cut": cut(); break;
+      case "turn": turnAround(); break;
       case "hint": nextHint(); break;
       case "check": check(); break;
       case "new": newGame(); break;
