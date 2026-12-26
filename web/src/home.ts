@@ -1,5 +1,5 @@
 import { appearanceButton } from "./appearance";
-import { GAMES, type Game } from "./games";
+import { CATEGORIES, GAMES, type Category, type Game } from "./games";
 import { icons } from "./icons";
 import { store } from "./ui";
 import { bindUpdate, updateHtml } from "./update";
@@ -20,16 +20,36 @@ function loadPins(): Set<string> {
 const sorted = (pins: Set<string>) =>
   GAMES.filter((g) => !g.unlisted).sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
 
-const cardHtml = ({ id, name, art }: Game) => `
-  <li class="game-card" data-game="${id}">
+/* ---------- Categories ---------- */
+type Choice = Category | "all";
+const CHOICES: Record<Choice, string> = { all: "All", ...CATEGORIES };
+
+/** Kept while Dally is open, for coming back from a game. It starts at All again next time, so
+    no game seems to be missing. */
+let shown: Choice = "all";
+
+const isShown = (g: Game) => shown === "all" || g.category === shown;
+
+const categoriesHtml = () => `
+  <div class="segmented categories" role="group" aria-label="Category">${(Object.keys(CHOICES) as Choice[])
+    .map((c) => `<button data-category="${c}" aria-pressed="${c === shown}">${CHOICES[c]}</button>`)
+    .join("")}</div>`;
+
+/* ---------- Cards ---------- */
+const cardHtml = (game: Game) => {
+  const { id, name, art } = game;
+  return `
+  <li class="game-card" data-game="${id}"${isShown(game) ? "" : " hidden"}>
     <div class="art" aria-hidden="true">${art()}</div>
     <div class="caption">
       <a href="#/${id}" draggable="false"><h2>${name}</h2></a>
       <button class="pin" aria-label="Pin ${name}">${icons.pin}</button>
     </div>
   </li>`;
+};
 
-function bindShelf(shelf: HTMLElement, pins: Set<string>) {
+function bindShelf(root: HTMLElement, pins: Set<string>) {
+  const shelf = root.querySelector<HTMLElement>(".shelf")!;
   const cards = new Map([...shelf.querySelectorAll<HTMLElement>(".game-card")].map((c) => [c.dataset.game!, c]));
   const paint = () =>
     cards.forEach((card, id) => {
@@ -37,13 +57,16 @@ function bindShelf(shelf: HTMLElement, pins: Set<string>) {
       pin.setAttribute("aria-pressed", String(pins.has(id)));
       pin.title = pins.has(id) ? "Unpin" : "Pin";
     });
-  const arrange = () => {
-    const before = new Map([...cards.values()].map((c) => [c, c.getBoundingClientRect()]));
-    shelf.append(...sorted(pins).map((g) => cards.get(g.id)!));
+  /** Makes a change to the shelf, and shows where each card went. */
+  const arrange = (change: () => void) => {
+    const showing = () => [...cards.values()].filter((c) => !c.hidden);
+    const before = new Map(showing().map((c) => [c, c.getBoundingClientRect()]));
+    change();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // Slide each card from where it was, so it's clear where the pinned one went.
-    before.forEach((from, card) => {
-      card.getAnimations().forEach((a) => a.cancel()); // from a pin just before this one
+    cards.forEach((card) => card.getAnimations().forEach((a) => a.cancel())); // from a change just before this one
+    showing().forEach((card) => {
+      const from = before.get(card);
+      if (!from) return card.animate({ opacity: [0, 1] }, { duration: 300, easing: "ease-out" });
       const to = card.getBoundingClientRect();
       const [x, y] = [from.left - to.left, from.top - to.top];
       if (x || y) card.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 300, easing: "ease-out" });
@@ -57,11 +80,20 @@ function bindShelf(shelf: HTMLElement, pins: Set<string>) {
       // Moving a card drops its focus. Only a keyboard needs the page to follow it.
       const keyboard = pin.matches(":focus-visible");
       paint();
-      arrange();
+      arrange(() => shelf.append(...sorted(pins).map((g) => cards.get(g.id)!)));
       pin.focus({ preventScroll: !keyboard });
     });
   });
   paint();
+
+  const choices = root.querySelectorAll<HTMLElement>("[data-category]");
+  choices.forEach((button) =>
+    button.addEventListener("click", () => {
+      shown = button.dataset.category as Choice;
+      choices.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      arrange(() => GAMES.forEach((g) => cards.get(g.id)?.toggleAttribute("hidden", !isShown(g))));
+    }),
+  );
 }
 
 /* ---------- Screen ---------- */
@@ -71,6 +103,7 @@ export function renderHome(root: HTMLElement) {
     <main class="screen home">
       <header>
         <div class="wordmark"><img src="/icon.svg" alt="" />Dally</div>
+        ${categoriesHtml()}
         <div class="header-actions">
           ${updateHtml}
           ${appearanceButton}
@@ -80,5 +113,5 @@ export function renderHome(root: HTMLElement) {
       <footer>Bridges, Light Up, Loopy, Minesweeper, Signpost, Unequal, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
     </main>`;
   bindUpdate(root);
-  bindShelf(root.querySelector<HTMLElement>(".shelf")!, pins);
+  bindShelf(root, pins);
 }

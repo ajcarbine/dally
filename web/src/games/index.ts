@@ -21,10 +21,16 @@ import { mountUnruly } from "./unruly";
 import { mountWhittle } from "./whittle";
 import { mountWindfall } from "./windfall";
 
+/** What the home screen can narrow the games down to, in this order. */
+export const CATEGORIES = { arcade: "Arcade", puzzle: "Puzzle", table: "Table" } as const;
+export type Category = keyof typeof CATEGORIES;
+
 export interface Game {
   /** Its address (`#/id`), and how a pin is saved, so it can't change later. */
   id: string;
   name: string;
+  /** Card, tile, and board games are "table". */
+  category: Category;
   /** HTML for the picture on its card. It should size itself in percentages. */
   art: () => string;
   /** Shows the game, and returns what takes it down again. */
@@ -142,20 +148,20 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
-  { id: "bridges", name: "Bridges", art: bridgesArt, mount: mountBridges },
-  { id: "corral", name: "Corral", art: corralArt, mount: mountCorral },
-  { id: "hearts", name: "Hearts", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
-  { id: "lightup", name: "Light Up", art: lightUpArt, mount: mountLightUp },
-  { id: "loopy", name: "Loopy", art: loopyArt, mount: mountLoopy },
-  { id: "mahjong", name: "Mahjong Solitaire", art: mahjongArt, mount: mountMahjong },
-  { id: "minesweeper", name: "Minesweeper", art: minesArt, mount: mountMinesweeper },
-  { id: "rubble", name: "Rubble", art: rubbleArt, mount: mountRubble },
-  { id: "signpost", name: "Signpost", art: signpostArt, mount: mountSignpost },
-  { id: "solitaire", name: "Solitaire", art: cardsArt, mount: mountSolitaire },
-  { id: "spades", name: "Spades", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
-  { id: "sudoku", name: "Sudoku", art: sudokuArt, mount: mountSudoku },
-  { id: "unequal", name: "Unequal", art: unequalArt, mount: mountUnequal },
-  { id: "unruly", name: "Unruly", art: unrulyArt, mount: mountUnruly },
-  { id: "whittle", name: "Whittle", art: whittleArt, mount: mountWhittle },
-  { id: "windfall", name: "Windfall", art: windfallArt, mount: mountWindfall },
+  { id: "bridges", name: "Bridges", category: "puzzle", art: bridgesArt, mount: mountBridges },
+  { id: "corral", name: "Corral", category: "arcade", art: corralArt, mount: mountCorral },
+  { id: "hearts", name: "Hearts", category: "table", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
+  { id: "lightup", name: "Light Up", category: "puzzle", art: lightUpArt, mount: mountLightUp },
+  { id: "loopy", name: "Loopy", category: "puzzle", art: loopyArt, mount: mountLoopy },
+  { id: "mahjong", name: "Mahjong Solitaire", category: "table", art: mahjongArt, mount: mountMahjong },
+  { id: "minesweeper", name: "Minesweeper", category: "puzzle", art: minesArt, mount: mountMinesweeper },
+  { id: "rubble", name: "Rubble", category: "arcade", art: rubbleArt, mount: mountRubble },
+  { id: "signpost", name: "Signpost", category: "puzzle", art: signpostArt, mount: mountSignpost },
+  { id: "solitaire", name: "Solitaire", category: "table", art: cardsArt, mount: mountSolitaire },
+  { id: "spades", name: "Spades", category: "table", art: () => trickArt([["A", 3], ["K", 3], ["10", 3], ["2", 0]]), mount: mountSpades },
+  { id: "sudoku", name: "Sudoku", category: "puzzle", art: sudokuArt, mount: mountSudoku },
+  { id: "unequal", name: "Unequal", category: "puzzle", art: unequalArt, mount: mountUnequal },
+  { id: "unruly", name: "Unruly", category: "puzzle", art: unrulyArt, mount: mountUnruly },
+  { id: "whittle", name: "Whittle", category: "puzzle", art: whittleArt, mount: mountWhittle },
+  { id: "windfall", name: "Windfall", category: "arcade", art: windfallArt, mount: mountWindfall },
 ];
