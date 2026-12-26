@@ -105,6 +105,7 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 ## Home screen
 
 - Games are in alphabetical order. Pin a game to keep it at the top, in alphabetical order with any others you've pinned.
+- Show all the games, or only the Arcade, Puzzle, or Table ones. Table is for cards, tiles, and board games. Your choice lasts until Dally is closed or reloaded, then it starts at All again.
 - On phones, cards are two to a row.
 - Only the pins are stored. Dally doesn't track what you play, so the order never changes on its own.
 
@@ -576,7 +577,7 @@ Each theme has its own card back for the card games: a trellis with all four sui
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
 3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
-4. Add an entry to the list in `web/src/games/index.ts`, with its name and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
+4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
