@@ -86,9 +86,10 @@
 .wh-total b { font-size: clamp(13px, 42cqmin, 26px); font-weight: 800; }
 .wh-total span { height: 1em; font-size: clamp(11px, 30cqmin, 18px); font-weight: 600; color: var(--ink-2); }
 .wh-total.done b { opacity: 0.45; font-weight: 600; }
-/* Marked by shape as well as color. */
+.wh-total b { transition: rotate 0.12s, translate 0.12s; }
 .wh-total.clash :is(b, span) { color: var(--wh-x); }
-.wh-total.clash b { text-decoration: underline; text-decoration-thickness: 0.12em; text-underline-offset: 0.12em; }
+/* As in Signpost: the tilt shows it without the color. Up a little, clear of the number under it. */
+.wh-total.clash b { rotate: 30deg; translate: 0 -0.18em; }
 
 /* ---------- Hint and cursor ---------- */
 /* A hint: its row or column, then the squares. */

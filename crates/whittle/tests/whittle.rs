@@ -268,9 +268,10 @@ fn mistakes_are_found_and_cleared() {
     assert_eq!(game.marks()[..2], [s[0], OPEN]);
 }
 
-/// A total is marked only once its line can't make it, whatever comes next.
+/// A total is marked only once too much of its line is crossed out. What's kept
+/// is the player's own note, so it's never marked, even when it's wrong.
 #[test]
-fn impossible_totals_are_marked() {
+fn totals_out_of_reach_are_marked() {
     let mut game = Game::new(Op::Add, 5, 9, Level::Easy, 2).unwrap();
     assert!(game.clashes().is_empty());
     let row: Vec<usize> = (0..5).collect();
@@ -283,15 +284,35 @@ fn impossible_totals_are_marked() {
     assert!(game.clashes().contains(&0) && game.current()[0] == 0);
     // Keeping everything goes over, since every line has something to cross out.
     game.mark(&row, KEEP);
-    assert!(game.clashes().contains(&0));
-    game.mark(&row, OPEN);
-    assert!(game.clashes().is_empty());
+    assert!(!game.mistakes().is_empty() && game.clashes().is_empty());
+}
+
+/// When multiplying, a wrong number kept or a needed factor crossed out isn't
+/// marked while what's left is still over the total.
+#[test]
+fn wrong_factors_are_not_marked() {
+    let mut missing = 0;
+    for seed in 0..20 {
+        let mut game = Game::new(Op::Multiply, 5, 9, Level::Easy, seed).unwrap();
+        for c in 0..25 {
+            let wrong = OUT + KEEP - game.puzzle().solution[c];
+            game.mark(&[c], wrong);
+            assert_eq!(game.mistakes(), [c]);
+            let under: Vec<usize> = (0..10).filter(|&l| game.current()[l] < game.grid().totals[l]).collect();
+            assert_eq!(game.clashes(), under);
+            assert!(wrong == OUT || under.is_empty());
+            let broken = (0..10).any(|l| game.grid().split(game.marks(), l).is_none());
+            missing += (wrong == OUT && broken && under.is_empty()) as usize;
+            game.undo();
+        }
+    }
+    assert!(missing > 0);
 }
 
 /// When multiplying, a kept number that doesn't divide its total breaks the line,
 /// however small it is, and so does crossing out a factor the total needs.
 #[test]
-fn factors_that_cannot_work_are_marked() {
+fn factors_that_cannot_work_break_the_line() {
     let row = [2, 3, 5, 7, 8];
     let numbers = row.repeat(5);
     let solution: Vec<u8> = (0..25).map(|c| if c % 5 < 3 { KEEP } else { OUT }).collect();

@@ -56,9 +56,10 @@
 .sq.same { background: color-mix(in srgb, var(--accent) 30%, var(--open)); }
 .sq.sel { background: color-mix(in srgb, var(--accent) 22%, var(--open)); box-shadow: inset 0 0 0 2.5px var(--accent); }
 
-/* Marked by shape as well as color. */
+/* As in Signpost: the tilt shows it without the color. A wrong one is struck through
+   instead, since a 1 with both looks like a 7. */
 .sq.clash b, .sq.wrong b { color: var(--danger); }
-.sq.clash b { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.12em; }
+.sq.clash:not(.wrong) b { rotate: 30deg; }
 .sq.wrong { background: color-mix(in srgb, var(--danger) 16%, var(--open)); }
 .sq.wrong b { text-decoration: line-through; text-decoration-thickness: 0.08em; }
 

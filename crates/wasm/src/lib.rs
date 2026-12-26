@@ -1389,7 +1389,7 @@ impl Whittle {
     pub fn marks(&self) -> Vec<u8> {
         self.game.marks().to_vec()
     }
-    /// Lines that can't make their total any more.
+    /// Lines with so much crossed out that what's left is under their total.
     pub fn clashes(&self) -> Vec<u32> {
         indices(self.game.clashes())
     }
