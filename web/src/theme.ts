@@ -45,7 +45,7 @@ function apply() {
   root.dataset.theme = current.theme;
   root.dataset.mode = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
-  // The ball in the top bar. The ones in the Appearance sheet set their own.
+  // The ball in the top bar. The ones in the sheet it opens set their own.
   const [a, b] = THEMES[current.theme].swatch;
   root.style.setProperty("--ball-a", a);
   root.style.setProperty("--ball-b", b);

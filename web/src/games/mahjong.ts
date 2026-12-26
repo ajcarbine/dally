@@ -2,6 +2,7 @@ import "./mahjong.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { play, type Sound } from "../sound";
 import { face, FLOWERS, NAMES, SEASONS } from "../tiles";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { Mahjong, randomSeed } from "../wasm";
@@ -255,6 +256,7 @@ export function mountMahjong(root: HTMLElement): () => void {
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.won ? game.save() : null;
     open(deal(shape, level));
+    play("tiles");
     if (!previous) return;
     announce("New board");
     say("", {
@@ -309,8 +311,10 @@ export function mountMahjong(root: HTMLElement): () => void {
     else say("");
   }
 
-  function changed(ok: boolean) {
+  function changed(ok: boolean, sound: Sound = "match") {
     if (!ok) return false;
+    play(sound);
+    if (game.won) play("win");
     picked = -1;
     hint = [];
     paint();
@@ -338,16 +342,17 @@ export function mountMahjong(root: HTMLElement): () => void {
     if (hint.length && !hint.includes(i)) quiet();
     if (picked >= 0 && picked !== i && changed(game.play(picked, i))) return announce(`${NAMES[faces[i]]}, matched`);
     picked = picked === i ? -1 : i;
+    play("tile");
     announce(`${NAMES[faces[i]]}, ${picked < 0 ? "not selected" : "selected"}`);
     paint();
   }
 
-  const undo = () => changed(game.undo());
-  const redo = () => changed(game.redo());
+  const undo = () => changed(game.undo(), "undo");
+  const redo = () => changed(game.redo(), "undo");
 
   /* ---------- Help ---------- */
   function rewind() {
-    if (changed(game.rewind())) say("You can still clear it from here");
+    if (changed(game.rewind(), "undo")) say("You can still clear it from here");
   }
 
   function quiet() {
@@ -416,7 +421,7 @@ export function mountMahjong(root: HTMLElement): () => void {
       case "new": newGame(); break;
       case "restart":
         dialog.close();
-        changed(game.restart());
+        changed(game.restart(), "tiles");
         break;
     }
   });

@@ -2,6 +2,7 @@ import "./signpost.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Signpost } from "../wasm";
 
@@ -282,6 +283,8 @@ export function mountSignpost(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => game.clashes(), () => options.clashes);
 
   function open(next: Signpost) {
     game?.free();
@@ -296,6 +299,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     build();
     paint();
     persist();
+    sounds();
   }
 
   function newGame(of = size) {
@@ -369,15 +373,17 @@ export function mountSignpost(root: HTMLElement): () => void {
     pulse.innerHTML = `${links.join("")}<circle style="${wait(path.length - 1)}" cx="${x}" cy="${y}" r="${1.6 * UNIT}"/>`;
   }
 
-  function changed() {
+  function changed(sound: Sound) {
     quiet();
     if (game.solved) {
       selected = -1;
       celebrate();
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
   function link(from: number, to: number) {
@@ -389,7 +395,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       return;
     }
     selected = -1;
-    changed();
+    changed("link");
     const now = game.next();
     flash(new Set([...now.keys()].filter((i) => now[i] !== before[i]).flatMap((i) => [i, now[i]])), "flash");
   }
@@ -432,7 +438,7 @@ export function mountSignpost(root: HTMLElement): () => void {
 
   function cut() {
     if (selected < 0) return;
-    if (game.cut(selected)) changed();
+    if (game.cut(selected)) changed("erase");
     else flash([selected], "deny");
   }
 
@@ -440,7 +446,7 @@ export function mountSignpost(root: HTMLElement): () => void {
     const touched = move();
     if (!touched.length) return;
     selected = -1;
-    changed();
+    changed("undo");
     flash(touched, "flash");
   }
   const undo = () => step(() => game.undo());
@@ -459,7 +465,7 @@ export function mountSignpost(root: HTMLElement): () => void {
         label: "Unlink",
         run: () => {
           game.cutMistakes();
-          changed();
+          changed("erase");
         },
       });
     }
@@ -691,7 +697,7 @@ export function mountSignpost(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         selected = -1;
-        if (game.restart()) changed();
+        if (game.restart()) changed("undo");
         break;
     }
   });

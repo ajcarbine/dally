@@ -2,6 +2,7 @@ import "./loopy.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, stagger, store } from "../ui";
 import { Loopy, randomSeed } from "../wasm";
 
@@ -294,6 +295,11 @@ export function mountLoopy(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => {
+    const { faces, dots, edges } = clashes();
+    return [...faces, ...[...dots].map((d) => d + 1e4), ...[...edges].map((e) => e + 2e4)];
+  }, () => options.clashes);
 
   function load(): Loopy | undefined {
     try {
@@ -317,6 +323,7 @@ export function mountLoopy(root: HTMLElement): () => void {
     paintKind();
     paint();
     persist();
+    sounds();
   }
 
   function newGame(kind = game.kind, size = game.size, level = game.level) {
@@ -371,16 +378,19 @@ export function mountLoopy(root: HTMLElement): () => void {
   }
 
   /** `at` is the edge that changed, or one of them. */
-  function changed(at = 0) {
+  function changed(at: number, sound: Sound) {
     quiet();
     if (game.solved) {
       celebrate(at);
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
+  const soundOf = (what: number): Sound => (what === LINE ? "link" : what === NONE ? "note" : "erase");
   let lastTap: { edge: number; at: number } | null = null;
 
   function put(e: number, what: number) {
@@ -393,7 +403,7 @@ export function mountLoopy(root: HTMLElement): () => void {
     const moved = again ? game.refill(Uint32Array.of(e), what) : game.fill(Uint32Array.of(e), what);
     if (before === what) return;
     lastTap = moved ? { edge: e, at: now } : null;
-    changed(e);
+    changed(e, soundOf(what));
     if (keys && !game.solved) announce(STATES[what]);
   }
 
@@ -403,7 +413,7 @@ export function mountLoopy(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (touched.length) changed(touched[0]);
+    if (touched.length) changed(touched[0], "undo");
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());
@@ -421,7 +431,7 @@ export function mountLoopy(root: HTMLElement): () => void {
         run: () => {
           lastTap = null;
           game.clearMistakes();
-          changed();
+          changed(0, "erase");
         },
       });
     }
@@ -467,7 +477,7 @@ export function mountLoopy(root: HTMLElement): () => void {
     if (hint?.explained) {
       const { edges, what } = hint;
       lastTap = null;
-      if (game.fill(edges, what)) changed(edges[0]);
+      if (game.fill(edges, what)) changed(edges[0], soundOf(what));
       return;
     }
     if (hint) {
@@ -629,7 +639,7 @@ export function mountLoopy(root: HTMLElement): () => void {
       // Clearing only takes away what it's for: lines, or ruling out.
       const board = game.board();
       const all = what === OPEN ? along.filter((i) => board[i] === (right ? NONE : LINE)) : along;
-      if (game.fill(Uint32Array.from(all), what)) return changed(all.at(-1));
+      if (game.fill(Uint32Array.from(all), what)) return changed(all.at(-1)!, soundOf(what));
       return paint();
     }
     // A tap that slipped is still a tap, if it ends on the edge it started on.
@@ -679,7 +689,7 @@ export function mountLoopy(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         lastTap = null;
-        if (game.restart()) changed();
+        if (game.restart()) changed(0, "undo");
         break;
     }
   });

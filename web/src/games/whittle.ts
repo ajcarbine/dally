@@ -2,6 +2,7 @@ import "./whittle.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { randomSeed, Whittle } from "../wasm";
 
@@ -262,6 +263,8 @@ export function mountWhittle(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => game.clashes(), () => options.clashes);
 
   function load(): Whittle | undefined {
     try {
@@ -287,6 +290,7 @@ export function mountWhittle(root: HTMLElement): () => void {
     build();
     paint();
     persist();
+    sounds();
   }
 
   function newGame(op = game.op, size = game.size, top = game.top, level = game.level) {
@@ -328,16 +332,19 @@ export function mountWhittle(root: HTMLElement): () => void {
 
   /* ---------- Moves ---------- */
   /** `at` is the square that changed, or one of them. */
-  function changed(at = 0) {
+  function changed(at: number, sound: Sound) {
     quiet();
     if (game.solved) {
       ripple(cells, n, at);
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
+  const soundOf = (mark: number): Sound => (mark === OUT ? "place" : mark === KEEP ? "note" : "erase");
   let lastTap: { cell: number; at: number } | null = null;
 
   function put(i: number, mark: number) {
@@ -350,7 +357,7 @@ export function mountWhittle(root: HTMLElement): () => void {
     const moved = again ? game.remark(Uint32Array.of(i), mark) : game.mark(Uint32Array.of(i), mark);
     if (before === mark) return;
     lastTap = moved ? { cell: i, at: now } : null;
-    changed(i);
+    changed(i, soundOf(mark));
     if (keys && !game.solved) announce(MARKS[mark]);
   }
 
@@ -360,7 +367,7 @@ export function mountWhittle(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (touched.length) changed(touched[0]);
+    if (touched.length) changed(touched[0], "undo");
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());
@@ -378,7 +385,7 @@ export function mountWhittle(root: HTMLElement): () => void {
         run: () => {
           lastTap = null;
           game.clearMistakes();
-          changed();
+          changed(0, "erase");
         },
       });
     }
@@ -400,7 +407,7 @@ export function mountWhittle(root: HTMLElement): () => void {
     if (hint?.explained) {
       lastTap = null;
       const { squares, mark } = hint;
-      if (game.mark(squares, mark)) changed(squares[0]);
+      if (game.mark(squares, mark)) changed(squares[0], soundOf(mark));
       return;
     }
     if (hint) {
@@ -494,7 +501,7 @@ export function mountWhittle(root: HTMLElement): () => void {
     if (held) return;
     if (!moved) return cycle(from, back ? -1 : 1);
     lastTap = null;
-    if (over.size && game.mark(Uint32Array.from(over), mark)) changed([...over].pop());
+    if (over.size && game.mark(Uint32Array.from(over), mark)) changed([...over].pop()!, soundOf(mark));
     else paint();
   });
   boardEl.addEventListener("pointercancel", () => {
@@ -534,7 +541,7 @@ export function mountWhittle(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         lastTap = null;
-        if (game.restart()) changed();
+        if (game.restart()) changed(0, "undo");
         break;
     }
   });

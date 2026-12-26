@@ -2,6 +2,7 @@ import "./corral.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons, suits } from "../icons";
+import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { Corral, randomSeed } from "../wasm";
 
@@ -353,6 +354,8 @@ export function mountCorral(root: HTMLElement): () => void {
   function happened(events: Uint8Array) {
     // 0 is the wall breaking, 1 is it finished, and 2 an area filling in.
     const broke = events.includes(0);
+    if (broke) play(game.over ? "lost" : "smash");
+    if (events.includes(1)) play(game.solved ? "win" : events.includes(2) ? "sweep" : "place");
     if (broke) {
       halfEls.forEach((el) => el.hidden || crumble(el));
       drawLives();
@@ -424,6 +427,7 @@ export function mountCorral(root: HTMLElement): () => void {
     const { x, y, slack } = marker;
     if (game.build(x, y, upright, slack)) {
       lastBuilt = { x, y };
+      play("tap");
       report();
       restartBtns.forEach((b) => (b.disabled = false));
       place();

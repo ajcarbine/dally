@@ -2,6 +2,7 @@ import "./bridges.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, stagger, store } from "../ui";
 import { Bridges, randomSeed } from "../wasm";
 
@@ -267,6 +268,12 @@ export function mountBridges(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => {
+    // Islands first, then those cut off from the rest.
+    const [n, ...rest] = game.clashes();
+    return rest.map((i, k) => (k < n ? i : i + islands.length));
+  }, () => options.clashes);
 
   function load(): Bridges | undefined {
     try {
@@ -294,6 +301,7 @@ export function mountBridges(root: HTMLElement): () => void {
     kindBtn.innerHTML = `<span>${game.width}×${game.height} ${LEVELS[game.level]}</span>${icons.back}`;
     paint();
     persist();
+    sounds();
   }
 
   function newGame(k = sizeOf(game), level = game.level) {
@@ -348,16 +356,19 @@ export function mountBridges(root: HTMLElement): () => void {
   }
 
   /** `from` is the way that changed, or one of them. */
-  function changed(from = 0) {
+  function changed(from: number, sound: Sound) {
     quiet();
     if (game.solved) {
       celebrate(from);
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
+  const soundOf = (what: number): Sound => (what === NONE ? "note" : what ? "link" : "erase");
   let lastTap: { way: number; at: number } | null = null;
 
   function put(k: number, what: number, tapped = false) {
@@ -371,7 +382,7 @@ export function mountBridges(root: HTMLElement): () => void {
     if (before === what) return;
     if (!moved && !again) return inTheWay(k);
     lastTap = tapped && moved ? { way: k, at: now } : null;
-    changed(k);
+    changed(k, soundOf(what));
     if (keys && !game.solved) announce(STATES[what]);
   }
 
@@ -405,7 +416,7 @@ export function mountBridges(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (touched.length) changed(touched[0]);
+    if (touched.length) changed(touched[0], "undo");
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());
@@ -423,7 +434,7 @@ export function mountBridges(root: HTMLElement): () => void {
         run: () => {
           lastTap = null;
           game.clearMistakes();
-          changed();
+          changed(0, "erase");
         },
       });
     }
@@ -462,7 +473,7 @@ export function mountBridges(root: HTMLElement): () => void {
     if (hint?.explained) {
       lastTap = null;
       const { ways } = hint;
-      if (game.fill(Uint32Array.from(ways.keys()), Uint8Array.from(ways.values()))) changed([...ways.keys()][0]);
+      if (game.fill(Uint32Array.from(ways.keys()), Uint8Array.from(ways.values()))) changed([...ways.keys()][0], soundOf([...ways.values()][0]));
       return;
     }
     if (hint) {
@@ -651,7 +662,7 @@ export function mountBridges(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         lastTap = null;
-        if (game.restart()) changed();
+        if (game.restart()) changed(0, "undo");
         break;
     }
   });

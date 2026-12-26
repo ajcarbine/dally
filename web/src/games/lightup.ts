@@ -2,6 +2,7 @@ import "./lightup.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { light } from "../lights";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { LightUp, randomSeed } from "../wasm";
@@ -244,6 +245,8 @@ export function mountLightUp(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => game.clashes(), () => options.clashes);
 
   function load(): LightUp | undefined {
     try {
@@ -271,6 +274,7 @@ export function mountLightUp(root: HTMLElement): () => void {
     build();
     paint();
     persist();
+    sounds();
   }
 
   function newGame(k = sizeOf(game), level = game.level) {
@@ -309,16 +313,19 @@ export function mountLightUp(root: HTMLElement): () => void {
 
   /* ---------- Moves ---------- */
   /** `at` is the square that changed, or one of them. */
-  function changed(at = 0) {
+  function changed(at: number, sound: Sound) {
     quiet();
     if (game.solved) {
       ripple(cells, w, at);
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
+  const soundOf = (what: number): Sound => (what === BULB ? "place" : what === MARK ? "note" : "erase");
   let lastTap: { cell: number; at: number } | null = null;
 
   function put(i: number, what: number) {
@@ -331,7 +338,7 @@ export function mountLightUp(root: HTMLElement): () => void {
     const moved = again ? game.refill(Uint32Array.of(i), what) : game.fill(Uint32Array.of(i), what);
     if (before === what) return;
     lastTap = moved ? { cell: i, at: now } : null;
-    changed(i);
+    changed(i, soundOf(what));
     if (keys && !game.solved) announce(STATES[what]);
   }
 
@@ -341,7 +348,7 @@ export function mountLightUp(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (touched.length) changed(touched[0]);
+    if (touched.length) changed(touched[0], "undo");
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());
@@ -359,7 +366,7 @@ export function mountLightUp(root: HTMLElement): () => void {
         run: () => {
           lastTap = null;
           game.clearMistakes();
-          changed();
+          changed(0, "erase");
         },
       });
     }
@@ -382,7 +389,7 @@ export function mountLightUp(root: HTMLElement): () => void {
       const { squares, what } = hint;
       lastTap = null;
       game.fill(squares, what);
-      return changed(squares[0]);
+      return changed(squares[0], soundOf(what));
     }
     if (hint) {
       hint.explained = true;
@@ -475,7 +482,7 @@ export function mountLightUp(root: HTMLElement): () => void {
     if (held) return;
     if (!moved) return cycle(from, back ? -1 : 1);
     lastTap = null;
-    if (over.size && game.fill(Uint32Array.from(over), what)) changed([...over].pop());
+    if (over.size && game.fill(Uint32Array.from(over), what)) changed([...over].pop()!, soundOf(what));
     else paint();
   });
   boardEl.addEventListener("pointercancel", () => {
@@ -513,7 +520,7 @@ export function mountLightUp(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         lastTap = null;
-        if (game.restart()) changed();
+        if (game.restart()) changed(0, "undo");
         break;
     }
   });

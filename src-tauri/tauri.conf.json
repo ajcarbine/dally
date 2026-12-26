@@ -37,6 +37,7 @@
       "../web/src/lights/LICENSE": "licenses/Lights.txt",
       "../web/src/tiles/LICENSE": "licenses/Tiles.txt",
       "icons/LICENSE": "licenses/Icon.txt",
+      "../web/src/card-sounds/LICENSE": "licenses/Card-recordings.txt",
       "../THIRD_PARTY_LICENSE-puzzles.txt": "licenses/Simon-Tatham-puzzles.txt"
     },
     "icon": [

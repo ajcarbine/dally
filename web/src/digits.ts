@@ -5,6 +5,7 @@ import "./digits.css";
 import { appearanceButton } from "./appearance";
 import { fromB64, toB64 } from "./bytes";
 import { icons } from "./icons";
+import { play } from "./sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "./ui";
 
 // No timer, score, streak, or mistake count: only the puzzle in play is saved.
@@ -107,6 +108,8 @@ export interface Screen<G> {
   opened?: (game: G, board: HTMLElement) => void;
   /** Update anything the game draws itself. The squares are next. */
   paint?: (game: G, hint: Hint | null, options: Record<DigitOption, boolean>) => void;
+  /** Whether a square breaks any other rule that's marked on the board. */
+  broken?: (i: number) => boolean;
   /** More for a screen reader to say about a square. */
   about?: (i: number) => string;
   /** A click on one of the game's own controls. Returns whether it was. */
@@ -184,6 +187,7 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
   let switched = false; // a second click on the selected square has switched notes
   let hint: Hint | null = null;
   let wrong = new Set<number>(); // shown by Check
+  let clashes = new Set<number>(); // marked, if that option is on
 
   /* ---------- Board ---------- */
   let cells: HTMLElement[] = [];
@@ -229,7 +233,7 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
     values = game.values();
     const notes = game.notes();
     const solved = game.solved;
-    const clashes = new Set(options.clashes ? game.clashes() : []);
+    clashes = new Set(options.clashes ? game.clashes() : []);
     const only = selection.size === 1 ? [...selection][0] : -1;
     const focus = armed || (only >= 0 ? values[only] : 0);
     const explained = hint?.explained ? hint : null;
@@ -371,7 +375,10 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
 
   /* ---------- Moves ---------- */
   function changed(ok: boolean, touched: Iterable<number> = []) {
-    if (!ok) return flash(touched, "deny");
+    if (!ok) {
+      flash(touched, "deny");
+      return false;
+    }
     quiet();
     const full = game.values().every((v) => v > 0);
     if (armed && game.values().filter((v) => v === armed).length === n) armed = 0;
@@ -381,15 +388,23 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
       // `values` is still the board before this.
       ripple(cells, n, game.values().findIndex((v, i) => v !== values[i]));
       say("Solved!", { label: "New puzzle", run: () => newGame() });
+      play("win");
     } else if (full) {
       say(words.full, { label: words.show, run: check });
     }
     paint();
     persist();
+    return true;
   }
 
   function enter(list: number[], d: number, asNote: boolean) {
-    changed(asNote ? game.toggleNote(Uint32Array.from(list), d) : game.place(list[0], d, options.tidy), list);
+    if (!changed(asNote ? game.toggleNote(Uint32Array.from(list), d) : game.place(list[0], d, options.tidy), list)) return;
+    const [i] = list;
+    if (asNote) play("note");
+    // Placing the digit that's already there takes it out.
+    else if (!values[i]) play("erase");
+    // Only if it's marked on the board. Any other mistake is for Check to find.
+    else play(clashes.has(i) || spec.broken?.(i) ? "wrong" : "place");
   }
 
   function digit(d: number, asNote = false) {
@@ -398,8 +413,13 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
     enter([...selection], d, asNote || noting());
   }
 
-  function erase() {
-    if (selection.size) changed(game.erase(Uint32Array.from(selection)));
+  function erase(list: Iterable<number> = selection) {
+    const from = Uint32Array.from(list);
+    if (from.length && changed(game.erase(from))) play("erase");
+  }
+
+  function fillNotes() {
+    if (changed(game.fillNotes())) play("note");
   }
 
   function step(move: () => Uint32Array) {
@@ -407,6 +427,7 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
     const touched = move();
     if (!touched.length) return;
     changed(true);
+    play("undo");
     // Take the selection to where the change happened.
     const filled = [...touched].filter((i) => before[i] !== values[i]);
     const target = filled.length === 1 ? filled : touched.length === 1 ? [...touched] : [];
@@ -434,10 +455,10 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
     if (!wrong.size) {
       say(words.noMistakes);
     } else {
-      const list = Uint32Array.from(wrong);
+      const list = [...wrong];
       say(words.mistakes(wrong.size), {
         label: words.clear(wrong.size),
-        run: () => changed(game.erase(list)),
+        run: () => erase(list),
       });
     }
     paint();
@@ -455,7 +476,11 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
 
   function nextHint() {
     if (game.solved) return;
-    if (hint?.explained) return changed(game.applyHint(options.tidy));
+    if (hint?.explained) {
+      const { place } = hint;
+      if (changed(game.applyHint(options.tidy))) play(place ? "place" : "note");
+      return;
+    }
     if (hint) {
       hint.explained = true;
       say(spec.explain(hint, n), { label: hint.place ? `Place ${hint.place}` : "Cross out", run: nextHint }, dismiss);
@@ -600,8 +625,8 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
       case "check": check(); break;
       case "new": newGame(); break;
       case "erase": erase(); break;
-      case "fill": dialog.close(); changed(game.fillNotes()); break;
-      case "restart": dialog.close(); changed(game.restart()); break;
+      case "fill": dialog.close(); fillNotes(); break;
+      case "restart": dialog.close(); if (changed(game.restart())) play("undo"); break;
     }
   });
 
@@ -655,7 +680,7 @@ export function mountDigits<G extends DigitGame>(root: HTMLElement, spec: Screen
       case "r": redo(); break;
       case "h": nextHint(); break;
       case "c": check(); break;
-      case "a": changed(game.fillNotes()); break;
+      case "a": fillNotes(); break;
       case "n": newGame(); break;
       case "Escape":
         if (say.dismiss()) break;

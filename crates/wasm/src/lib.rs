@@ -1019,12 +1019,14 @@ impl Rubble {
     }
     /// Let time pass. Returns what happened, in threes: 0, a cell, and what's
     /// left of its brick; 1, a moving brick's place in `movers`, and what's left
-    /// of it; or 2, the power-up caught, and 0.
+    /// of it; 2, the power-up caught, and 0; or 3, where a ball came down on the
+    /// paddle, from 0 at the left end to 200 at the right, and 0.
     pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
         let numbers = |e| match e {
             rb::Event::Hit(cell, left) => [0, cell as u8, rb::Brick::pack(left)],
             rb::Event::HitMover(i, left) => [1, i as u8, rb::Brick::pack(left)],
             rb::Event::Caught(power) => [2, power as u8, 0],
+            rb::Event::Bounced(spot) => [3, (spot + 100) as u8, 0],
         };
         self.game.advance(seconds).into_iter().flat_map(numbers).collect()
     }

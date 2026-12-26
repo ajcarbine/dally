@@ -1,26 +1,28 @@
-// The Appearance sheet, and the ball in the theme's colors that opens it. There's one sheet
+// The sheet for how Dally looks and sounds, and the ball in the theme's colors that opens it. There's one sheet
 // for the whole app, outside the screens. A screen only has to put `appearanceButton` last in
 // its top bar, and a game that moves on its own has to pause when it's clicked.
 import { icons } from "./icons";
+import { setSound, soundOn } from "./sound";
 import { appearance, MODES, setAppearance, swatchStyle, THEMES, type Mode, type ThemeName } from "./theme";
 
-export const appearanceButton = `<button class="btn ghost theme-ball" data-appearance aria-label="Appearance" aria-haspopup="dialog" title="Appearance"><i></i></button>`;
+export const appearanceButton = `<button class="btn ghost theme-ball" data-appearance aria-label="Look and sound" aria-haspopup="dialog" title="Look and sound"><i></i></button>`;
 
 const sheetHtml = `
   <div class="options-sheet appearance">
-    <header><h2>Appearance</h2><button class="btn ghost" data-close aria-label="Close">${icons.close}</button></header>
+    <header><h2>Look and sound</h2><button class="btn ghost" data-close aria-label="Close">${icons.close}</button></header>
     <div class="swatches" role="group" aria-label="Theme">${(Object.keys(THEMES) as ThemeName[])
       .map((t) => `<button class="swatch" data-theme-pick="${t}" title="${THEMES[t].label}" aria-label="${THEMES[t].label}" style="${swatchStyle(t)}"></button>`)
       .join("")}<span class="theme-name"></span></div>
     <div class="segmented" role="group" aria-label="Light or dark">${(Object.keys(MODES) as Mode[])
       .map((m) => `<button data-mode-pick="${m}">${MODES[m]}</button>`)
       .join("")}</div>
+    <label><span>Sound</span><input type="checkbox" role="switch" data-sound /></label>
   </div>`;
 
 export function initAppearance() {
   const dialog = document.createElement("dialog");
   dialog.className = "options";
-  dialog.setAttribute("aria-label", "Appearance");
+  dialog.setAttribute("aria-label", "Look and sound");
   dialog.innerHTML = sheetHtml;
   document.body.append(dialog);
 
@@ -31,6 +33,10 @@ export function initAppearance() {
     dialog.querySelector(".theme-name")!.textContent = THEMES[theme].label;
   };
   sync();
+
+  const sound = dialog.querySelector<HTMLInputElement>("[data-sound]")!;
+  sound.checked = soundOn();
+  sound.addEventListener("change", () => setSound(sound.checked));
 
   dialog.addEventListener("click", (e) => {
     const target = e.target as Element;

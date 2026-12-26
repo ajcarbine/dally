@@ -1,6 +1,7 @@
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { play } from "../sound";
 import { Minesweeper, randomSeed } from "../wasm";
 
 // Cell codes from the Rust core.
@@ -16,6 +17,7 @@ const DIFFS: Record<Diff, { label: string; long: number; short: number; mines: n
 
 const SAVE_KEY = "dally.minesweeper.v1";
 const LONG_PRESS_MS = 340;
+const SWEEP = 9; // opening this many squares or more has a sound of its own
 const MIN_CELL = 12, MAX_CELL = 48;
 const RESHAPE_BELOW = 24; // Hard changes shape rather than have smaller squares than this
 // Phones, upright or sideways, get flat tiles and thin gaps. It goes by screen, not square, so every difficulty looks alike.
@@ -254,7 +256,10 @@ export function mountMinesweeper(root: HTMLElement): () => void {
   function after(origin: number) {
     clearHint();
     const status = game.status;
+    const before = shown;
     paint(origin);
+    const opened = shown.filter((code, i) => code <= 8 && before[i] > 8).length;
+    play(status === LOST ? "mine" : opened >= SWEEP ? "sweep" : "open");
     if (status === LOST) {
       boardEl.classList.remove("shake");
       void boardEl.offsetWidth;
@@ -267,6 +272,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
         if (code === FLAG) cells[i].style.setProperty("--d", `${Math.round(dist(i, origin) * 35)}ms`);
       });
       boardEl.classList.add("won");
+      play("win");
       statusOut.textContent = "Cleared";
     }
     persist();
@@ -291,6 +297,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     if (game.status === READY) return deny(i);
     if (game.toggleFlag(i)) {
       navigator.vibrate?.(8);
+      play(game.board()[i] === FLAG ? "place" : "erase");
       paint();
       persist();
     }
@@ -301,6 +308,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     minesShown = false;
     statusOut.textContent = "";
     boardEl.classList.remove("shake");
+    play("undo");
     paint();
     persist();
   }
@@ -401,7 +409,7 @@ export function mountMinesweeper(root: HTMLElement): () => void {
     e.stopPropagation();
   });
   boardEl.addEventListener("focus", (e) => {
-    // Not when it only gets focus back from the Appearance sheet.
+    // Not when it only gets focus back from the sheet the theme ball opens.
     if ((e.relatedTarget as Element | null)?.closest("dialog")) return;
     if (cursor < 0 && boardEl.matches(":focus-visible")) setCursor(0);
   });

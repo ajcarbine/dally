@@ -1,0 +1,14 @@
+Card recordings
+From Casino Audio 1.1, by Kenney Vleugels (Kenney.nl).
+
+This notice covers the recordings in this folder: every .wav file here. They are
+released under Creative Commons Zero (CC0), so they can be used for anything,
+with no credit needed. The license is at
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source: https://kenney.nl/assets/casino-audio, downloaded on December 26, 2026
+from https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+(kenney_casino-audio.zip, SHA-256
+f36250766ac5bc378c13708ddf12a23a8e54a3251f8d482c7536e51b5dbafa18).
+
+scripts/card-sounds.py cut each one short and evened out how loud they are.
