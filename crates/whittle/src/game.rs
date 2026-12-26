@@ -121,10 +121,12 @@ impl Game {
         (0..self.grid().totals.len()).map(|l| self.grid().remaining(&self.marks, l)).collect()
     }
 
-    /// Lines that can't make their total any more, because of what's crossed out
-    /// or what's marked as staying.
+    /// Lines with so much crossed out that what's left is under their total.
+    /// Marking what stays never counts, and nor does a missing factor: the
+    /// player can't see those at a glance, so they're for `mistakes`.
     pub fn clashes(&self) -> Vec<usize> {
-        (0..self.grid().totals.len()).filter(|&l| self.grid().split(&self.marks, l).is_none()).collect()
+        let totals = &self.grid().totals;
+        self.current().iter().zip(totals).enumerate().filter(|(_, (made, total))| made < total).map(|(l, _)| l).collect()
     }
 
     /// Squares marked the other way in the solution.

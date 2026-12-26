@@ -404,7 +404,7 @@ Place lights so that every open square is lit, and no light shines on another. A
 - **Play.**
   - Tap a square for a light, again to rule it out, and again to empty it. Hold it, or right-click, to go the other way. Several quick taps on one square are one undo.
   - Drag to rule out every empty dark square you pass over. Drag from one that's ruled out to clear them instead. Neither touches a light.
-  - Broken rules are marked: lights that shine on each other get an X, and a number with too many lights, or too few squares left for them, turns red and underlined. The wrong squares that Check finds get an X too.
+  - Broken rules are marked: lights that shine on each other get an X, and a number with too many lights, or too few squares left for them, turns red and tilts. The wrong squares that Check finds get an X too.
   - A number dims once it has all its lights. A 0 has them from the start, so it dims once every square around it is lit or ruled out.
   - Nothing on the board is animated until you solve it, so every tap shows at once.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
@@ -437,11 +437,11 @@ A grid of numbers, with a total for each row and column. Cross out numbers until
   - Drag to cross out every undecided number you pass over, or with the right button, to keep them. Drag from a square that's already marked to copy its mark instead. None of these replaces a mark.
   - Totals are above and to the left, where a hand on the board doesn't cover them. Under each is what its line makes now, without the numbers crossed out. Products from 10,000 up are shortened, as in 41K.
   - A total dims once it's reached. That doesn't prove the line is right, so it isn't marked as correct.
-  - A total turns red and underlined when its line can't make it any more: too much is crossed out, or the kept numbers are over it. When multiplying, that includes kept numbers that don't divide it, and a missing factor.
+  - A total turns red and tilts when too much is crossed out, so what's left is under it. Nothing else is marked. A wrong number kept isn't, since that's your own note, and when multiplying, neither is a missing factor. Check finds both.
   - Nothing on the board is animated until you solve it, so every tap shows at once.
   - Undo and redo are unlimited, cover Start over, and survive closing the app.
   - Hint works in steps: which line to look at, then why, then it marks the number if you ask. It suggests crossing out before keeping when both are as easy, since you might not mark what stays. The cross, or Esc, dismisses it.
-  - Check says whether any mark so far is wrong. Nothing is checked unless you ask, apart from totals that can't be made.
+  - Check says whether any mark so far is wrong. Nothing is checked unless you ask, apart from totals that are out of reach.
   - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
   - It's solved once the right numbers are crossed out. Keeping the rest is only for you. What stays then lights up from the last square, and everything else falls away.
   - Options cover the current totals, the dimming, the marks for broken rules, and which side the buttons sit on.

@@ -79,9 +79,11 @@
 .lu.wall { background: var(--lu-wall); color: #fff; cursor: default; }
 .lu b { font-size: 62cqh; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
 .lu.done b { opacity: 0.42; }
-/* A number with too many bulbs, or that can't get enough. */
+/* A number with too many bulbs, or that can't get enough.
+   As in Signpost: the tilt shows it without the color. */
+.lu b { transition: rotate 0.12s; }
 .lu.wall.clash { background: #a8001c; }
-.lu.wall.clash b { padding-bottom: 5cqh; border-bottom: 8cqh solid; }
+.lu.wall.clash b { rotate: 30deg; }
 
 /* An X from corner to corner of a bad square, as in Unruly. It reaches just past the edge to be
    sure to meet it, since squares are often a fraction of a pixel off. */

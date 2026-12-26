@@ -154,7 +154,7 @@
 .sp.taken:not(.bad, .sel) b { color: var(--sp-taken); opacity: 1; rotate: 30deg; }
 .sp.cursor { outline: 3px solid var(--ink); outline-offset: -3px; z-index: 1; }
 
-.sp.clash b { color: var(--sp-bad); text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.1em; }
+.sp.clash b { color: var(--sp-bad); rotate: 30deg; }
 .sp.wrong { background: color-mix(in srgb, var(--danger) 18%, var(--base)); }
 .sp.wrong::after { inset: 0; border: 3px solid var(--danger); }
 .sp.key { background: color-mix(in srgb, var(--gold) 26%, var(--base)); }
