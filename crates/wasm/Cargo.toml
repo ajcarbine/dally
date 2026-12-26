@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+dally-bridges = { path = "../bridges" }
 dally-corral = { path = "../corral" }
 dally-lightup = { path = "../lightup" }
 dally-loopy = { path = "../loopy" }

@@ -4,6 +4,7 @@ import { bubble } from "../bubble-sets";
 import { suits } from "../icons";
 import { light } from "../lights";
 import { face } from "../tiles";
+import { mountBridges } from "./bridges";
 import { mountCorral } from "./corral";
 import { mountHearts } from "./hearts";
 import { mountLightUp } from "./lightup";
@@ -31,6 +32,12 @@ export interface Game {
   /** Being tried out: its address works, but it isn't on the home screen. */
   unlisted?: boolean;
 }
+
+const bridgesArt = () => {
+  // One bridge, two, and an island that isn't finished yet.
+  const islands = [[0, 0, 3], [2, 0, 2], [0, 1.6, 4], [3.4, 1.6, 3]].map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r=".46"/><text x="${x}" y="${y + 0.2}">${n}</text>`);
+  return `<svg class="art-bridges" viewBox="-.55 -.55 4.5 2.7" aria-hidden="true"><path d="M0 0H2M-.13 0V1.6M.13 0V1.6M0 1.47H3.4M0 1.73H3.4"/>${islands.join("")}</svg>`;
+};
 
 const corralArt = () =>
   // One side is closed off, and a wall is on its way across the rest.
@@ -135,6 +142,7 @@ const windfallArt = () => {
 };
 
 export const GAMES: Game[] = [
+  { id: "bridges", name: "Bridges", art: bridgesArt, mount: mountBridges },
   { id: "corral", name: "Corral", art: corralArt, mount: mountCorral },
   { id: "hearts", name: "Hearts", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
   { id: "lightup", name: "Light Up", art: lightUpArt, mount: mountLightUp },

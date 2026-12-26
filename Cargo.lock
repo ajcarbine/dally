@@ -470,6 +470,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-bridges"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-corral"
 version = "0.1.0"
 dependencies = [
@@ -561,6 +568,7 @@ dependencies = [
 name = "dally-wasm"
 version = "0.1.0"
 dependencies = [
+ "dally-bridges",
  "dally-corral",
  "dally-lightup",
  "dally-loopy",

@@ -220,6 +220,10 @@ button { font: inherit; color: inherit; }
 .art-whittle i { width: 100%; aspect-ratio: 1; border-radius: 4px; font-style: normal; }
 .art-rubble { width: 58%; height: 88%; fill: var(--ink); }
 .art-rubble [class] { fill: var(--paint); }
+.art-bridges { width: 72%; }
+.art-bridges path { fill: none; stroke: var(--br-line); stroke-width: 0.12; }
+.art-bridges circle { fill: var(--open); stroke: var(--br-line); stroke-width: 0.07; }
+.art-bridges text { fill: var(--ink); font-size: 0.56px; font-weight: 750; text-anchor: middle; }
 .art-corral { width: 72%; fill: var(--ink); }
 .art-corral .field { fill: var(--open); }
 .art-corral .wall { fill: var(--co-wall); }

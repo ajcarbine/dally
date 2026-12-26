@@ -1,6 +1,6 @@
 import init from "./wasm/pkg/dally_wasm.js";
 
-export { Corral, LightUp, Loopy, Mahjong, Minesweeper, Rubble, Signpost, Solitaire, Sudoku, Tricks, Unequal, Unruly, Whittle, Windfall, type WindfallShot } from "./wasm/pkg/dally_wasm.js";
+export { Bridges, Corral, LightUp, Loopy, Mahjong, Minesweeper, Rubble, Signpost, Solitaire, Sudoku, Tricks, Unequal, Unruly, Whittle, Windfall, type WindfallShot } from "./wasm/pkg/dally_wasm.js";
 
 let ready: Promise<unknown> | null = null;
 

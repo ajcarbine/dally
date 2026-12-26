@@ -20,6 +20,7 @@ crates/
   whittle/       Pure-Rust game core: generator and explaining solver, game state, tests
   unequal/       Pure-Rust game core: generator and explaining solver, game state, tests
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
+  bridges/       Pure-Rust game core: generator and explaining solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -476,6 +477,35 @@ In Adjacent mode, there are bars instead of signs. A bar is between two squares 
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** As in Sudoku, with 1 up to the size of the grid.
 
+## Bridges
+
+Join all the islands together. An island's number says how many bridges it has. Bridges run straight across or up and down, never cross, and at most two join the same pair of islands.
+
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/bridges/src/{solver,generator}.rs` are Dally's own. A puzzle grows outward from one island, and a bridge is only added if the solver can still finish. Of a few it could add, it takes the one that leaves the most to think about. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of every board they make by brute force.
+- **Sizes.** 7×7, 8×11, and 10×14. The longer ones turn sideways on wide screens.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it. The original's hardest level doesn't need guessing either.
+  - Easy: one island at a time.
+  - Medium: also keeping the islands connected.
+  - Hard: also following what a bridge, or the lack of one, means for up to five islands.
+- **Telling them apart.** One bridge is a thick line, two are a pair of thinner ones, and a way that's ruled out has an X beside the island at each end. The X's are at the ends so that where two ways cross, it's clear which one they're for. In every theme, light and dark, bridges are at least 5:1 against the sea.
+- **Play.**
+  - Drag from an island to add a bridge that way. It doesn't have to reach the other side. Again adds the second, and once more clears them. Drag back to the island to change your mind.
+  - Or tap between two islands to step through one bridge, two, none, and clear. Hold, or right-click, to go the other way. Several quick taps in one place are one undo. If either island is a 1, two is skipped.
+  - Dragging with the right button marks that there's no bridge.
+  - While a finger or the mouse is on an island, the ways it could take another bridge are shaded.
+  - Bridges can't be drawn across each other. The one in the way turns red for a moment.
+  - Broken rules are marked: an island with too many bridges, or no room left for enough, turns red and tilts, and bridges that cut a group off from the rest turn red and thin. Mistakes that Check finds look like that too, and a wrong X turns red and heavier.
+  - An island dims once it has all its bridges.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app.
+  - Hint works in steps: where to look, then why, then it draws the bridge or rules it out if you ask. The islands it follows from are ringed. The tests check that they're enough on their own. The cross, or Esc, dismisses it.
+  - Check says whether anything so far is wrong. One bridge where there should be two isn't, only unfinished. Nothing is checked unless you ask, apart from the broken rules.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - It's solved once every bridge is in place. Ruling ways out is only for you. The islands then light up along the bridges, from the last one drawn.
+  - Options cover the marks for broken rules, the dimming, and which side the buttons sit on.
+- **Looking at boards.** `cargo run --release -p dally-bridges --example islands -- 1` prints a board of each kind with its solution, how long they take to make, and how often each kind of step comes up. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move between islands, Shift with an arrow steps through what's on the way there, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle. For screen readers, each island is read with its number, how many bridges it has, and what's on each side.
+
 ## Mahjong Solitaire
 
 Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
@@ -543,13 +573,13 @@ Each theme has its own card back for the card games: a trellis with all four sui
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
 4. Add an entry to the list in `web/src/games/index.ts`, with its name and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, Light Up, and Unequal are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, Light Up, Unequal, and Bridges are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 

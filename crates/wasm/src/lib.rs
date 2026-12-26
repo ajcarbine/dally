@@ -1,6 +1,7 @@
 //! WebAssembly bindings. Each game core gets a thin `#[wasm_bindgen]`
 //! wrapper here; the UI talks only to these.
 
+use dally_bridges as br;
 use dally_corral as co;
 use dally_lightup as lu;
 use dally_loopy as lp;
@@ -1897,4 +1898,128 @@ impl Corral {
         };
         self.game.advance(seconds).into_iter().map(number).collect()
     }
+}
+
+#[wasm_bindgen]
+pub struct Bridges {
+    game: br::Game,
+}
+
+#[wasm_bindgen]
+impl Bridges {
+    /// Sides are 5 to 16. Anything else gets a 7 by 7 board. `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(width: u8, height: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Bridges {
+        let level = br::Level::from_u8(level).unwrap_or(br::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = br::Game::new(width as usize, height as usize, level, seed).or_else(|| br::Game::new(7, 7, level, seed));
+        Bridges { game: game.expect("7 by 7 is in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Bridges> {
+        br::Game::load(data).map(|game| Bridges { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u8 {
+        self.game.grid().w as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u8 {
+        self.game.grid().h as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Each island's column, row, and number.
+    pub fn islands(&self) -> Vec<u8> {
+        self.game.grid().islands.iter().flat_map(|i| [i.x as u8, i.y as u8, i.number]).collect()
+    }
+    /// Each pair of islands that could be joined, left or upper one first, and the most bridges
+    /// they could have.
+    pub fn ways(&self) -> Vec<u8> {
+        self.game.grid().ways.iter().flat_map(|w| [w.ends[0] as u8, w.ends[1] as u8, w.most]).collect()
+    }
+    /// The ways that can't be used along with this one.
+    pub fn crosses(&self, way: u32) -> Vec<u32> {
+        self.game.grid().ways.get(way as usize).map_or(Vec::new(), |w| indices(w.crosses.clone()))
+    }
+    /// Each way: 0 to 2 bridges, or 3 if it's marked as having none.
+    pub fn board(&self) -> Vec<u8> {
+        self.game.board().to_vec()
+    }
+    /// Ways that a bridge crosses.
+    pub fn blocked(&self) -> Vec<u32> {
+        indices(self.game.blocked())
+    }
+    /// What breaks a rule: how many islands have a number that can't be right, those islands,
+    /// then the islands in groups that are cut off.
+    pub fn clashes(&self) -> Vec<u32> {
+        let br::Clashes { islands, cut_off } = self.game.clashes();
+        indices([vec![islands.len()], islands, cut_off].concat())
+    }
+    /// Ways with too many bridges, or marked as having none when they need some.
+    pub fn mistakes(&self) -> Vec<u32> {
+        indices(self.game.mistakes())
+    }
+
+    /// Put these on these ways, as one move. Does nothing if bridges would cross.
+    pub fn fill(&mut self, ways: &[u32], what: &[u8]) -> bool {
+        self.game.fill(&pairs(ways, what))
+    }
+    /// `fill` in place of the last move.
+    pub fn refill(&mut self, ways: &[u32], what: &[u8]) -> bool {
+        self.game.refill(&pairs(ways, what))
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Returns the ways that changed.
+    pub fn undo(&mut self) -> Vec<u32> {
+        indices(self.game.undo())
+    }
+    /// Returns the ways that changed.
+    pub fn redo(&mut self) -> Vec<u32> {
+        indices(self.game.redo())
+    }
+
+    /// The easiest next step, or undefined if solved or a way is wrong. As the reason, how many
+    /// ways, each way with what goes on it, how many islands it follows from, those islands, then
+    /// the ones that would be cut off. Reasons: 0 an island needs them, 1 a group's only way
+    /// out, 2 an island would be cut off without them, 3 by way of other islands.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|step| {
+            let ways = step.ways.iter().flat_map(|&(k, n)| [k, n as usize]).collect();
+            let group = step.group.iter().collect();
+            indices([vec![step.reason as usize, step.ways.len()], ways, vec![step.islands.len()], step.islands, group].concat())
+        })
+    }
+}
+
+fn pairs(ways: &[u32], what: &[u8]) -> Vec<(usize, u8)> {
+    ways.iter().map(|&k| k as usize).zip(what.iter().copied()).collect()
 }
