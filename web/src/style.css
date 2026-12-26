@@ -202,7 +202,8 @@ button { font: inherit; color: inherit; }
 .art-trick b { font-size: 15px; line-height: 1; font-weight: 800; }
 .art-trick svg { width: 55%; align-self: flex-end; }
 .art-signpost { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 60%; }
-.art-signpost i { position: relative; aspect-ratio: 1; border-radius: 6px; background: var(--open); font-style: normal; }
+.art-signpost i { position: relative; aspect-ratio: 1; border-radius: 6px; background: var(--sp-empty); box-shadow: inset 0 0 0 1px var(--line); font-style: normal; }
+.art-signpost .number { background: var(--sp-number); }
 .art-signpost b { position: absolute; left: 12%; top: 8%; font-size: 13px; line-height: 1; }
 .art-signpost svg { position: absolute; right: 9%; bottom: 9%; width: 50%; fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
 .art-signpost svg.used { opacity: 0.35; scale: 0.76; }
