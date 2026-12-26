@@ -1,0 +1,10 @@
+[package]
+name = "dally-bridges"
+description = "Bridges core: generator, explaining solver, and game state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

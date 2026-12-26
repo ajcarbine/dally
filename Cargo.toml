@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/solitaire", "crates/signpost", "crates/windfall", "crates/rubble", "crates/unruly", "crates/loopy", "crates/lightup", "crates/mahjong", "crates/tricks", "crates/corral", "crates/whittle", "crates/unequal", "crates/wasm", "src-tauri"]
+members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/solitaire", "crates/signpost", "crates/windfall", "crates/rubble", "crates/unruly", "crates/loopy", "crates/lightup", "crates/mahjong", "crates/tricks", "crates/corral", "crates/whittle", "crates/unequal", "crates/bridges", "crates/wasm", "src-tauri"]
 # Plain `cargo test`/`cargo build` skip the native shell (use `npm run tauri`).
-default-members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/solitaire", "crates/signpost", "crates/windfall", "crates/rubble", "crates/unruly", "crates/loopy", "crates/lightup", "crates/mahjong", "crates/tricks", "crates/corral", "crates/whittle", "crates/unequal", "crates/wasm"]
+default-members = ["crates/rng", "crates/minesweeper", "crates/sudoku", "crates/solitaire", "crates/signpost", "crates/windfall", "crates/rubble", "crates/unruly", "crates/loopy", "crates/lightup", "crates/mahjong", "crates/tricks", "crates/corral", "crates/whittle", "crates/unequal", "crates/bridges", "crates/wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -22,6 +22,10 @@ opt-level = 3
 
 # Every Solitaire deal is won before it's played, which takes a while in Spider.
 [profile.release.package.dally-solitaire]
+opt-level = 3
+
+# Bridges solves a puzzle again after each bridge it adds to it.
+[profile.release.package.dally-bridges]
 opt-level = 3
 
 # The generator tests are slow unoptimized. Debug assertions stay on.

@@ -1,0 +1,106 @@
+/* ---------- Colors ---------- */
+/* Out here on the root because the home screen's picture uses the line. */
+:root {
+  --br-line: color-mix(in srgb, var(--accent) 45%, var(--ink));
+  --br-bad: #c8102e;
+}
+[data-mode="dark"] {
+  --br-line: color-mix(in srgb, var(--accent) 55%, white);
+  --br-bad: #ff7b7b;
+}
+.bridges {
+  /* Bridges are at least 5:1 on this in every theme. */
+  --br-sea: color-mix(in srgb, var(--accent) 17%, var(--bg-2));
+  --br-hint: var(--gold);
+}
+/* These themes' highlights are too close to the bridges, or to the sea. */
+:is([data-theme="dalliance"], [data-theme="ember"]) .bridges { --br-hint: #1f7a8c; }
+:is([data-theme="dalliance"], [data-theme="ember"])[data-mode="dark"] .bridges { --br-hint: #4fc3d9; }
+:is([data-theme="ocean"], [data-theme="sage"]) .bridges { --br-hint: #b45309; }
+:is([data-theme="ocean"], [data-theme="sage"])[data-mode="dark"] .bridges { --br-hint: #fbbf24; }
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. --w and --h are the board's sides. */
+.br-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.br-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.br-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.br-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.br-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) {
+  /* The board sits low, nearer the thumb. */
+  .br-stage { margin-inline: -10px; place-items: end center; }
+}
+/* Wide: panel beside the board. bridges.ts uses the same query to turn long boards sideways. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .br-play {
+    --panel: 260px;
+    --board: minmax(0, min(860px, (100dvh - 78px) * var(--w) / var(--h)));
+    grid-template: minmax(0, 1fr) / var(--board) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .br-stage { height: 100%; }
+  .br-tools { grid-template-columns: repeat(3, 1fr); }
+  .bridges.left .br-play { grid-template-columns: var(--panel) var(--board); }
+  .bridges.left .br-panel { order: -1; }
+  .bridges .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Board ---------- */
+/* Everything drawn is in the board's own units, one to a square. */
+.br-board {
+  width: min(100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h);
+  border-radius: 14px; background: var(--br-sea);
+  touch-action: none; cursor: pointer; outline: none;
+}
+.br-way path { fill: none; stroke: var(--br-line); visibility: hidden; }
+.br-one { stroke-width: 0.13px; }
+.br-two { stroke-width: 0.1px; }
+/* Beside the islands, so where two ways cross, it's clear which is ruled out. */
+.br-none { stroke-width: 0.06px; stroke-linecap: round; }
+.br-way.n1 .br-one, .br-way.n2 .br-two, .br-way.n3 .br-none { visibility: visible; }
+
+/* Under a bridge: where one could go, the one being pointed at, and the one a hint is about. */
+.br-way .br-glow { stroke-width: 0.44px; }
+.br-way.open .br-glow { visibility: visible; stroke: color-mix(in srgb, var(--accent) 26%, transparent); }
+.br-way.near .br-glow { visibility: visible; stroke: color-mix(in srgb, var(--accent) 46%, transparent); }
+.br-way.key .br-glow { visibility: visible; stroke: color-mix(in srgb, var(--br-hint) 50%, var(--br-sea)); }
+
+/* Thinner, as well as red. */
+.br-way.bad path:not(.br-glow) { stroke: var(--br-bad); }
+.br-way.bad .br-one { stroke-width: 0.075px; }
+.br-way.bad .br-two { stroke-width: 0.055px; }
+.br-way.bad .br-none { stroke-width: 0.1px; }
+
+.br-island circle { fill: var(--open); stroke: var(--br-line); stroke-width: 0.055px; }
+/* The group is at the middle of the island, so that's what the number turns around. */
+.br-island text { font-size: 0.52px; font-weight: 750; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; transition: rotate 0.12s; }
+.br-island.dim text { opacity: 0.42; }
+.br-island.dim circle { fill: color-mix(in srgb, var(--open) 45%, var(--br-sea)); }
+.br-island.cut circle, .br-island.bad circle { stroke: var(--br-bad); }
+/* As in Signpost: the tilt shows it without the color. */
+.br-island.bad text { fill: var(--br-bad); rotate: 30deg; }
+.br-island.key circle { stroke: var(--br-hint); stroke-width: 0.12px; }
+.br-island.cursor circle { stroke: var(--ink); stroke-width: 0.14px; }
+
+/* The islands light up along the bridges, from the last one drawn. */
+.br-board.solved { cursor: default; }
+.br-board.solved .br-none { opacity: 0; transition: opacity 0.4s; }
+.br-board.solved .br-island circle { fill: color-mix(in srgb, var(--accent) 30%, var(--open)); animation: br-win 0.6s var(--d, 0ms) ease-out backwards; }
+.br-board.solved .br-island text { opacity: 0.6; }
+@keyframes br-win {
+  from { fill: var(--open); }
+  45% { fill: color-mix(in srgb, var(--accent) 80%, var(--open)); r: 0.47px; }
+}
+
+/* ---------- New puzzle ---------- */
+.bridges .br-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
+.bridges .br-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+@media (max-width: 520px) { .bridges .br-kind { margin-right: auto; } }
+.br-new .options-sheet { gap: 14px; }
+.br-new .segmented button { flex: 1; }
+
+/* ---------- Legend ---------- */
+.br-legend { grid-column: 1 / -1; margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.br-legend li { display: flex; align-items: center; gap: 12px; }
+.br-legend svg { flex: none; width: 66px; height: 28px; border-radius: 6px; background: var(--br-sea); }
+.br-legend b { flex: none; color: var(--ink); font-weight: 650; }
