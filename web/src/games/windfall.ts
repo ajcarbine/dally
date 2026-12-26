@@ -3,6 +3,7 @@ import { appearanceButton } from "../appearance";
 import { bubble, colorName } from "../bubble-sets";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Windfall, type WindfallShot } from "../wasm";
 
@@ -410,6 +411,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     const result = game.shoot(degrees);
     if (!result) return announce("No room there");
     const shot = read(result);
+    play("shoot");
     still();
     persist();
     quiet();
@@ -422,7 +424,23 @@ export function mountWindfall(root: HTMLElement): () => void {
     const above = game.down > down ? `. ${down < 0 ? "More bubbles" : "The ceiling"} came down` : last ? ". One more miss brings everything down" : "";
     announce(`${landed}${above}${now ? `. Next, ${bubbleName(now)}` : ""}`);
 
+    const cleared = shot.popped.length + shot.dropped.length;
+    /** The shot gets there. */
+    const hit = () => {
+      if (POWERS[color]?.name === "Bomb") play("burst");
+      else play(!shot.clears ? "stick" : cleared < 6 ? "pop" : "pops");
+      if (shot.freed.length) play("catch");
+    };
+    /** What it leads to, once everything has settled. */
+    const after = () => {
+      if (game.solved) play("win");
+      else if (game.stuck) play("lost");
+      else if (game.down > down) play("thud");
+    };
+
     if (reducedMotion()) {
+      hit();
+      after();
       report();
       named(shot.freed);
       return paint();
@@ -431,6 +449,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     let running: Animation[] = [];
     settle = () => {
       settle = null;
+      after();
       running.forEach((a) => a.cancel());
       moving.replaceChildren();
       report();
@@ -481,6 +500,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     const squeeze = moving.querySelector(".bubble")!.animate(shape, timing);
 
     then([flight, squeeze], () => {
+      hit();
       const land = () => {
         settle?.();
         bringDown(down, last);
@@ -536,6 +556,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     settle?.();
     if (game.stuck || !game.loadPower(power)) return;
     quiet();
+    play("note");
     announce(`Next, ${bubbleName(power)}`);
     paint();
     persist();
@@ -546,6 +567,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     if (game.stuck || !game.swap()) return;
     quiet();
     report();
+    play("note");
     announce(`Next, ${bubbleName(upNext()[0])}`);
     paint();
     persist();
@@ -555,6 +577,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     settle?.();
     const from = game.down;
     if (!move()) return;
+    play("undo");
     gains.replaceChildren();
     quiet();
     report();

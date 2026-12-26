@@ -4,10 +4,12 @@ import { GAMES } from "./games";
 import { renderHome } from "./home";
 import { renderLicenses } from "./licenses";
 import { initWasm } from "./wasm";
+import { initSound } from "./sound";
 import { initTheme } from "./theme";
 import { isStale, startUpdates } from "./update";
 
 initTheme();
+initSound();
 initAppearance();
 
 // Dally no longer keeps best times; clear any left from earlier versions.

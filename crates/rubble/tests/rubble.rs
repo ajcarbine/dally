@@ -134,7 +134,8 @@ impl Player {
             }
             let returned = coming.is_some_and(|c| now.iter().any(|n| n.1 < c.1 && n.1 > LINE && (n.0 - c.0).abs() < 0.8));
             played.returns += returned as u32;
-            let broke = events.iter().any(|e| !matches!(e, Event::Hit(_, Some(b)) if b.kind == Kind::Solid));
+            let solid = |e: &Event| matches!(e, Event::Hit(_, Some(b)) if b.kind == Kind::Solid);
+            let broke = events.iter().any(|e| !matches!(e, Event::Bounced(_)) && !solid(e));
             idle = if broke || returned || !g.flying() { 0.0 } else { idle + FRAME };
             played.idle = played.idle.max(idle);
         }
@@ -643,6 +644,35 @@ fn bursts_hit_the_bricks_around_them() {
     assert_eq!((left(4, 4), left(2, 3), left(3, 5)), (Some(1), None, Some(1)));
     assert_eq!((left(2, 0), left(1, 8)), (Some(3), Some(1)));
     assert!(events.len() >= 8);
+}
+
+#[test]
+fn says_when_the_paddle_returns_a_ball() {
+    let mut g = board(0, &["", "3333333333"], &[], 4.5);
+    let (mut falling, mut turns, mut bounces, mut spots) = (false, 0, 0, Vec::new());
+    while g.flying() && bounces < 5 {
+        let before = ball(&g).1;
+        for e in g.advance(1.0 / 240.0 + 1e-9) {
+            if let Event::Bounced(spot) = e {
+                bounces += 1;
+                let side = ball(&g).0 - g.paddle().0;
+                assert!(spot as f64 * side >= 0.0 && spot.abs() <= 100, "{spot} when it's {side} from the middle");
+                spots.push(spot);
+            }
+        }
+        if !g.flying() {
+            break;
+        }
+        let (x, y) = ball(&g);
+        // It can still end up lower in the step when it's returned.
+        turns += (falling && y < before && y > LINE) as usize;
+        falling = y > before;
+        assert!(bounces == turns || bounces == turns + 1, "{bounces} bounces and {turns} turns");
+        // Off to one side, then the other.
+        g.steer(if bounces % 2 == 0 { x + 0.6 } else { x - 0.6 });
+    }
+    assert_eq!(bounces, 5);
+    assert!(spots.iter().any(|&s| s < -20) && spots.iter().any(|&s| s > 20), "{spots:?}");
 }
 
 #[test]

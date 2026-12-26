@@ -568,15 +568,25 @@ Card games for you and three computer players: West, North, and East. They share
 
 ## Themes
 
-Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Appearance, which opens from the ball in the theme's colors at the top right of the home screen and every game.
+Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Look and sound, which opens from the ball in the theme's colors at the top right of the home screen and every game.
 
 Each theme has its own card back for the card games: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
+
+## Sound
+
+Dally can play short, quiet sounds for the things you do. They're off until you turn them on under Look and sound, with one switch for all of Dally. Every game has them.
+
+- **One shared set.** `SOUNDS` in `web/src/sound.ts` lists every sound. Most are made in code with Web Audio, as a few tones or bursts of noise, so there's nothing to download or license. The pitch varies slightly each time.
+- **Cards are recordings.** They're from Kenney's Casino Audio pack, which is CC0 (see the [notice](web/src/card-sounds/LICENSE)). `scripts/card-sounds.py` trims them, so they play right away. Dealing plays ten in a row, never quite the same way twice.
+- **Playing one.** Call `play` where a move is made, not where the board is drawn, since undoing and resuming draw it too. The same sound twice within 45 ms plays once, so many things at once don't pile up. In a puzzle that marks broken rules, `moveSounds` plays the move, or `wrong` if it adds a mark.
+- **Never the only sign.** Sound tells you nothing the screen doesn't. A mistake has its own sound only if the board marks it, such as a repeated digit in Sudoku or a bulb lit by another in Light Up. Any other wrong move sounds like a right one, since finding those is what Check is for. A move that isn't allowed makes no sound.
+- **Phones.** Dally asks iPhones to mix its sounds with music that's already playing, and to follow the silent switch. A web page can't tell when an Android phone is on silent, so there the media volume is what counts.
 
 ## Adding a game
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do.
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
@@ -595,7 +605,7 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
 - **The icon.** Dally's icon, in `src-tauri/icons/`, `web/public/icon.svg`, and `web/public/icons/`, is © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](src-tauri/icons/LICENSE) there says how to build without it.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
-- **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above) and any fonts that get bundled (SIL Open Font License).
+- **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above), the card recordings in `web/src/card-sounds/` (CC0, by [Kenney](https://kenney.nl/assets/casino-audio)), and any fonts that get bundled (SIL Open Font License).
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 

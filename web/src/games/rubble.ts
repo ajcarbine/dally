@@ -2,6 +2,7 @@ import "./rubble.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Rubble } from "../wasm";
 
@@ -17,6 +18,9 @@ const POWERS: Record<number, { name: string; mark: string }> = {
   3: { name: "Three balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
   4: { name: "Bricks raised", mark: `<rect x="-25" y="-26" width="50" height="9" rx="2"/><path d="M0-14L20 7H8v18H-8V7h-12z"/>` },
 };
+
+/** The pitch for where a ball comes down on the paddle: low at the left end (0), and high at the right (200). */
+const bounce = (spot: number) => 1.5 ** ((spot - 100) / 100);
 
 /** Corners of a hexagon, from the right and clockwise. */
 const corners = (r: number) => [0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((i * Math.PI) / 3), r * Math.sin((i * Math.PI) / 3)]);
@@ -237,6 +241,8 @@ export function mountRubble(root: HTMLElement): () => void {
   function hit(set: (HTMLElement | null)[], i: number, left: number) {
     const el = set[i];
     if (!el) return;
+    const burst = el.classList.contains("burst");
+    play(burst && !left ? "burst" : el.classList.contains("solid") ? "clink" : left ? "tap" : "smash");
     if (left) {
       face(el, left);
       if (!reducedMotion()) el.animate([{ filter: "brightness(1.35)" }, { filter: "none" }], { duration: 160, easing: "ease-out" });
@@ -246,7 +252,6 @@ export function mountRubble(root: HTMLElement): () => void {
     const x = set === bricks ? i % WIDTH : now[3 * i + 2];
     const y = game.depth + rowY(set === bricks ? Math.floor(i / WIDTH) : now[3 * i + 1]);
     const color = getComputedStyle(el).backgroundColor;
-    const burst = el.classList.contains("burst");
     if (!el.classList.contains("solid")) lightFrom(x + 0.5, y + ROW / 2 + TOP);
     el.remove();
     set[i] = null;
@@ -461,7 +466,8 @@ export function mountRubble(root: HTMLElement): () => void {
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
       for (let i = 0; i < events.length; i += 3) {
         const [what, which, left] = events.subarray(i, i + 3);
-        if (what === 2) caught(which, width);
+        if (what === 3) play("paddle", bounce(which));
+        else if (what === 2) caught(which, width);
         else hit(what ? movers : bricks, which, left);
       }
       if (!game.flying) stopped(paddle);
@@ -476,6 +482,7 @@ export function mountRubble(root: HTMLElement): () => void {
   /** Say what it was, for long enough to learn the symbols. `width` is how wide the paddle was. */
   function caught(power: number, width: number) {
     const { name } = POWERS[power];
+    play("catch");
     say(name);
     clearTimeout(naming);
     naming = window.setTimeout(() => {
@@ -499,6 +506,7 @@ export function mountRubble(root: HTMLElement): () => void {
     held.clear();
     aim = 0;
     report();
+    play(game.solved ? "win" : "lost");
     if (!done()) {
       announce(`Ball lost. ${game.balls} left`);
       if (!reducedMotion()) {
@@ -514,6 +522,7 @@ export function mountRubble(root: HTMLElement): () => void {
   const turn = (degrees: number) => (aim = Math.max(-LIMIT, Math.min(LIMIT, degrees)));
   function launch() {
     if (!game.launch(aim ?? 0)) return;
+    play("paddle");
     say("");
     paint();
     wake();

@@ -220,6 +220,7 @@ export function mountUnequal(root: HTMLElement): () => void {
     explain,
     opened: drawSigns,
     paint: (game, hint, options) => paintSigns(game, hint, options.clashes),
+    broken: (i) => signs.some((ends, k) => broken.has(k) && ends.includes(i)),
     about,
     clicked(target, start, game) {
       const b = target.closest<HTMLElement>(".uq-kind, .uq-new button:not([data-act])");

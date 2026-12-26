@@ -5,6 +5,7 @@ import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { cardElement, short, spoken, strength, suitOf } from "../cards";
 import { icons } from "../icons";
+import { play as playSound, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Tricks } from "../wasm";
 
@@ -330,6 +331,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   function newGame() {
     // Never ask "are you sure?"; just make it easy to go back.
     open(new Tricks(rules.spades, options.short, ...randomSeed()), game?.canUndo && game.phase !== OVER ? game.save() : null);
+    playSound("deal");
   }
 
   /* ---------- Messages ---------- */
@@ -397,12 +399,14 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   /** Call after any move, with who made it. */
   function moved(seat: number, before: number) {
     if (before === PLAY) {
+      playSound("card");
       const now = game.trick();
       linger = !now.length;
       const flat = linger ? game.lastTrick() : now;
       if (seat) log(`${NAMES[seat]}: ${spoken(flat.at(-1)!)}`);
       if (linger) log(`${NAMES[game.taker]} took the trick`);
     } else if (before === BID && seat) {
+      playSound("place");
       log(`${NAMES[seat]} bid ${game.bids()[seat] || "nil"}`);
     }
   }
@@ -420,6 +424,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   function sweep() {
     linger = false;
     paint();
+    if (game.phase === OVER) playSound(game.winners().includes(0) ? "win" : "lost");
     carryOn();
   }
 
@@ -478,6 +483,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   function pass() {
     const cards = Uint8Array.from(picks);
     if (!game.pass(cards)) return;
+    playSound("card");
     picks.clear();
     cursor = -1;
     did(true);
@@ -485,18 +491,21 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
 
   function bid(n: number) {
     if (!yours() || !game.bid(n)) return;
+    playSound("place");
     cursor = -1;
     did(true);
   }
 
   function deal() {
     if (game.phase !== SCORED || !game.deal()) return;
+    playSound("deal");
     settle();
     did(true);
   }
 
-  function travel(go: () => boolean) {
+  function travel(go: () => boolean, sound: Sound = "undo") {
     if (!go()) return;
+    playSound(sound);
     settle();
     did(true);
   }
@@ -575,7 +584,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
       case "redo": redo(); break;
       case "hint": showHint(); break;
       case "new": newGame(); break;
-      case "restart": dialog.close(); travel(() => game.restart()); break;
+      case "restart": dialog.close(); travel(() => game.restart(), "deal"); break;
     }
   });
   // Whether to wait for a tap may have changed.

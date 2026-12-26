@@ -3,6 +3,7 @@ import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { cardElement, short, spoken, suitOf } from "../cards";
 import { icons, suits } from "../icons";
+import { play as playSound, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Solitaire } from "../wasm";
 import { pictures } from "./solitaire-pictures";
@@ -408,10 +409,15 @@ export function mountSolitaire(root: HTMLElement): () => void {
     persist();
   }
 
+  function redeal() {
+    open(deal(family));
+    playSound("deal");
+  }
+
   function newGame() {
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.won ? game.save() : null;
-    open(deal(family));
+    redeal();
     if (!previous) return;
     say("New game dealt.", {
       label: "Go back",
@@ -431,6 +437,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (old && !old.won) return open(old);
     old?.free();
     open(deal(f));
+    playSound("deal");
   }
 
   /* ---------- Moves ---------- */
@@ -442,8 +449,9 @@ export function mountSolitaire(root: HTMLElement): () => void {
     else say("");
   }
 
-  function changed(ok: boolean) {
+  function changed(ok: boolean, sound: Sound = "card") {
     if (!ok) return false;
+    playSound(sound);
     held = hint = null;
     if (cursor) cursor.count = 1;
     paint();
@@ -462,7 +470,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   function draw() {
     // Keep a card picked while looking through the stock for its match.
     const picked = held && isSpot(held.from) ? held : null;
-    const ok = changed(game.draw());
+    const ok = changed(game.draw(), family === "spider" ? "deal" : "card"); // ten at once
     if (ok && picked) {
       held = picked;
       mark();
@@ -470,8 +478,8 @@ export function mountSolitaire(root: HTMLElement): () => void {
     if (!ok && family === "spider" && piles[STOCK].length) say("Fill the empty columns before dealing.");
     return ok;
   }
-  const undo = () => changed(game.undo());
-  const redo = () => changed(game.redo());
+  const undo = () => changed(game.undo(), "undo");
+  const redo = () => changed(game.redo(), "undo");
 
   /** Send cards wherever makes most sense. */
   function send({ from, count }: Grip) {
@@ -491,6 +499,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   const act = (grip: Grip) => (family === "pyramid" ? pair(grip) : void send(grip));
 
   function celebrate() {
+    playSound("win");
     stopAuto();
     comment();
     if (still.matches) return;
@@ -528,7 +537,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
 
   /* ---------- Help ---------- */
   function rewind() {
-    if (changed(game.rewind())) say("You can still win from here.");
+    if (changed(game.rewind(), "undo")) say("You can still win from here.");
   }
 
   /** Back to how things were before asking. */
@@ -701,7 +710,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
       case "redo": redo(); break;
       case "hint": nextHint(); break;
       case "new": newGame(); break;
-      case "restart": dialog.close(); changed(game.restart()); break;
+      case "restart": dialog.close(); changed(game.restart(), "deal"); break;
     }
   });
 
@@ -710,7 +719,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
     suitChoice = choice;
     store(SUITS_KEY, String(choice));
     markSuits();
-    if (family === "spider" && !game.canUndo) return open(deal(family));
+    if (family === "spider" && !game.canUndo) return redeal();
     say(`Your next Spider deal will have ${SUIT_WORDS[choice]}.`);
   }
   const markSuits = () =>
@@ -720,7 +729,7 @@ export function mountSolitaire(root: HTMLElement): () => void {
   bindOptions(dialog, OPTIONS_KEY, options, (name) => {
     if (name === "right") return fit();
     // Changing the draw partway would break the promise that the deal can be won.
-    if (family === "klondike" && !game.canUndo) return open(deal(family));
+    if (family === "klondike" && !game.canUndo) return redeal();
     say(`Your next Klondike deal will draw ${options.three ? "three" : "one"}.`);
   });
 

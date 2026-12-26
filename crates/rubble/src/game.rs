@@ -109,6 +109,9 @@ pub enum Event {
     HitMover(usize, Option<Brick>),
     /// The paddle caught a power-up.
     Caught(Power),
+    /// A ball came down on the paddle, and went back up. This is where it hit,
+    /// from -100 at the left end to 100 at the right.
+    Bounced(i8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -410,6 +413,11 @@ impl Game {
             if self.meets_paddle(b, from) {
                 let landed = b.vy > 0.0;
                 *b = self.returned(*b, from);
+                if landed {
+                    let half = self.width() / 2.0 + RADIUS;
+                    let spot = ((b.x - self.paddle) / half).clamp(-1.0, 1.0);
+                    events.push(Event::Bounced((spot * 100.0).round() as i8));
+                }
                 if landed && (alone || self.since == APART) {
                     self.bounce();
                 }

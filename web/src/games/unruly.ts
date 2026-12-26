@@ -2,6 +2,7 @@ import "./unruly.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { moveSounds, play, type Sound } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, ripple, store } from "../ui";
 import { randomSeed, Unruly } from "../wasm";
 
@@ -256,6 +257,8 @@ export function mountUnruly(root: HTMLElement): () => void {
 
   /* ---------- Saving ---------- */
   const persist = () => store(SAVE_KEY, toB64(game.save()));
+  /** Plays a move's sound, once it's been made. */
+  const sounds = moveSounds(() => game.clashes(), () => options.clashes);
 
   function load(key: string): Unruly | undefined {
     try {
@@ -284,6 +287,7 @@ export function mountUnruly(root: HTMLElement): () => void {
     build();
     paint();
     persist();
+    sounds();
   }
 
   function newGame(colors = count, k = sizeOf(game), level = game.level) {
@@ -349,14 +353,16 @@ export function mountUnruly(root: HTMLElement): () => void {
 
   /* ---------- Moves ---------- */
   /** `at` is the square that changed, or one of them. */
-  function changed(at = 0) {
+  function changed(at: number, sound: Sound) {
     quiet();
     if (game.solved) {
       ripple(cells, w, at);
       say("Solved!");
+      play("win");
     }
     paint();
     persist();
+    sounds(sound);
   }
 
   let lastTap: { cell: number; at: number } | null = null;
@@ -372,7 +378,7 @@ export function mountUnruly(root: HTMLElement): () => void {
     const moved = again ? game.refill([i], color) : game.fill([i], color);
     if (before === color) return;
     lastTap = moved ? { cell: i, at: now } : null;
-    changed(i);
+    changed(i, color ? "place" : "erase");
     if (keys) announce(color ? name(color) : "Empty");
   }
 
@@ -382,7 +388,7 @@ export function mountUnruly(root: HTMLElement): () => void {
   function step(move: () => Uint32Array) {
     lastTap = null;
     const touched = move();
-    if (touched.length) changed(touched[0]);
+    if (touched.length) changed(touched[0], "undo");
   }
   const undo = () => step(() => game.undo());
   const redo = () => step(() => game.redo());
@@ -400,7 +406,7 @@ export function mountUnruly(root: HTMLElement): () => void {
         run: () => {
           lastTap = null;
           game.clearMistakes();
-          changed();
+          changed(0, "erase");
         },
       });
     }
@@ -514,7 +520,7 @@ export function mountUnruly(root: HTMLElement): () => void {
     if (held) return;
     if (!moved) return cycle(from, 1);
     lastTap = null;
-    if (over.size && game.fill(Uint32Array.from(over), color)) changed([...over].pop());
+    if (over.size && game.fill(Uint32Array.from(over), color)) changed([...over].pop()!, color ? "place" : "erase");
     else paint();
   });
   boardEl.addEventListener("pointercancel", () => {
@@ -553,7 +559,7 @@ export function mountUnruly(root: HTMLElement): () => void {
       case "restart":
         dialog.close();
         lastTap = null;
-        if (game.restart()) changed();
+        if (game.restart()) changed(0, "undo");
         break;
     }
   });
