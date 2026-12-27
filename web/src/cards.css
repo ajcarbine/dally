@@ -2,6 +2,8 @@
 
 /* Playing cards, for every card game. The table around them sets --w and --h. */
 .playing-card {
+  /* How large the number in the corner is. */
+  --rank: min(var(--w) * 0.48, max(var(--w) * 0.32, 21px));
   --card-edge: color-mix(in srgb, var(--ink) 22%, var(--open));
   position: absolute; top: 0; left: 0;
   width: var(--w); height: var(--h);
@@ -16,11 +18,10 @@
 }
 .playing-card.red .card-side { color: var(--n3); }
 .card-side > * { pointer-events: none; }
-/* The corner is all that shows in a column. */
-.card-side span { position: absolute; top: 4.5%; left: 8%; right: 8%; display: flex; align-items: center; justify-content: space-between; }
-.card-side b { font-size: min(var(--w) * 0.48, max(var(--w) * 0.32, 21px)); line-height: 1; font-weight: 750; letter-spacing: -0.06em; }
+/* The corner is all that shows in a column. It's over the art, so a Q keeps its tail. */
+.card-side span { position: absolute; z-index: 1; top: 4.5%; left: 8%; right: 8%; display: flex; align-items: center; justify-content: space-between; }
+.card-side b { font-size: var(--rank); line-height: 1; font-weight: 750; letter-spacing: -0.06em; }
 .card-side span svg { width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.27); flex: none; }
-.card-side > svg { position: absolute; left: 24%; bottom: 8%; width: 52%; }
 
 /* The back: the theme's drawing, in its colors, inside a plain edge. See card-backs/index.css. */
 .playing-card.down .card-side::before, .playing-card.down .card-side::after {

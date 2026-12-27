@@ -1,0 +1,23 @@
+/* Card fronts, below the corner. --rank is the height of the corner's number: see cards.css.
+   The drawings of the face cards and aces are © We Deftly LLC, all rights reserved, and not
+   under the MIT license: see LICENSE in this folder. */
+.card-side > svg {
+  --art-top: calc(var(--h) * 0.08 + var(--rank));
+  position: absolute; left: 6%; width: 88%;
+  top: var(--art-top); height: calc(var(--h) * 0.955 - var(--art-top));
+}
+.card-side > .pips { left: 0; width: 100%; height: calc(var(--h) * 0.985 - var(--art-top)); }
+
+/* ---------- Aces and face cards ---------- */
+/* Cut paper: shapes in the suit's color, with details cut out of them, and a little gold. */
+.cut { --gilt: #c8922e; overflow: visible; }
+[data-mode="dark"] .cut { --gilt: #e0aa3e; }
+.cut .i, .cut .is { fill: currentColor; }
+.cut .p, .cut .ps { fill: var(--open); }
+.cut .c, .cut .cs { fill: var(--gilt); }
+/* A thin gap around whatever lies over something else. */
+.cut .gap { stroke: var(--open); stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke; }
+.cut .gap2 { fill: none; stroke: var(--open); stroke-width: 1.2; }
+.cut .v { fill: none; stroke: var(--open); stroke-width: 2.6; stroke-linecap: round; }
+/* Low enough that no crown or feather pokes out in a column, where it would be only a speck. */
+.card-side > .cut { --art-top: calc(var(--h) * 0.055 + var(--rank) * 1.35); height: calc(var(--h) * 0.97 - var(--art-top)); }
