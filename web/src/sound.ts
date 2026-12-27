@@ -1,10 +1,13 @@
-// Sounds for the things you do, which all the games share. They're made in code, so there's
-// nothing to download or license, apart from cards, which are recordings (see card-sounds/). A game plays a sound where a move is made, not where the board is
-// drawn. A mistake only sounds different if the board marks it. Otherwise it would give away what
-// Check is for.
+// Plays the sounds in sounds.ts, in the theme's version if it has one. A game plays a sound where
+// a move is made, not where the board is drawn. A mistake only sounds different if the board
+// marks it. Otherwise it would give away what Check is for.
 //
 // Sound is off until it's turned on, and the choice is kept on the device.
+import { between, SOUNDS, THEMED, type Noise, type Part, type Recording, type Sound } from "./sounds";
+import { appearance, type ThemeName } from "./theme";
 import { store } from "./ui";
+
+export type { Sound };
 
 const KEY = "dally.sound";
 /** The same sound again sooner than this is left out, so many at once make one. */
@@ -14,153 +17,22 @@ const STRAY = 0.035;
 /** A sound that would start later than this is dropped instead. */
 const LATE_MS = 250;
 const VOLUME = 0.5;
+/**
+ * How far ahead a sound is set to start, in seconds. One set for right now is already late by the
+ * time it plays, so it starts partway up, with a click.
+ */
+const AHEAD = 0.015;
 
-const FILTERS = { noise: "bandpass", rumble: "lowpass", hiss: "highpass" } as const;
-
-/** One part of a sound. Times are in seconds, and pitches in hertz. */
-interface Tone {
-  /** A steady wave, or noise with only what's around `from` let through, below it, or above it. */
-  wave: OscillatorType | keyof typeof FILTERS;
-  from: number;
-  /** Where the pitch slides to by the end. */
-  to?: number;
-  length: number;
-  loud: number;
-  at?: number;
-  /** How long it takes to reach full volume. */
-  rise?: number;
-}
-/** Any one of the recordings of this kind. */
-interface Recording {
-  recording: "place" | "slide";
-  loud: number;
-  at?: number;
-}
-type Part = Tone | Recording;
-
-const notes = (pitches: number[], apart: number, length: number, loud: number): Part[] =>
-  pitches.map((from, i) => ({ wave: "sine", from, length, loud, at: i * apart }));
-
-const between = (least: number, most: number) => least + Math.random() * (most - least);
-
-/** Cards going down one after another, not quite evenly, and the last one a little firmer. */
-function dealt(): Recording[] {
-  const cards = 10;
-  let at = 0;
-  return Array.from({ length: cards }, (_, i) => {
-    const last = i === cards - 1;
-    if (last) at += 0.05;
-    const card: Recording = { recording: last ? "place" : "slide", loud: last ? 1 : between(0.45, 0.75), at };
-    at += between(0.055, 0.085);
-    return card;
-  });
-}
-
-/** Two hard tiles touching. */
-function clack(at = 0, loud = 1): Tone[] {
-  const bright = between(0.9, 1.12);
-  return [
-    { wave: "noise", from: 2500 * bright, length: 0.022, loud: 1.4 * loud, at, rise: 0.001 },
-    { wave: "sine", from: 1240 * bright, to: 1130 * bright, length: 0.06, loud: 0.36 * loud, at, rise: 0.001 },
-    { wave: "rumble", from: 600, to: 300, length: 0.035, loud, at, rise: 0.001 },
-  ];
-}
-
-/** Tiles being mixed. */
-const clatter = () => Array.from({ length: 16 }, (_, i) => clack(i * 0.045 + between(0, 0.04), between(0.25, 0.7))).flat();
-
-/** Bubbles going one after another, each a little higher. */
-const pops = (count: number) => (): Tone[] =>
-  Array.from({ length: count }, (_, i) => {
-    const from = 380 * 1.09 ** i * between(0.95, 1.05);
-    return { wave: "sine", from, to: from * 2.1, length: 0.06, loud: 0.4, at: i * 0.028 };
-  });
-
-const SOUNDS = {
-  /* For any game */
-  place: [
-    { wave: "sine", from: 540, to: 430, length: 0.09, loud: 0.5 },
-    { wave: "noise", from: 1800, length: 0.02, loud: 0.35 },
-  ],
-  note: [{ wave: "sine", from: 860, to: 780, length: 0.05, loud: 0.24 }],
-  link: [
-    { wave: "triangle", from: 392, length: 0.08, loud: 0.32 },
-    { wave: "triangle", from: 587.33, length: 0.13, loud: 0.35, at: 0.045 },
-  ],
-  erase: [{ wave: "sine", from: 400, to: 250, length: 0.09, loud: 0.4 }],
-  undo: [{ wave: "sine", from: 300, to: 390, length: 0.08, loud: 0.34 }],
-  // Two low notes that rub against each other.
-  wrong: [
-    { wave: "triangle", from: 208, to: 165, length: 0.17, loud: 0.42 },
-    { wave: "triangle", from: 221, to: 175, length: 0.17, loud: 0.36 },
-    { wave: "noise", from: 700, length: 0.025, loud: 0.4 },
-  ],
-  // Starts just after the move that did it.
-  win: notes([523.25, 659.25, 783.99, 1046.5], 0.095, 0.42, 0.32).map((p) => ({ ...p, at: p.at! + 0.1 })),
-
-  /* Squares */
-  open: [
-    { wave: "noise", from: 1100, length: 0.045, loud: 0.5 },
-    { wave: "sine", from: 620, to: 560, length: 0.05, loud: 0.22 },
-  ],
-  sweep: [{ wave: "noise", from: 600, to: 2400, length: 0.3, loud: 1.1, rise: 0.05 }],
-  mine: [
-    // A crack, the blast, and a rumble that dies away.
-    { wave: "hiss", from: 1500, length: 0.05, loud: 0.5, rise: 0.001 },
-    { wave: "rumble", from: 2600, to: 110, length: 0.6, loud: 0.9, rise: 0.004 },
-    { wave: "rumble", from: 420, to: 70, length: 1.3, loud: 0.9, rise: 0.08 },
-    { wave: "sine", from: 150, to: 32, length: 0.55, loud: 0.7 },
-    // Two notes falling together, out of tune.
-    { wave: "sawtooth", from: 196, to: 49, length: 0.7, loud: 0.09, at: 0.03 },
-    { wave: "sawtooth", from: 208, to: 46, length: 0.7, loud: 0.09, at: 0.03 },
-  ],
-
-  /* Cards */
-  card: [{ recording: "place", loud: 1 }],
-  deal: dealt,
-
-  /* Tiles */
-  tile: () => clack(0, 0.6),
-  match: () => [...clack(), ...clack(0.07, 0.8)],
-  tiles: clatter,
-
-  /* Bubbles */
-  shoot: [
-    { wave: "sine", from: 240, to: 520, length: 0.09, loud: 0.34 },
-    { wave: "noise", from: 900, to: 2200, length: 0.1, loud: 0.3, rise: 0.02 },
-  ],
-  stick: [{ wave: "sine", from: 330, to: 270, length: 0.07, loud: 0.4 }],
-  pop: pops(3),
-  pops: pops(8),
-  thud: [
-    { wave: "rumble", from: 700, to: 110, length: 0.2, loud: 0.9 },
-    { wave: "triangle", from: 150, to: 75, length: 0.18, loud: 0.5 },
-  ],
-
-  /* Balls and bricks */
-  paddle: [{ wave: "triangle", from: 260, to: 220, length: 0.08, loud: 0.42 }],
-  tap: [{ wave: "triangle", from: 500, to: 460, length: 0.06, loud: 0.32 }],
-  smash: [
-    { wave: "triangle", from: 660, to: 520, length: 0.1, loud: 0.32 },
-    { wave: "noise", from: 1500, to: 700, length: 0.08, loud: 0.34 },
-  ],
-  clink: [
-    { wave: "sine", from: 1480, length: 0.09, loud: 0.16 },
-    { wave: "sine", from: 2230, length: 0.06, loud: 0.08 },
-  ],
-  burst: [
-    { wave: "noise", from: 700, to: 160, length: 0.3, loud: 0.9 },
-    { wave: "sine", from: 170, to: 60, length: 0.26, loud: 0.6 },
-  ],
-  catch: notes([587.33, 880], 0.07, 0.16, 0.28),
-  lost: [{ wave: "triangle", from: 330, to: 130, length: 0.34, loud: 0.4 }],
-} satisfies Record<string, Part[] | (() => Part[])>;
-
-export type Sound = keyof typeof SOUNDS;
-export const ALL = Object.keys(SOUNDS) as Sound[];
+const FILTERS: Record<Noise, BiquadFilterType> = { noise: "bandpass", rumble: "lowpass", hiss: "highpass" };
 
 /* ---------- Making them ---------- */
 const buffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/**
+ * Flattens the peaks of whatever's pushed into it. The curve covers a drive of 4 at full
+ * volume, and anything past that is flat already.
+ */
+const SQUARED = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 4));
 
 /** Two seconds of noise. Every noisy part plays some of it, from anywhere in it. */
 function whiteNoise(ctx: BaseAudioContext) {
@@ -199,14 +71,24 @@ function another(kind: Recording["recording"]) {
   return next;
 }
 
+/** Swells and dips at random, by up to `depth`, the way a blast churns. */
+function roiling(ctx: BaseAudioContext, depth: number, start: number, length: number) {
+  const churn = ctx.createGain();
+  const turns = Float32Array.from({ length: Math.max(3, Math.ceil(length * 22)) }, () => 1 - depth * Math.random());
+  turns[0] = 1; // the first moment is the loudest
+  churn.gain.setValueCurveAtTime(turns, start, length);
+  return churn;
+}
+
 /** Add a sound to what `ctx` plays, starting now. */
-export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1) {
+export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1, theme: ThemeName = appearance().theme) {
   const volume = ctx.createGain();
   volume.gain.value = VOLUME;
   volume.connect(ctx.destination);
-  const made: Part[] | (() => Part[]) = SOUNDS[sound];
+  const made: Part[] | (() => Part[]) = THEMED[theme]?.[sound] ?? SOUNDS[sound];
+  const now = ctx.currentTime + AHEAD;
   for (const part of typeof made === "function" ? made() : made) {
-    const start = ctx.currentTime + (part.at ?? 0);
+    const start = now + (part.at ?? 0);
     if ("recording" in part) {
       const card = ctx.createBufferSource();
       card.buffer = another(part.recording);
@@ -217,7 +99,7 @@ export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1) {
       card.start(start);
       continue;
     }
-    const { wave, from, to = from, length, loud, rise = 0.003 } = part;
+    const { wave, from, to = from, length, loud, rise = 0.003, drive, roil } = part;
     const end = start + length;
     const slide = (pitched: AudioParam) => {
       pitched.setValueAtTime(from * pitch, start);
@@ -227,7 +109,16 @@ export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1) {
     shape.gain.setValueAtTime(0, start);
     shape.gain.linearRampToValueAtTime(loud, start + rise);
     shape.gain.exponentialRampToValueAtTime(0.001, end);
-    shape.connect(volume);
+    if (roil) shape.connect(roiling(ctx, roil, start, length)).connect(volume);
+    else shape.connect(volume);
+    let into: AudioNode = shape;
+    if (drive) {
+      into = ctx.createGain();
+      (into as GainNode).gain.value = drive / 4;
+      const squared = ctx.createWaveShaper();
+      squared.curve = SQUARED;
+      into.connect(squared).connect(shape);
+    }
 
     let source: AudioScheduledSourceNode;
     if (wave in FILTERS) {
@@ -235,16 +126,16 @@ export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1) {
       noise.buffer = whiteNoise(ctx);
       noise.loop = true; // for one that starts near the end
       const filter = ctx.createBiquadFilter();
-      filter.type = FILTERS[wave as keyof typeof FILTERS];
+      filter.type = FILTERS[wave as Noise];
       slide(filter.frequency);
-      noise.connect(filter).connect(shape);
+      noise.connect(filter).connect(into);
       noise.start(start, between(0, 2));
       source = noise;
     } else {
       const tone = ctx.createOscillator();
       tone.type = wave as OscillatorType;
       slide(tone.frequency);
-      tone.connect(shape);
+      tone.connect(into);
       tone.start(start);
       source = tone;
     }
