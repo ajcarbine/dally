@@ -1,5 +1,6 @@
 // Every game Dally has. The home screen and the routes both come from this list, so a new
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
+import { block } from "../blocks";
 import { bubble } from "../bubble-sets";
 import { cardElement } from "../cards";
 import { suits } from "../icons";
@@ -14,6 +15,7 @@ import { mountLoopy } from "./loopy";
 import { mountMahjong } from "./mahjong";
 import { mountMinesweeper } from "./minesweeper";
 import { mountRubble } from "./rubble";
+import { mountShimmy } from "./shimmy";
 import { arrow, mountSignpost, star } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSpades } from "./spades";
@@ -114,6 +116,12 @@ const cardsArt = () => {
 const trickArt = (cards: [string, number][]) =>
   `<div class="art-trick">${cards.map(([rank, suit]) => `<i class="${suit % 2 ? "red" : ""}"><b>${rank}</b>${suits[suit]}</i>`).join("")}</div>`;
 
+const shimmyArt = () => {
+  // The bottom of the tray, with the large block one move from the opening.
+  const blocks: [number, number, number][] = [[1, 0, 0], [3, 1, 0], [1, 3, 0], [0, 0, 2], [0, 3, 2]];
+  return `<svg class="art-shimmy" viewBox="-.25 0 4.5 3.3" aria-hidden="true"><path class="floor" d="M0 0H4V3H3V3.25H1V3H0z"/><path class="wall" d="M1 3.125H.1A.225 .225 0 0 1 -.125 2.9V0M3 3.125H3.9A.225 .225 0 0 0 4.125 2.9V0"/>${blocks.map(([kind, x, y]) => block(kind, [x, y])).join("")}</svg>`;
+};
+
 const signpostArt = () => {
   // 1 to 3 are linked, and the other three squares have nothing leading to them yet. Turns are
   // eighths, clockwise from up, and the last square has none.
@@ -176,6 +184,7 @@ export const GAMES: Game[] = [
   { id: "mahjong", name: "Mahjong Solitaire", category: "table", art: mahjongArt, mount: mountMahjong },
   { id: "minesweeper", name: "Minesweeper", category: "puzzle", art: minesArt, mount: mountMinesweeper },
   { id: "rubble", name: "Rubble", category: "arcade", art: rubbleArt, mount: mountRubble },
+  { id: "shimmy", name: "Shimmy", category: "puzzle", art: shimmyArt, mount: mountShimmy },
   { id: "signpost", name: "Signpost", category: "puzzle", art: signpostArt, mount: mountSignpost },
   { id: "solitaire", name: "Solitaire", category: "table", art: cardsArt, mount: mountSolitaire },
   { id: "spades", name: "Spades", category: "table", art: () => trickArt([["A", 3], ["5", 3], ["9", 3], ["2", 0]]), mount: mountSpades },

@@ -1,0 +1,77 @@
+/* The floor is dark in every theme, light or dark, so a gap never looks like a block. Out here on
+   the root because the home screen's picture uses these too. */
+:root {
+  --sh-floor: color-mix(in srgb, var(--ink) 78%, var(--accent));
+  --sh-wall: color-mix(in srgb, var(--accent) 62%, var(--bg-2));
+}
+[data-mode="dark"] {
+  --sh-floor: color-mix(in srgb, var(--bg) 55%, black);
+  --sh-wall: color-mix(in srgb, var(--accent) 46%, var(--bg));
+}
+
+/* ---------- Layout ---------- */
+/* Narrow: board above, buttons in reach of the thumb. */
+.sh-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 6px; }
+.sh-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
+.sh-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto; }
+.sh-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sh-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
+@media (max-width: 520px) { .sh-stage { margin-inline: -8px; place-items: end center; } }
+/* Wide: panel beside the board. */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  .sh-play {
+    --panel: 260px;
+    --stage: minmax(0, min(560px, (100dvh - 104px) * 0.76));
+    grid-template: minmax(0, 1fr) / var(--stage) var(--panel);
+    justify-content: center; align-items: center; gap: 24px;
+  }
+  .sh-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .shimmy.left .sh-play { grid-template-columns: var(--panel) var(--stage); }
+  .shimmy.left .sh-panel { order: -1; }
+  .shimmy .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
+
+/* ---------- Tray ---------- */
+/* --u is the side of a square. The wall is a quarter of one, and the way out needs a bit more. */
+.sh-frame { --u: min(100cqw / 4.5, (100cqh - 28px) / 5.95); }
+.sh-count { height: 28px; margin: 0; text-align: center; font-size: 15px; line-height: 22px; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sh-tray { position: relative; width: calc(var(--u) * 4.5); height: calc(var(--u) * 5.95); }
+.sh-wall { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.sh-wall .floor { fill: var(--sh-floor); }
+.sh-wall .wall { stroke: var(--sh-wall); stroke-width: 0.25; }
+.sh-wall .way { stroke: var(--ink-2); stroke-width: 0.055; stroke-linecap: round; }
+.sh-board {
+  position: absolute; left: calc(var(--u) * 0.25); top: calc(var(--u) * 0.25);
+  width: calc(var(--u) * 4); height: calc(var(--u) * 5);
+  touch-action: none; outline-offset: calc(var(--u) * 0.25);
+}
+
+/* ---------- Blocks ---------- */
+.sh-block, .sh-mark {
+  position: absolute; left: 0; top: 0; width: calc(var(--u) * var(--w)); height: calc(var(--u) * var(--h));
+  transform: translate(calc(var(--u) * var(--x)), calc(var(--u) * var(--y)));
+}
+.sh-block { cursor: grab; will-change: transform; transition: opacity 0.2s; }
+.sh-block svg { display: block; width: 100%; height: 100%; animation: sh-in 0.3s var(--d) var(--ease) backwards; }
+@keyframes sh-in { from { opacity: 0; scale: 0.8; } }
+.sh-block.held { cursor: grabbing; z-index: 1; }
+.sh-block.held svg { filter: brightness(1.06); }
+.sh-block.dim { opacity: 0.45; }
+.sh-block::after { content: ""; position: absolute; inset: 3%; border-radius: calc(var(--u) * 0.13); pointer-events: none; }
+/* Two lines, one light and one dark, to show on every material. */
+.sh-block.cursor::after { box-shadow: 0 0 0 3px #fff, inset 0 0 0 3px #111; }
+.sh-block.picked::after, .sh-block.key::after { box-shadow: 0 0 0 4px var(--sh-ring), inset 0 0 0 2px #111; }
+.sh-block.picked, .sh-block.cursor, .sh-block.key { z-index: 1; }
+.sh-board { --sh-ring: #ffd75e; }
+
+/* ---------- Marks ---------- */
+.sh-mark { z-index: 2; pointer-events: none; }
+.sh-mark::before { content: ""; position: absolute; }
+.sh-mark.goal::before { inset: 5%; border: 4px dashed var(--sh-ring); border-radius: calc(var(--u) * 0.13); filter: drop-shadow(0 0 1.5px #000); }
+.sh-mark.free::before { inset: 36%; border-radius: 50%; background: var(--sh-ring); }
+
+/* ---------- Winning ---------- */
+/* The large block goes out through the opening, and the rest settle back. */
+.sh-board.solved .sh-block { cursor: default; }
+.sh-board.solved .sh-block:not(.out) { opacity: 0.55; transition: opacity 0.6s 0.2s; }
+.sh-board.solved .out { z-index: 3; opacity: 0; pointer-events: none; transition: opacity 0.35s 0.45s; }
