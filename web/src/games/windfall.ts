@@ -1,6 +1,7 @@
 import "./windfall.css";
 import { appearanceButton } from "../appearance";
 import { bubble, colorName } from "../bubble-sets";
+import { critter, critterColor, Crowd, hasCritters, type Sight } from "../bubble-sets/critters";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { play } from "../sound";
@@ -31,6 +32,7 @@ const SPEED = 28;
 const GHOST_LEVEL = 0;
 
 const OPTIONS = {
+  critters: { label: "Critters", on: false },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
 
@@ -64,7 +66,6 @@ const coins = Object.entries(POWERS)
 const legend = `<ul class="wf-legend" role="list">${Object.entries(POWERS)
   .map(([k, { name }]) => `<li><svg viewBox="-.5 -.5 1 1" aria-hidden="true">${bubble(Number(k), 0, 0)}</svg>${name}</li>`)
   .join("")}</ul>`;
-const bubbleName = (k: number) => POWERS[k]?.name ?? colorName(k);
 
 /** Degrees that the line turns for each pixel across the pad: less for a slow drag, so it can be exact. */
 const TURN_SLOW = 0.12;
@@ -164,6 +165,18 @@ export function mountWindfall(root: HTMLElement): () => void {
   const [undoBtn, redoBtn, swapBtn, hintBtn] = ["undo", "redo", "swap", "hint"].map(button);
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
+  if (!hasCritters) $("[data-option=critters]").closest("label")!.remove();
+  const withCritters = () => options.critters && hasCritters;
+  const bubbleName = (k: number) => POWERS[k]?.name ?? (withCritters() ? critterColor(k) : colorName(k));
+  /**
+   * A bubble on the board, or a critter in its place. `who` keeps a critter itself from one drawing to
+   * the next: its cell, or "first", "second", "shot", "ghost", or "hint". `above` is as for `critter`.
+   */
+  const piece = (k: number, x: number, y: number, who: string | number, size = 1, above = 0) =>
+    withCritters() && k && !(k in POWERS) ? critter(k, x, y, size, who, above) : bubble(k, x, y, size);
+  const crowd = new Crowd(boardEl);
+  /** Where the bubble in the air is, for the critters to watch. */
+  let flying: (() => Sight) | null = null;
   let game!: Windfall;
   /** Where the aim line points, while there is one. */
   let aim: number | null = null;
@@ -200,6 +213,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     still();
     const { down } = game;
     if ((from === down && !shake) || reducedMotion()) return;
+    crowd.shake();
     const at = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)` });
     for (const [el, was, now] of [[hung, drop(from), drop(down)], [ceiling, drop(Math.max(0, from)), drop(Math.max(0, down))]] as const) {
       if (from !== down) el.animate([at(0, was), at(0, now)], { duration: 200 + 60 * Math.abs(down - from), easing: "cubic-bezier(.4, 0, .6, 1)" });
@@ -211,7 +225,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     hung.setAttribute("transform", `translate(0 ${drop(down)})`);
     hung.innerHTML = Array.from(cells, (k, i) => {
       const { x, y } = center(i);
-      return bubble(k, x, y);
+      return piece(k, x, y, i, 1, drop(down));
     }).join("");
   }
 
@@ -261,33 +275,39 @@ export function mountWindfall(root: HTMLElement): () => void {
   /** What's in hand, and the points. */
   function drawTray(now: number, next: number, points: number) {
     tray.innerHTML = `<rect y="${FLOOR}" width="${WIDTH}" height="${HEIGHT - FLOOR}"/>
-      ${bubble(next, NEXT.x, NEXT.y, 0.72)}
+      ${piece(next, NEXT.x, NEXT.y, now in POWERS ? "first" : "second", 0.72)}
       ${now && next ? `<path class="arrows" d="M3.74 12.12h.6m-.45-.15l-.15.15.15.15m.3-.3l.15.15-.15.15"/>` : ""}
       ${hint && !hint.power && (hint.swap || game.loaded) ? `<circle class="ring" cx="${NEXT.x}" cy="${NEXT.y}" r=".45"/>` : ""}
-      ${bubble(now, SHOOTER.x, SHOOTER.y)}
+      ${piece(now, SHOOTER.x, SHOOTER.y, "first")}
       <text class="wf-points" x="9.6" y="12.32">${points.toLocaleString()}<tspan dx=".14">points</tspan></text>`;
   }
 
-  function drawLine(line: SVGGElement, degrees: number | null, color: number, ghost: boolean) {
+  /** Draw a line, and say where it ends. */
+  function drawLine(line: SVGGElement, degrees: number | null, color: number, ghost: boolean): Sight | null {
     line.replaceChildren();
-    if (degrees === null || !color) return;
+    if (degrees === null || !color) return null;
     const { points, cell } = read(game.aim(degrees));
     const end = points[points.length - 1];
     let html = `<polyline points="${points.map(({ x, y }) => `${x},${y}`).join(" ")}"/>`;
     if (cell >= 0 && ghost) {
       const x = center(cell).x;
       const y = center(cell).y + drop();
-      html += `${bubble(color, x, y)}<circle class="ring" cx="${x}" cy="${y}" r=".47"/>`;
+      html += `${piece(color, x, y, line === aimLine ? "ghost" : "hint")}<circle class="ring" cx="${x}" cy="${y}" r=".47"/>`;
     } else if (cell < 0) {
       html += `<path class="cross" d="M${end.x - 0.25} ${end.y - 0.25}l.5.5m0-.5l-.5.5"/>`;
     }
     line.innerHTML = html;
     line.classList.toggle("none", cell < 0);
+    return end;
   }
+
+  /** Where the hint's line ends. */
+  let hinted: Sight | null = null;
 
   /** Only what aiming changes, so it keeps up with a finger. */
   function paintAim() {
-    drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, upNext()[0], game.level === GHOST_LEVEL);
+    const end = drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, upNext()[0], game.level === GHOST_LEVEL);
+    crowd.watch(flying ?? end ?? hinted);
   }
 
   function paint() {
@@ -300,7 +320,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     drawHung(game.board(), game.down);
     drawTray(now, next, game.points);
     drawCoins(full ? [] : spare(), hint?.power);
-    drawLine(hintLine, hint?.degrees ?? null, hint?.power || game.hand()[hint?.swap ? 1 : 0], true);
+    hinted = drawLine(hintLine, hint?.degrees ?? null, hint?.power || game.hand()[hint?.swap ? 1 : 0], true);
     paintAim();
 
     const solved = game.solved;
@@ -342,6 +362,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     settle?.();
     still();
     gains.replaceChildren();
+    crowd.clear();
     game?.free();
     game = next;
     aim = null;
@@ -403,6 +424,7 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function shoot(degrees: number) {
     settle?.();
+    crowd.stir();
     if (game.solved) return;
     const color = upNext()[0];
     const coins = spare();
@@ -415,6 +437,10 @@ export function mountWindfall(root: HTMLElement): () => void {
     still();
     persist();
     quiet();
+    if (!(color in POWERS)) {
+      crowd.move("first", "shot");
+      crowd.move("second", "first");
+    }
     const [now, next] = upNext();
     const x = center(shot.cell).x;
     const y = center(shot.cell).y + drop(down);
@@ -438,7 +464,11 @@ export function mountWindfall(root: HTMLElement): () => void {
       else if (game.down > down) play("thud");
     };
 
+    /** The one that was in the air has a place on the board. */
+    const arrive = () => crowd.move("shot", shot.cell, { x, y });
+
     if (reducedMotion()) {
+      arrive();
       hit();
       after();
       report();
@@ -449,6 +479,9 @@ export function mountWindfall(root: HTMLElement): () => void {
     let running: Animation[] = [];
     settle = () => {
       settle = null;
+      flying = null;
+      arrive();
+      crowd.calm();
       after();
       running.forEach((a) => a.cancel());
       moving.replaceChildren();
@@ -472,7 +505,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     drawHung(before, down);
     drawTray(now, next, points);
     drawCoins(coins);
-    moving.innerHTML = `<g>${bubble(color, 0, 0)}</g>`;
+    moving.innerHTML = `<g>${piece(color, 0, 0, "shot")}</g>`;
     const route = [...shot.points, { x, y }];
     const lengths = route.map((p, i) => (i ? Math.hypot(p.x - route[i - 1].x, p.y - route[i - 1].y) : 0));
     const total = lengths.reduce((a, b) => a + b);
@@ -483,6 +516,17 @@ export function mountWindfall(root: HTMLElement): () => void {
       route.map((p, i) => ({ transform: `translate(${p.x}px, ${p.y}px)`, offset: offsets[i] })),
       timing,
     );
+    flying = () => {
+      const done = Math.min(1, Number(flight.currentTime ?? 0) / Number(timing.duration));
+      const leg = Math.max(1, offsets.findIndex((offset, i) => i && offset >= done));
+      const [from, to] = [route[leg - 1], route[leg]];
+      const part = (done - offsets[leg - 1]) / (offsets[leg] - offsets[leg - 1] || 1);
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      return { x: from.x + dx * part, y: from.y + dy * part, dx, dy };
+    };
+    crowd.watch(flying);
+    // The ones in its way see it coming.
+    crowd.alarm(shot.popped, Math.max(0, total / SPEED - 0.22));
     // It squishes to fit through gaps, longer the way it's going, and fills out again as it lands.
     const squish = (leg: number, across: number, along: number, offset: number) => {
       const turn = Math.atan2(route[leg].x - route[leg - 1].x, route[leg - 1].y - route[leg].y);
@@ -500,6 +544,11 @@ export function mountWindfall(root: HTMLElement): () => void {
     const squeeze = moving.querySelector(".bubble")!.animate(shape, timing);
 
     then([flight, squeeze], () => {
+      flying = null;
+      crowd.watch({ x, y });
+      arrive();
+      crowd.bump(x, y);
+      crowd.alarm(shot.dropped);
       hit();
       const land = () => {
         settle?.();
@@ -510,12 +559,12 @@ export function mountWindfall(root: HTMLElement): () => void {
       // Then the group pops outward from it, and what hung from them falls.
       drawHung(game.board(), down);
       if (shot.gained) gain(shot.gained, x, y);
-      const piece = (i: number) => {
+      const loose = (i: number) => {
         const at = center(i);
-        return bubble(i === shot.cell ? color : before[i], at.x, at.y + drop(down));
+        return piece(i === shot.cell ? color : before[i], at.x, at.y + drop(down), i);
       };
       const popped = power ? [shot.cell, ...shot.popped] : shot.popped;
-      moving.innerHTML = [...popped, ...shot.dropped].map(piece).join("");
+      moving.innerHTML = [...popped, ...shot.dropped].map(loose).join("");
       const pieces = [...moving.querySelectorAll(".bubble")];
       const pops = popped.map((_, i) =>
         pieces[i].animate([{ transform: "scale(1)" }, { transform: "scale(1.2)", offset: 0.35 }, { transform: "scale(0)" }], {
@@ -564,7 +613,9 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function swap() {
     settle?.();
+    const held = game.loaded;
     if (game.stuck || !game.swap()) return;
+    if (!held) crowd.swap("first", "second");
     quiet();
     report();
     play("note");
@@ -739,7 +790,19 @@ export function mountWindfall(root: HTMLElement): () => void {
     }
   });
 
-  bindOptions(dialog, OPTIONS_KEY, options, paint);
+  bindOptions(dialog, OPTIONS_KEY, options, () => {
+    settle?.();
+    paint();
+  });
+
+  // Anything the player does keeps the critters up.
+  for (const event of ["pointermove", "pointerdown"]) screen.addEventListener(event, () => crowd.stir());
+  // Each theme's critters have their own eyes.
+  const themes = new MutationObserver(() => {
+    settle?.();
+    paint();
+  });
+  themes.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
   /* ---------- Keyboard ---------- */
   function turn(by: number) {
@@ -752,6 +815,7 @@ export function mountWindfall(root: HTMLElement): () => void {
   }
 
   function onKey(e: KeyboardEvent) {
+    crowd.stir();
     if (dialog.open || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.metaKey || e.ctrlKey) {
@@ -804,6 +868,8 @@ export function mountWindfall(root: HTMLElement): () => void {
   return () => {
     settle?.();
     clearTimeout(naming);
+    crowd.stop();
+    themes.disconnect();
     document.removeEventListener("keydown", onKey);
     game.free();
   };
