@@ -90,6 +90,14 @@
 :root { --bubble-shade: #000; --bubble-lift: 0%; }
 [data-mode="dark"] { --bubble-shade: #fff; --bubble-lift: 34%; }
 
+/* Critters have eyes 2 across, whatever their size. Shut, an eye is all lid. */
+.critter .ball { fill: #fff; stroke: #2b2622; stroke-width: 0.17; }
+.critter .pupil { fill: #1c1816; }
+.critter .glint { fill: #fff; }
+.critter .lid { fill: var(--lid); stroke: #2b2622; stroke-width: 0.17; stroke-linejoin: round; }
+.critter .shut .ball { fill: var(--lid); }
+.critter .shut .pupil { display: none; }
+
 /* ---------- Board ---------- */
 .wf-board {
   display: block; width: min(100cqw, 100cqh * 10 / 13.2); aspect-ratio: 10 / 13.2;
