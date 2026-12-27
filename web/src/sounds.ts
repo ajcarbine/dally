@@ -200,6 +200,12 @@ const sizzle = (loud: number, at = 0, length = 0.28): Tone[] => [{ wave: "hiss",
 
 const bubble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "sine", from: pitch, to: pitch * 1.9, length: 0.085, loud: 0.42 * loud, at, rise: 0.006 }];
 
+/** `count` of them, quickly, each a little higher. */
+const rising = (count: number, pitch: number, one: (pitch: number, at: number) => Tone[], apart = 0.028) =>
+  Array.from({ length: count }, (_, i) => one(pitch * 1.09 ** i * between(0.98, 1.02), i * apart)).flat();
+/** Each of these pitches in turn. */
+const inTurn = (pitches: number[], apart: number, one: (pitch: number, at: number) => Tone[]) => pitches.flatMap((p, i) => one(p, i * apart));
+
 /** The tune every win plays. */
 const winning = (one: (pitch: number, at: number) => Tone[]) => [523.25, 659.25, 783.99, 1046.5].flatMap((p, i) => one(p, 0.1 + i * 0.095));
 
@@ -214,6 +220,19 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     undo: () => [...glass(659.25, 0.5, 0, 0.4), ...glass(880, 0.5, 0.05, 0.4)],
     wrong: () => [...glass(277, 1.2, 0, 0.7), ...glass(294, 1.2, 0, 0.7)],
     win: () => winning((p, at) => glass(p, 1, at, 2)),
+    open: () => glass(1174.66, 0.4, 0, 0.3),
+    sweep: () => rising(7, 880, (p, at) => glass(p, 0.5, at, 0.5), 0.035),
+    shoot: () => [{ wave: "sine", from: 520, to: 1150, length: 0.09, loud: 0.26, rise: 0.006 }, ...glass(1568, 0.3, 0.02, 0.4)],
+    stick: () => glass(698.46, 0.7, 0, 0.35),
+    pop: () => rising(3, 988, (p, at) => glass(p, 0.74, at, 0.35)),
+    pops: () => rising(8, 988, (p, at) => glass(p, 0.6, at, 0.4)),
+    thud: () => [...glass(196, 1.3, 0, 0.6), ...glass(311, 0.6, 0.01, 0.5), { wave: "rumble", from: 700, to: 140, length: 0.14, loud: 0.5 }],
+    paddle: () => glass(523.25, 0.9, 0, 0.4),
+    tap: () => glass(880, 0.6, 0, 0.28),
+    smash: () => [...glass(1174.66, 0.6, 0, 0.35), ...shards(3, 0.01, 0.12, 0.6)],
+    clink: () => glass(2093, 0.55, 0, 0.3),
+    catch: () => inTurn([1174.66, 1760], 0.07, (p, at) => glass(p, 0.6, at, 0.7)),
+    lost: () => inTurn([783.99, 587.33, 392], 0.1, (p, at) => glass(p, 0.8, at, 0.8)),
     // It shatters, and the pieces ring as they land.
     mine: () => [...blast(1.1), ...shards(26, 0.03, 1.5, 1)],
     burst: () => [...smallBlast(1.1), ...shards(11, 0.02, 0.55, 0.75)],
@@ -229,6 +248,20 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     // A dead blow, with no ring to it.
     wrong: () => [...hammer(1), ...anvil(392, 1, 0, 0.32), ...anvil(415, 1, 0, 0.32)],
     win: () => [...winning((p, at) => [...hammer(0.45, at), ...anvil(p * 2, 0.6, at, 1.2)]), ...anvil(2093, 0.35, 0.385, 2.4)],
+    open: () => [...hammer(0.3), ...anvil(932, 0.35, 0, 0.25)],
+    // The bellows.
+    sweep: () => [{ wave: "noise", from: 380, to: 1500, length: 0.42, loud: 0.42, rise: 0.12, drive: 4, roil: 0.4 }],
+    shoot: () => [...hammer(0.35), { wave: "noise", from: 500, to: 2100, length: 0.15, loud: 0.5, rise: 0.02, drive: 3 }],
+    stick: () => [...hammer(0.55), ...anvil(622, 0.4, 0, 0.2)],
+    pop: () => rising(3, 1109, (p, at) => anvil(p, 0.62, at, 0.25)),
+    pops: () => rising(8, 1109, (p, at) => anvil(p, 0.58, at, 0.3)),
+    thud: () => [...hammer(0.95), ...anvil(233, 0.6, 0, 0.45)],
+    paddle: () => [...hammer(0.4), ...anvil(587.33, 0.6, 0, 0.35)],
+    tap: () => [...hammer(0.3), ...anvil(1109, 0.45, 0, 0.22)],
+    smash: () => [...hammer(0.45), ...anvil(1480, 0.36, 0, 0.35)],
+    clink: () => anvil(2349, 0.5, 0, 0.35),
+    catch: () => inTurn([1174.66, 1760], 0.07, (p, at) => anvil(p, 0.6, at, 0.6)),
+    lost: () => inTurn([622, 494, 330], 0.11, (p, at) => [...hammer(0.6, at), ...anvil(p, 0.6, at, 0.5)]),
     // It rings, flame rolls up, and scraps of iron clang down. The last thing to land is the anvil.
     mine: () => [
       ...blast(0.9),
@@ -253,6 +286,22 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     undo: () => [{ wave: "sine", from: 300, to: 540, length: 0.11, loud: 0.32, rise: 0.008 }],
     wrong: () => [...pluck(277, 0.9), ...pluck(294, 0.9)],
     win: () => [...winning((p, at) => pluck(p, 1, at)), ...[0, 1, 2, 3, 4].flatMap((i) => bubble(520 * 1.15 ** i, 0.4, 0.5 + i * 0.05))],
+    open: () => bubble(620, 0.47),
+    // A wave runs up the sand.
+    sweep: () => [{ wave: "noise", from: 500, to: 1900, length: 0.5, loud: 0.62, rise: 0.14, drive: 2, roil: 0.4 }, ...bubbles(4, 0.1, 0.4, 0.28)],
+    shoot: () => [{ wave: "sine", from: 210, to: 640, length: 0.11, loud: 0.42, rise: 0.01 }, { wave: "noise", from: 700, to: 1500, length: 0.1, loud: 0.3, rise: 0.02 }],
+    stick: () => pluck(330, 0.9, 0, 0.4),
+    pop: () => rising(3, 300, (p, at) => bubble(p, 1.05, at), 0.036),
+    pops: () => rising(8, 300, (p, at) => bubble(p, 1.05, at), 0.036),
+    thud: () => [{ wave: "sine", from: 190, to: 85, length: 0.24, loud: 0.28, rise: 0.008, drive: 3 }, { wave: "rumble", from: 420, to: 130, length: 0.2, loud: 0.35, rise: 0.01, drive: 3 }, ...bubbles(3, 0.08, 0.26, 0.4)],
+    paddle: () => pluck(293.66, 0.72, 0, 0.45),
+    tap: () => bubble(500, 0.55),
+    // A small splash.
+    smash: () => [...bubble(560, 0.6), { wave: "noise", from: 2400, to: 800, length: 0.12, loud: 0.34, rise: 0.008, roil: 0.4 }],
+    clink: () => pluck(1174.66, 0.45, 0, 0.35),
+    catch: () => inTurn([587.33, 880], 0.07, (p, at) => [...pluck(p, 0.7, at, 0.7), ...bubble(p, 0.35, at)]),
+    // It sinks.
+    lost: () => [{ wave: "sine", from: 480, to: 130, length: 0.42, loud: 0.27, rise: 0.012, drive: 2 }, ...rising(3, 300, (p, at) => bubble(p, 0.4, 0.26 + at), 0.06)],
     // Under water, so it's muffled. Then the bubbles come up.
     mine: () => [
       ...blast(0.42),
@@ -270,6 +319,21 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     undo: () => [...wood(247, 0.6), ...wood(330, 0.6, 0.055)],
     wrong: () => [...string(233, 0.9, 0, 0.7), ...string(247, 0.9, 0, 0.7)],
     win: () => winning((p, at) => string(p / 2, 1, at, 1.4)),
+    open: () => [...wood(830, 0.3, 0, 0.8), { wave: "noise", from: 3000, length: 0.05, loud: 0.17, rise: 0.008 }],
+    // Leaves in the wind.
+    sweep: () => [{ wave: "noise", from: 2600, to: 4200, length: 0.45, loud: 0.45, rise: 0.12, roil: 0.7 }, ...rising(5, 440, (p, at) => wood(p, 0.25, at), 0.05)],
+    // A string let go.
+    shoot: () => [...string(220, 0.8, 0, 0.45), { wave: "noise", from: 900, to: 2400, length: 0.1, loud: 0.3, rise: 0.02 }],
+    stick: () => wood(294, 0.75),
+    pop: () => rising(3, 523.25, (p, at) => wood(p, 0.6, at)),
+    pops: () => rising(8, 523.25, (p, at) => wood(p, 0.6, at)),
+    thud: () => [...wood(147, 0.75, 0, 1.5), { wave: "rumble", from: 700, to: 130, length: 0.18, loud: 0.42, drive: 2 }],
+    paddle: () => wood(262, 0.58, 0, 1.2),
+    tap: () => wood(494, 0.36),
+    smash: () => [...wood(587.33, 0.42), ...splinters(3, 0.01, 0.09, 0.4)],
+    clink: () => wood(1245, 0.45, 0, 0.7),
+    catch: () => inTurn([587.33, 880], 0.07, (p, at) => string(p, 0.7, at, 0.7)),
+    lost: () => inTurn([392, 311.13, 233.08], 0.11, (p, at) => string(p, 0.85, at, 0.8)),
     // It splinters, and leaves settle after it.
     mine: () => [
       ...blast(0.8),
