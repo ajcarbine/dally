@@ -15,7 +15,7 @@ const files = import.meta.glob<string>("./critters-*.svg", { query: "?raw", impo
 const SETS: Record<ThemeName, { file: string; last: string }> = {
   dalliance: { file: "monsters", last: "cyan" },
   amethyst: { file: "cave", last: "pink" },
-  ember: { file: "festival", last: "pink" },
+  ember: { file: "fire", last: "pink" },
   ocean: { file: "sea", last: "pink" },
   sage: { file: "garden", last: "pink" },
 };
