@@ -788,15 +788,15 @@ impl Windfall {
     pub fn points(&self) -> u32 {
         self.game.points()
     }
-    /// Shots that popped nothing since they last brought everything down.
+    /// Shots since they last brought everything down.
     #[wasm_bindgen(getter)]
-    pub fn misses(&self) -> u8 {
-        self.game.misses().0
+    pub fn since(&self) -> u8 {
+        self.game.pace().0
     }
     /// How many of those it takes. 0 if they never do.
     #[wasm_bindgen(getter)]
-    pub fn patience(&self) -> u8 {
-        self.game.misses().1
+    pub fn pace(&self) -> u8 {
+        self.game.pace().1
     }
     /// How wide a bubble is while it moves.
     #[wasm_bindgen(getter)]
