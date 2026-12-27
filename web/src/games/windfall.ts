@@ -32,7 +32,7 @@ const SPEED = 28;
 const GHOST_LEVEL = 0;
 
 const OPTIONS = {
-  critters: { label: "Critters with googly eyes", on: false },
+  critters: { label: "Critters", on: false },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
 
