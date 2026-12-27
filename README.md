@@ -21,6 +21,7 @@ crates/
   unequal/       Pure-Rust game core: generator and explaining solver, game state, tests
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   bridges/       Pure-Rust game core: generator and explaining solver, game state, tests
+  galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -515,6 +516,40 @@ Join all the islands together. An island's number says how many bridges it has. 
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move between islands, Shift with an arrow steps through what's on the way there, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle. For screen readers, each island is read with its number, how many bridges it has, and what's on each side.
 
+## Galaxies
+
+Divide the board into galaxies. Each has one dot at its center, and looks the same after half a turn around it.
+
+- **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/galaxies/src/{solver,generator}.rs` are Dally's own. Galaxies are grown at random until they fill the board. Then a few at a time are taken out and grown again, where the solver got stuck, or where they're small. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions by brute force.
+- **Sizes.** 7×7, 8×11, and 10×14. The longer ones turn sideways on wide screens.
+- **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs. The tests check that no easier level finishes it. There's no level that needs guessing.
+  - Easy: a square's opposites, and what's beside it.
+  - Medium: also how far each galaxy can reach.
+  - Hard: also joining a galaxy that's in two pieces, and following what a square means for up to four more.
+- **Telling them apart.** Claimed squares are a rounded shape set in from the grid, around a hollow dot. A finished galaxy is filled to its lines, and its dot is solid. In every theme, light and dark, lines are at least 3:1 against finished galaxies and 5:1 against claimed squares, and notes are at least 4:1 against the board.
+- **Play.**
+  - Click or tap near an edge to draw a line, and again to take it away. Drag to draw along several.
+  - Or drag from a dot to claim the squares you pass, and their opposites.
+  - Drawing lines automatically is an option, and it's off at first. It adds the ones that have to follow: around a claimed square, wherever the next one can't be in the same galaxy because it's taken, or its opposite is taken or off the board. A line you draw beside a claimed square shows up opposite it too.
+  - Back up while dragging to take squares back. Later, drag from a claimed square to let go of what you pass.
+  - A drag keeps showing where it isn't allowed, dashed and in red, with whatever is in the way filled in.
+  - **Notes.** Drag from a dot with the right button to leave a short tick in a square, pointing at the dot, and one in the opposite square. The tick shows while it's being dragged. A square can have several. With Notes on, the left button or a finger does the same.
+  - Drag a tick to another square to move it, or back to its dot to take it away.
+  - The game doesn't say which dots a square could belong to, and it doesn't take notes away when they stop fitting. That's for you to work out.
+  - Hold or right-click a square to erase what's claimed there, or its notes. On a dot, that erases everything it has claimed.
+  - A region closed off with lines is finished if it has one dot and is symmetrical. Its squares don't have to be claimed.
+  - A claimed square that isn't joined to its dot yet has a heavier tick, pointing at it.
+  - Broken rules are marked: squares closed off from any dot, or from their own, and a closed region that isn't symmetrical. One with two dots isn't, since it may only need more lines.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app. A whole drag is one undo.
+  - Hint works in steps: where to look, then why, then it claims the square if you ask, along with those around its dot. The tests check that every hint is right.
+  - Check says whether anything so far is wrong. Notes aren't checked. Nothing is checked unless you ask, apart from the broken rules.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - It's solved once every galaxy is closed off with lines, or every square is claimed. Each galaxy then turns half way around its dot, and looks the same as before.
+  - Options cover the marks for broken rules, drawing lines automatically, and which side the buttons sit on.
+- **Looking at boards.** `cargo run --release -p dally-galaxies --example galaxies -- 1` prints a board of each kind with its solution, how long they take to make, and how often each kind of step comes up. The number is the first seed.
+- **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
+- **Keyboard.** Arrow keys move, and Shift with an arrow draws a line on that side. Enter on a dot picks it up, and then claims squares for it, or notes them with Notes on. On the dot itself, Enter claims the square, then lets go. Space turns Notes on or off, Backspace erases, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
+
 ## Mahjong Solitaire
 
 Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
@@ -595,13 +630,13 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
 ## Acknowledgements
 
-Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, Light Up, Unequal, and Bridges are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
+Dally owes a great deal to [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/). Its games and algorithms are a major source for Dally. Minesweeper's no-guess generator and solver are a direct port of its `mines.c`, and Signpost's are a port of its `signpost.c`. Unruly, Loopy, Light Up, Unequal, Bridges, and Galaxies are puzzles from the collection, with generators and solvers written for Dally. Files ported from the collection say so at the top and keep its copyright notice. The collection is © 2004–2024 Simon Tatham and contributors, used under the MIT license; its full license text is in [THIRD_PARTY_LICENSE-puzzles.txt](THIRD_PARTY_LICENSE-puzzles.txt). Simon Tatham hasn't reviewed or endorsed Dally.
 
 ## License
 

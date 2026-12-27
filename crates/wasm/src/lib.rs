@@ -2,6 +2,7 @@
 //! wrapper here; the UI talks only to these.
 
 use dally_bridges as br;
+use dally_galaxies as ga;
 use dally_corral as co;
 use dally_lightup as lu;
 use dally_loopy as lp;
@@ -2024,4 +2025,160 @@ impl Bridges {
 
 fn pairs(ways: &[u32], what: &[u8]) -> Vec<(usize, u8)> {
     ways.iter().map(|&k| k as usize).zip(what.iter().copied()).collect()
+}
+
+#[wasm_bindgen]
+pub struct Galaxies {
+    game: ga::Game,
+}
+
+#[wasm_bindgen]
+impl Galaxies {
+    /// Sides are 5 to 14. Anything else gets a 7 by 7 board. `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(width: u8, height: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Galaxies {
+        let level = ga::Level::from_u8(level).unwrap_or(ga::Level::Easy);
+        let seed = seed(seed_hi, seed_lo);
+        let game = ga::Game::new(width as usize, height as usize, level, seed).or_else(|| ga::Game::new(7, 7, level, seed));
+        Galaxies { game: game.expect("7 by 7 is in range") }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Galaxies> {
+        ga::Game::load(data).map(|game| Galaxies { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u8 {
+        self.game.grid().w as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u8 {
+        self.game.grid().h as u8
+    }
+    /// 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.puzzle().level as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    /// Draw the lines that follow from what's claimed. Off at first, and not saved.
+    #[wasm_bindgen(js_name = setAuto)]
+    pub fn set_auto(&mut self, on: bool) {
+        self.game.set_auto(on);
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// Where each dot is, across and down, in half squares.
+    pub fn dots(&self) -> Vec<u8> {
+        self.game.grid().dots.iter().flat_map(|&(x, y)| [x as u8, y as u8]).collect()
+    }
+    /// The squares on either side of each edge inside the board, left or upper one first.
+    pub fn edges(&self) -> Vec<u32> {
+        indices(self.game.grid().edges.concat())
+    }
+    /// The dot each square is claimed for, or 255.
+    pub fn claims(&self) -> Vec<u8> {
+        self.game.board().owner.clone()
+    }
+    /// The dot that touches each square, or claimed it, or has it closed off by lines, or 255.
+    pub fn owners(&self) -> Vec<u8> {
+        self.game.owners()
+    }
+    /// Which edges have a line, whether it was drawn or follows from what's claimed.
+    pub fn lines(&self) -> Vec<u8> {
+        self.game.lines().into_iter().map(u8::from).collect()
+    }
+    /// Which dots have their whole galaxy.
+    pub fn finished(&self) -> Vec<u8> {
+        self.game.finished().into_iter().map(u8::from).collect()
+    }
+    /// Which edges can't be changed, since whether there's a line follows from the squares.
+    pub fn settled(&self) -> Vec<u8> {
+        self.game.settled().into_iter().map(u8::from).collect()
+    }
+    /// Each note in a square that isn't taken: the square, then the dot.
+    pub fn notes(&self) -> Vec<u32> {
+        indices(self.game.notes().into_iter().flat_map(|(c, i)| [c, i]).collect())
+    }
+    /// What breaks a rule: how many squares, those squares, then edges.
+    pub fn clashes(&self) -> Vec<u32> {
+        marked(self.game.clashes())
+    }
+    /// What's wrong, in the same form.
+    pub fn mistakes(&self) -> Vec<u32> {
+        marked(self.game.mistakes())
+    }
+
+    /// Claim these squares and their opposites, apart from any that the dot can't have.
+    /// `again` puts this in place of the last move, for a drag that's still going. Returns whether
+    /// it now stands as a move.
+    pub fn claim(&mut self, dot: u32, squares: &[u32], again: bool) -> bool {
+        self.game.claim(dot as usize, &sizes(squares), again)
+    }
+    /// Let go of these squares and their opposites.
+    pub fn clear(&mut self, squares: &[u32], join: bool) -> bool {
+        self.game.clear(&sizes(squares), join)
+    }
+    /// Draw lines on these edges, or take them away. Where it's `settled`, nothing changes.
+    pub fn draw(&mut self, edges: &[u32], on: bool, join: bool) -> bool {
+        self.game.draw(&sizes(edges), on, join)
+    }
+    /// Note that a square and its opposite might belong to a dot, or take that away.
+    pub fn note(&mut self, square: u32, dot: u32) -> bool {
+        self.game.note(square as usize, dot as usize)
+    }
+    /// Move a note to another square, or take it away if it can't go there.
+    #[wasm_bindgen(js_name = moveNote)]
+    pub fn move_note(&mut self, from: u32, to: u32, dot: u32) -> bool {
+        self.game.move_note(from as usize, to as usize, dot as usize)
+    }
+    /// Take away all of a square's notes, and the same ones in their opposites.
+    #[wasm_bindgen(js_name = clearNotes)]
+    pub fn clear_notes(&mut self, square: u32, join: bool) -> bool {
+        self.game.clear_notes(square as usize, join)
+    }
+    #[wasm_bindgen(js_name = clearMistakes)]
+    pub fn clear_mistakes(&mut self) -> bool {
+        self.game.clear_mistakes()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+
+    /// The easiest next step, or undefined if solved or something is wrong. As the reason, the
+    /// square, its dot, then the squares that show it. Reasons: 0 no other dot has a free
+    /// opposite, 1 no other can get in from beside it, 2 no other can reach it, 3 the only way to
+    /// a square the dot already has, 4 any other dot would leave a square out.
+    pub fn hint(&self) -> Option<Vec<u32>> {
+        self.game.hint().map(|step| indices([vec![step.reason as usize, step.square, step.dot], step.because].concat()))
+    }
+}
+
+fn marked(ga::Marked { squares, edges }: ga::Marked) -> Vec<u32> {
+    indices([vec![squares.len()], squares, edges].concat())
+}
+
+fn sizes(from: &[u32]) -> Vec<usize> {
+    from.iter().map(|&n| n as usize).collect()
 }
