@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dally-bridges = { path = "../bridges" }
+dally-galaxies = { path = "../galaxies" }
 dally-corral = { path = "../corral" }
 dally-lightup = { path = "../lightup" }
 dally-loopy = { path = "../loopy" }

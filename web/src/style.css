@@ -235,6 +235,16 @@ button { font: inherit; color: inherit; }
 .art-bridges path { fill: none; stroke: var(--br-line); stroke-width: 0.12; }
 .art-bridges circle { fill: var(--open); stroke: var(--br-line); stroke-width: 0.07; }
 .art-bridges text { fill: var(--ink); font-size: 0.56px; font-weight: 750; text-anchor: middle; }
+.art-galaxies { width: 66%; }
+.art-galaxies path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.art-galaxies .space { fill: var(--open); }
+.art-galaxies .claim { fill: var(--ga-claim); }
+.art-galaxies .full { fill: var(--ga-full); }
+.art-galaxies .grid { stroke: color-mix(in srgb, var(--ink) 24%, var(--open)); stroke-width: 0.03; }
+.art-galaxies .line { stroke: var(--ga-line); stroke-width: 0.1; }
+.art-galaxies .tick { stroke: color-mix(in srgb, var(--ink) 66%, var(--open)); stroke-width: 0.08; }
+.art-galaxies circle { fill: var(--open); stroke: var(--ink); stroke-width: 0.06; }
+.art-galaxies .done { fill: var(--ink); }
 .art-corral { width: 72%; fill: var(--ink); }
 .art-corral .field { fill: var(--open); }
 .art-corral .wall { fill: var(--co-wall); }

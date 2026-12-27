@@ -484,6 +484,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-galaxies"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-lightup"
 version = "0.1.0"
 dependencies = [
@@ -570,6 +577,7 @@ version = "0.1.0"
 dependencies = [
  "dally-bridges",
  "dally-corral",
+ "dally-galaxies",
  "dally-lightup",
  "dally-loopy",
  "dally-mahjong",

@@ -6,6 +6,7 @@ import { light } from "../lights";
 import { face } from "../tiles";
 import { mountBridges } from "./bridges";
 import { mountCorral } from "./corral";
+import { mountGalaxies } from "./galaxies";
 import { mountHearts } from "./hearts";
 import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
@@ -48,6 +49,12 @@ const bridgesArt = () => {
 const corralArt = () =>
   // One side is closed off, and a wall is on its way across the rest.
   `<svg class="art-corral" viewBox="0 0 10 7" aria-hidden="true"><defs><pattern id="co-art" width=".9" height=".9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ground" width=".9" height=".9"/><rect class="line" width=".24" height=".9"/></pattern></defs><rect class="field" width="10" height="7" rx=".4"/><path fill="url(#co-art)" d="M.4 0H3V7H.4A.4 .4 0 0 1 0 6.6V.4A.4 .4 0 0 1 .4 0z"/><path class="wall" d="M3 0h.7v7H3z"/><path class="grow" d="M3.7 4.15H7"/><circle cx="8" cy="1.9" r=".55"/><circle cx="5.3" cy="5.8" r=".55"/></svg>`;
+
+const galaxiesArt = () => {
+  // One finished, one partly claimed, and two squares with notes for the dots they could go to.
+  const dots = [[1.5, 1, "done"], [4, 0.5, ""], [3.5, 2, ""]].map(([x, y, cls]) => `<circle class="${cls}" cx="${x}" cy="${y}" r=".17"/>`);
+  return `<svg class="art-galaxies" viewBox="-.05 -.05 5.1 3.1" aria-hidden="true"><path class="space" d="M0 0H5V3H0z"/><path class="full" d="M0 0H2V1H3V2H1V1H0z"/><path class="claim" d="M3.09 .09H4.91V.91H3.09zM3.09 1.09H3.91V2.91H3.09z"/><path class="grid" d="M0 2H1M1 2V3M2 2V3M3 2V3M3 0V1M4 1V3M4 2H5M4 1H5"/><path class="line" d="M0 1H1V2H3V1M2 0V1H4M0 0H5V3H0z"/><path class="tick" d="M4.4 1.6L4.2 1.7M4.45 1.38L4.38 1.18M4.38 2.45L4.17 2.35M2.62 2.45L2.83 2.35"/>${dots.join("")}</svg>`;
+};
 
 const lightUpArt = () => {
   // Two lights in, and a few squares still dark.
@@ -150,6 +157,7 @@ const windfallArt = () => {
 export const GAMES: Game[] = [
   { id: "bridges", name: "Bridges", category: "puzzle", art: bridgesArt, mount: mountBridges },
   { id: "corral", name: "Corral", category: "arcade", art: corralArt, mount: mountCorral },
+  { id: "galaxies", name: "Galaxies", category: "puzzle", art: galaxiesArt, mount: mountGalaxies },
   { id: "hearts", name: "Hearts", category: "table", art: () => trickArt([["K", 1], ["7", 1], ["9", 1], ["Q", 0]]), mount: mountHearts },
   { id: "lightup", name: "Light Up", category: "puzzle", art: lightUpArt, mount: mountLightUp },
   { id: "loopy", name: "Loopy", category: "puzzle", art: loopyArt, mount: mountLoopy },
