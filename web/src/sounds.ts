@@ -1,0 +1,298 @@
+// Every sound, as the parts it's made of. They're made in code, so there's nothing to download or
+// license, apart from cards, which are recordings (see card-sounds/). sound.ts plays them.
+import type { ThemeName } from "./theme";
+
+/** Noise with only what's around a pitch let through, below it, or above it. */
+export type Noise = "noise" | "rumble" | "hiss";
+
+/** One part of a sound. Times are in seconds, and pitches in hertz. */
+export interface Tone {
+  /** A steady wave, or noise with only what's around `from` let through, below it, or above it. */
+  wave: OscillatorType | Noise;
+  from: number;
+  /** Where the pitch slides to by the end. */
+  to?: number;
+  length: number;
+  loud: number;
+  at?: number;
+  /** How long it takes to reach full volume. */
+  rise?: number;
+  /**
+   * How hard it's pushed before it's squared off, from about 2 for warm to 12 for gritty. Low
+   * sounds need it: the overtones it adds are all a phone's speaker can play of them.
+   */
+  drive?: number;
+  /** How unsteady it is, from 0 to 1. */
+  roil?: number;
+}
+/** Any one of the recordings of this kind. */
+export interface Recording {
+  recording: "place" | "slide";
+  loud: number;
+  at?: number;
+}
+export type Part = Tone | Recording;
+
+const notes = (pitches: number[], apart: number, length: number, loud: number): Part[] =>
+  pitches.map((from, i) => ({ wave: "sine", from, length, loud, at: i * apart }));
+
+export const between = (least: number, most: number) => least + Math.random() * (most - least);
+
+/** Cards going down one after another, not quite evenly, and the last one a little firmer. */
+function dealt(): Recording[] {
+  const cards = 10;
+  let at = 0;
+  return Array.from({ length: cards }, (_, i) => {
+    const last = i === cards - 1;
+    if (last) at += 0.05;
+    const card: Recording = { recording: last ? "place" : "slide", loud: last ? 1 : between(0.45, 0.75), at };
+    at += between(0.055, 0.085);
+    return card;
+  });
+}
+
+/** Two hard tiles touching. */
+function clack(at = 0, loud = 1): Tone[] {
+  const bright = between(0.9, 1.12);
+  return [
+    { wave: "noise", from: 2500 * bright, length: 0.022, loud: 1.4 * loud, at, rise: 0.001 },
+    { wave: "sine", from: 1240 * bright, to: 1130 * bright, length: 0.06, loud: 0.36 * loud, at, rise: 0.001 },
+    { wave: "rumble", from: 600, to: 300, length: 0.035, loud, at, rise: 0.001 },
+  ];
+}
+
+/** Tiles being mixed. */
+const clatter = () => Array.from({ length: 16 }, (_, i) => clack(i * 0.045 + between(0, 0.04), between(0.25, 0.7))).flat();
+
+/** Bubbles going one after another, each a little higher. */
+const pops = (count: number) => (): Tone[] =>
+  Array.from({ length: count }, (_, i) => {
+    const from = 380 * 1.09 ** i * between(0.95, 1.05);
+    return { wave: "sine", from, to: from * 2.1, length: 0.06, loud: 0.4, at: i * 0.028 };
+  });
+
+/**
+ * An explosion. It's all noise, since one clear note sliding down sounds like a drum. It churns,
+ * and comes back off things around it at uneven times. Less `open` is more muffled.
+ */
+const blast = (open = 1): Tone[] => [
+  { wave: "rumble", from: 2600 * open, to: 300 * open, length: 0.11, loud: 0.77, rise: 0.001, drive: 4 },
+  { wave: "rumble", from: 95, to: 48, length: 0.9, loud: 0.59, rise: 0.004, drive: 36 },
+  { wave: "rumble", from: 1000 * open, to: 120, length: 1.15, loud: 0.7, rise: 0.005, drive: 8, roil: 0.45 },
+  { wave: "rumble", from: 650 * open, to: 105, length: 1, loud: 0.48, at: between(0.09, 0.13), rise: 0.025, drive: 9, roil: 0.6 },
+  { wave: "noise", from: 560 * open, to: 190, length: 1.5, loud: 0.48, at: 0.02, rise: 0.02, drive: 9, roil: 0.7 },
+  { wave: "rumble", from: 430 * open, to: 85, length: 1.2, loud: 0.36, at: between(0.25, 0.33), rise: 0.05, drive: 12, roil: 0.7 },
+  { wave: "rumble", from: 270, to: 65, length: 2.8, loud: 0.48, at: 0.05, rise: 0.15, drive: 16, roil: 0.8 },
+];
+
+/** A smaller one, over sooner, since one can set off another. */
+const smallBlast = (open = 1): Tone[] => [
+  { wave: "rumble", from: 3000 * open, to: 420 * open, length: 0.08, loud: 0.59, rise: 0.001, drive: 4 },
+  { wave: "rumble", from: 120, to: 60, length: 0.4, loud: 0.42, rise: 0.003, drive: 28 },
+  { wave: "rumble", from: 1200 * open, to: 170, length: 0.5, loud: 0.56, rise: 0.004, drive: 7, roil: 0.45 },
+  { wave: "noise", from: 700 * open, to: 240, length: 0.65, loud: 0.39, at: 0.015, rise: 0.015, drive: 8, roil: 0.65 },
+  { wave: "rumble", from: 520 * open, to: 110, length: 0.55, loud: 0.31, at: between(0.07, 0.11), rise: 0.03, drive: 11, roil: 0.7 },
+];
+
+/** `count` things coming down after a blast, fewer and quieter as they go. */
+const falling = (count: number, from: number, to: number, one: (at: number, loud: number) => Tone[]) =>
+  Array.from({ length: count }, () => {
+    const late = Math.random() ** 1.6;
+    return one(from + late * (to - from), (1 - 0.75 * late) * between(0.4, 1));
+  }).flat();
+
+const dirt = (count: number, from: number, to: number) =>
+  falling(count, from, to, (at, loud) => [{ wave: "noise", from: between(450, 1300), length: between(0.04, 0.09), loud: 0.4 * loud, at, rise: 0.005 }]);
+
+export const SOUNDS = {
+  /* For any game */
+  place: [
+    { wave: "sine", from: 540, to: 430, length: 0.09, loud: 0.5 },
+    { wave: "noise", from: 1800, length: 0.02, loud: 0.35 },
+  ],
+  note: [{ wave: "sine", from: 860, to: 780, length: 0.05, loud: 0.24 }],
+  link: [
+    { wave: "triangle", from: 392, length: 0.08, loud: 0.32 },
+    { wave: "triangle", from: 587.33, length: 0.13, loud: 0.35, at: 0.045 },
+  ],
+  erase: [{ wave: "sine", from: 400, to: 250, length: 0.09, loud: 0.4 }],
+  undo: [{ wave: "sine", from: 300, to: 390, length: 0.08, loud: 0.34 }],
+  // Two low notes that rub against each other.
+  wrong: [
+    { wave: "triangle", from: 208, to: 165, length: 0.17, loud: 0.42 },
+    { wave: "triangle", from: 221, to: 175, length: 0.17, loud: 0.36 },
+    { wave: "noise", from: 700, length: 0.025, loud: 0.4 },
+  ],
+  // Starts just after the move that did it.
+  win: notes([523.25, 659.25, 783.99, 1046.5], 0.095, 0.42, 0.32).map((p) => ({ ...p, at: p.at! + 0.1 })),
+
+  /* Squares */
+  open: [
+    { wave: "noise", from: 1100, length: 0.045, loud: 0.5 },
+    { wave: "sine", from: 620, to: 560, length: 0.05, loud: 0.22 },
+  ],
+  sweep: [{ wave: "noise", from: 600, to: 2400, length: 0.3, loud: 1.1, rise: 0.05 }],
+  mine: () => [...blast(), ...dirt(10, 0.25, 1.3)],
+
+  /* Cards */
+  card: [{ recording: "place", loud: 1 }],
+  deal: dealt,
+
+  /* Tiles */
+  tile: () => clack(0, 0.6),
+  match: () => [...clack(), ...clack(0.07, 0.8)],
+  tiles: clatter,
+
+  /* Bubbles */
+  shoot: [
+    { wave: "sine", from: 240, to: 520, length: 0.09, loud: 0.34 },
+    { wave: "noise", from: 900, to: 2200, length: 0.1, loud: 0.3, rise: 0.02 },
+  ],
+  stick: [{ wave: "sine", from: 330, to: 270, length: 0.07, loud: 0.4 }],
+  pop: pops(3),
+  pops: pops(8),
+  thud: [
+    { wave: "rumble", from: 700, to: 110, length: 0.2, loud: 0.9 },
+    { wave: "triangle", from: 150, to: 75, length: 0.18, loud: 0.5 },
+  ],
+
+  /* Balls and bricks */
+  paddle: [{ wave: "triangle", from: 260, to: 220, length: 0.08, loud: 0.42 }],
+  tap: [{ wave: "triangle", from: 500, to: 460, length: 0.06, loud: 0.32 }],
+  smash: [
+    { wave: "triangle", from: 660, to: 520, length: 0.1, loud: 0.32 },
+    { wave: "noise", from: 1500, to: 700, length: 0.08, loud: 0.34 },
+  ],
+  clink: [
+    { wave: "sine", from: 1480, length: 0.09, loud: 0.16 },
+    { wave: "sine", from: 2230, length: 0.06, loud: 0.08 },
+  ],
+  burst: () => smallBlast(),
+  catch: notes([587.33, 880], 0.07, 0.16, 0.28),
+  lost: [{ wave: "triangle", from: 330, to: 130, length: 0.34, loud: 0.4 }],
+} satisfies Record<string, Part[] | (() => Part[])>;
+
+export type Sound = keyof typeof SOUNDS;
+export const ALL = Object.keys(SOUNDS) as Sound[];
+
+/* ---------- Themes ---------- */
+/** Something struck or plucked. Each overtone is how many times the pitch, how loud, and how long. */
+const struck =
+  (overtones: [number, number, number][], rise = 0.004) =>
+  (pitch: number, loud = 1, at = 0, long = 1): Tone[] =>
+    overtones.map(([times, l, length]) => ({ wave: "sine", from: pitch * times, length: length * long, loud: l * loud, at, rise }));
+
+const glass = struck([[1, 0.24, 0.42], [2.76, 0.12, 0.26], [5.4, 0.05, 0.14]]);
+const wood = struck([[1, 0.55, 0.12], [3.93, 0.16, 0.05], [9.2, 0.06, 0.02]]);
+const string = struck([[1, 0.3, 0.4], [2, 0.16, 0.28], [3, 0.1, 0.2], [4, 0.05, 0.13], [5, 0.04, 0.09]]);
+const pluck = struck([[1, 0.4, 0.3], [2, 0.08, 0.12]]);
+// Overtones that don't line up, and a start hard enough to click, are what make it iron.
+const anvil = struck([[1, 0.2, 0.5], [1.47, 0.12, 0.38], [2.09, 0.13, 0.42], [2.56, 0.07, 0.25], [3.39, 0.06, 0.2], [4.97, 0.03, 0.1]], 0.001);
+
+/** A hammer landing: the bite of it, and the weight behind it. */
+const hammer = (loud = 1, at = 0): Tone[] => [
+  { wave: "hiss", from: 4200, length: 0.014, loud: 0.3 * loud, at, rise: 0.0005 },
+  { wave: "sine", from: 210, to: 150, length: 0.17, loud: 0.32 * loud, at, rise: 0.001, drive: 3 },
+  { wave: "rumble", from: 1500, to: 280, length: 0.06, loud: 0.4 * loud, at, rise: 0.001, drive: 4 },
+];
+/** Water on something hot. */
+const sizzle = (loud: number, at = 0, length = 0.28): Tone[] => [{ wave: "hiss", from: 3200, to: 6500, length, loud: 0.3 * loud, at, rise: 0.012, roil: 0.6 }];
+
+const bubble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "sine", from: pitch, to: pitch * 1.9, length: 0.085, loud: 0.42 * loud, at, rise: 0.006 }];
+
+/** The tune every win plays. */
+const winning = (one: (pitch: number, at: number) => Tone[]) => [523.25, 659.25, 783.99, 1046.5].flatMap((p, i) => one(p, 0.1 + i * 0.095));
+
+/** What a theme leaves out comes from `SOUNDS`. A sound means the same thing in all of them. */
+export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[]>>>> = {
+  // Glass
+  amethyst: {
+    place: () => glass(1046.5, 0.8, 0, 0.8),
+    note: () => glass(1568, 0.4, 0, 0.45),
+    link: () => [...glass(783.99, 0.7, 0, 0.7), ...glass(1174.66, 0.8, 0.06)],
+    erase: () => [...glass(880, 0.6, 0, 0.4), ...glass(659.25, 0.6, 0.05, 0.5)],
+    undo: () => [...glass(659.25, 0.5, 0, 0.4), ...glass(880, 0.5, 0.05, 0.4)],
+    wrong: () => [...glass(277, 1.2, 0, 0.7), ...glass(294, 1.2, 0, 0.7)],
+    win: () => winning((p, at) => glass(p, 1, at, 2)),
+    // It shatters, and the pieces ring as they land.
+    mine: () => [...blast(1.1), ...shards(26, 0.03, 1.5, 1)],
+    burst: () => [...smallBlast(1.1), ...shards(11, 0.02, 0.55, 0.75)],
+  },
+  // A forge
+  ember: {
+    place: () => [...hammer(0.8), ...anvil(1245, 0.6, 0, 0.7)],
+    note: () => [...hammer(0.15), ...anvil(1865, 0.32, 0, 0.35)],
+    link: () => [...hammer(0.6), ...anvil(1109, 0.5, 0, 0.5), ...hammer(0.8, 0.09), ...anvil(1480, 0.6, 0.09, 0.8)],
+    // Hot iron into water.
+    erase: () => sizzle(0.8, 0, 0.24),
+    undo: () => [...hammer(0.2), ...anvil(1245, 0.28, 0, 0.3), ...hammer(0.2, 0.06), ...anvil(1661, 0.28, 0.06, 0.3)],
+    // A dead blow, with no ring to it.
+    wrong: () => [...hammer(1), ...anvil(392, 1, 0, 0.32), ...anvil(415, 1, 0, 0.32)],
+    win: () => [...winning((p, at) => [...hammer(0.45, at), ...anvil(p * 2, 0.6, at, 1.2)]), ...anvil(2093, 0.35, 0.385, 2.4)],
+    // It rings, flame rolls up, and scraps of iron clang down. The last thing to land is the anvil.
+    mine: () => [
+      ...blast(0.9),
+      ...anvil(620, 0.9, 0.01, 1.6),
+      { wave: "noise", from: 320, to: 950, length: 1.2, loud: 0.42, at: 0.06, rise: 0.22, drive: 6, roil: 0.75 },
+      ...scraps(9, 0.22, 1, 0.8),
+      ...landing(1.2),
+    ],
+    burst: () => [
+      ...smallBlast(0.9),
+      ...anvil(830, 0.6, 0.005, 1),
+      { wave: "noise", from: 380, to: 1200, length: 0.5, loud: 0.22, at: 0.03, rise: 0.12, drive: 5, roil: 0.75 },
+      ...scraps(4, 0.12, 0.5, 0.55),
+    ],
+  },
+  // Water
+  ocean: {
+    place: () => bubble(420),
+    note: () => bubble(760, 0.55),
+    link: () => [...bubble(420, 0.8), ...pluck(783.99, 0.7, 0.06)],
+    erase: () => [{ wave: "sine", from: 620, to: 260, length: 0.12, loud: 0.4, rise: 0.008 }],
+    undo: () => [{ wave: "sine", from: 300, to: 540, length: 0.11, loud: 0.32, rise: 0.008 }],
+    wrong: () => [...pluck(277, 0.9), ...pluck(294, 0.9)],
+    win: () => [...winning((p, at) => pluck(p, 1, at)), ...[0, 1, 2, 3, 4].flatMap((i) => bubble(520 * 1.15 ** i, 0.4, 0.5 + i * 0.05))],
+    // Under water, so it's muffled. Then the bubbles come up.
+    mine: () => [
+      ...blast(0.42),
+      { wave: "noise", from: 260, to: 620, length: 1.6, loud: 0.55, at: 0.15, rise: 0.35, drive: 7, roil: 0.6 },
+      ...bubbles(24, 0.18, 1.7, 0.7),
+    ],
+    burst: () => [...smallBlast(0.45), ...bubbles(9, 0.08, 0.6, 0.55)],
+  },
+  // Wood and strings
+  sage: {
+    place: () => wood(392),
+    note: () => wood(660, 0.45),
+    link: () => [...wood(392, 0.6), ...string(587.33, 0.8, 0.05, 0.8)],
+    erase: () => [...wood(330, 0.7), ...wood(247, 0.7, 0.055)],
+    undo: () => [...wood(247, 0.6), ...wood(330, 0.6, 0.055)],
+    wrong: () => [...string(233, 0.9, 0, 0.7), ...string(247, 0.9, 0, 0.7)],
+    win: () => winning((p, at) => string(p / 2, 1, at, 1.4)),
+    // It splinters, and leaves settle after it.
+    mine: () => [
+      ...blast(0.8),
+      ...splinters(13, 0.03, 0.95, 0.8),
+      { wave: "noise", from: 3600, to: 2200, length: 1.7, loud: 0.3, at: 0.25, rise: 0.35, roil: 0.85 },
+    ],
+    burst: () => [...smallBlast(0.8), ...splinters(6, 0.02, 0.4, 0.65)],
+  },
+};
+
+function shards(count: number, from: number, to: number, loud: number) {
+  return falling(count, from, to, (at, l) => glass(between(1300, 3400), 0.55 * loud * l, at, between(0.35, 1.1)));
+}
+function scraps(count: number, from: number, to: number, loud: number) {
+  return falling(count, from, to, (at, l) => [...hammer(0.35 * loud * l, at), ...anvil(between(1000, 2700), 0.6 * loud * l, at, between(0.3, 0.8))]);
+}
+/** An anvil coming down from a height, and bouncing twice. */
+function landing(at: number) {
+  return [[0, 1], [0.2, 0.45], [0.31, 0.22]].flatMap(([after, loud]) => [...hammer(1.3 * loud, at + after), ...anvil(494, 1.1 * loud, at + after, 0.6 + 1.6 * loud)]);
+}
+function bubbles(count: number, from: number, to: number, loud: number) {
+  return falling(count, from, to, (at, l) => bubble(between(190, 720), loud * l, at));
+}
+function splinters(count: number, from: number, to: number, loud: number) {
+  return falling(count, from, to, (at, l) => wood(between(280, 900), 0.8 * loud * l, at, between(0.6, 1.2)));
+}

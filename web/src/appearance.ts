@@ -2,7 +2,7 @@
 // for the whole app, outside the screens. A screen only has to put `appearanceButton` last in
 // its top bar, and a game that moves on its own has to pause when it's clicked.
 import { icons } from "./icons";
-import { setSound, soundOn } from "./sound";
+import { play, setSound, soundOn } from "./sound";
 import { appearance, MODES, setAppearance, swatchStyle, THEMES, type Mode, type ThemeName } from "./theme";
 
 export const appearanceButton = `<button class="btn ghost theme-ball" data-appearance aria-label="Look and sound" aria-haspopup="dialog" title="Look and sound"><i></i></button>`;
@@ -47,6 +47,7 @@ export function initAppearance() {
     const { themePick, modePick } = pick.dataset;
     setAppearance(themePick ? { theme: themePick as ThemeName } : { mode: modePick as Mode });
     sync();
+    if (themePick) play("link");
   });
 
   const onBall = (e: Event) => (e.target as Element).closest?.("[data-appearance]");
