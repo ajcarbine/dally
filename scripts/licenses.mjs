@@ -85,6 +85,7 @@ const section = (title, text) => `${rule}\n${title}\n${rule}\n\n${text.trim()}\n
 const out = [
   section("Dally", read("LICENSE")),
   section("Dally's card backs", read("web/src/card-backs/LICENSE")),
+  section("Dally's face cards and aces", read("web/src/card-fronts/LICENSE")),
   section("Dally's bubbles", read("web/src/bubble-sets/LICENSE")),
   section("Dally's lights", read("web/src/lights/LICENSE")),
   section("Dally's Mahjong tiles", read("web/src/tiles/LICENSE")),

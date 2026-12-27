@@ -1,5 +1,6 @@
 // Playing cards, for every card game. Numbered 0–51: suit × 13 + rank, aces 0, as in the Rust cores.
 import "./cards.css";
+import { front } from "./card-fronts";
 import { suits } from "./icons";
 
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
@@ -16,6 +17,6 @@ export function cardElement(c: number) {
   const el = document.createElement("div");
   el.className = `playing-card${suitOf(c) % 2 ? " red" : ""}`;
   el.dataset.card = String(c);
-  el.innerHTML = `<div class="card-side"><span><b>${RANKS[c % 13]}</b>${suits[suitOf(c)]}</span>${suits[suitOf(c)]}</div>`;
+  el.innerHTML = `<div class="card-side"><span><b>${RANKS[c % 13]}</b>${suits[suitOf(c)]}</span>${front(suitOf(c), c % 13)}</div>`;
   return el;
 }

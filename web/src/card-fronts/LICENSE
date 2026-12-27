@@ -1,0 +1,14 @@
+Face card and ace artwork
+Copyright (c) 2026 We Deftly LLC. All rights reserved.
+
+This notice covers the face card and ace drawings in this folder: every .svg file here,
+and any copy, rendering, or adaptation of them.
+
+They are not part of the software released under the MIT license in the LICENSE
+file at the root of this repository, and that license grants no rights in them.
+You may not copy, modify, distribute, or otherwise use them without written
+permission from We Deftly LLC.
+
+The other files in this folder, index.ts and index.css, are code and are under the
+MIT license. To build Dally without the artwork, delete the .svg files. Face cards
+and aces then show one large suit.

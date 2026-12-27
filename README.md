@@ -613,6 +613,8 @@ Dally has five color themes, each with light and dark modes: Dalliance (the defa
 
 Each theme has its own card back for the card games: a trellis with all four suits for Dalliance, a cut stone for Amethyst, a burning sun for Ember, waves for Ocean, and a wreath for Sage. They're grayscale SVG masks in `web/src/card-backs/`, colored from the theme's tokens, so one drawing serves light and dark. A theme without one gets Dalliance's. The drawings aren't covered by the MIT license: see [License](#license).
 
+The card fronts are in `web/src/card-fronts/`. Number cards show their pips, laid out in `index.ts`, and none are upside down. The aces, jacks, queens, and kings are SVG drawings in the style of cut paper: the suit's color, with the details cut out, and a little gold. `index.css` colors them from the theme's tokens, so one drawing serves light and dark. Each of the twelve face cards is a different person, in profile, and each ace has its own plant: laurel for spades, roses for hearts, oak for clubs, and bellflowers for diamonds. These drawings aren't covered by the MIT license either.
+
 ## Sound
 
 Dally can play short, quiet sounds for the things you do. They're off until you turn them on under Look and sound, with one switch for all of Dally. Every game has them.
@@ -644,6 +646,7 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 
 - **The We Deftly house theme.** When it's added, it will live in `web/src/themes/wedeftly/`, with its own notice. All rights reserved by We Deftly LLC. Dally's default theme is MIT-licensed, so the project builds and runs without the house theme.
 - **The card backs.** The drawings in `web/src/card-backs/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved. If you publish a modified version, please leave them out or use your own. The [notice](web/src/card-backs/LICENSE) there says how to build without them.
+- **The face cards and aces.** The drawings in `web/src/card-fronts/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/card-fronts/LICENSE) there says how to build without them.
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
@@ -653,4 +656,4 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back, bubble, light, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, card front, bubble, light, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
