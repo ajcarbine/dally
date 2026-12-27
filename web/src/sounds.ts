@@ -143,6 +143,14 @@ export const SOUNDS = {
   match: () => [...clack(), ...clack(0.07, 0.8)],
   tiles: clatter,
 
+  /* Blocks */
+  // It scrapes along, then stops.
+  slide: [
+    { wave: "noise", from: 700, to: 1000, length: 0.1, loud: 0.5, rise: 0.025, roil: 0.4 },
+    { wave: "rumble", from: 900, to: 260, length: 0.07, loud: 0.8, at: 0.085, rise: 0.001 },
+    { wave: "triangle", from: 230, to: 190, length: 0.08, loud: 0.38, at: 0.085 },
+  ],
+
   /* Bubbles */
   shoot: [
     { wave: "sine", from: 240, to: 520, length: 0.09, loud: 0.34 },
@@ -222,6 +230,7 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     win: () => winning((p, at) => glass(p, 1, at, 2)),
     open: () => glass(1174.66, 0.4, 0, 0.3),
     sweep: () => rising(7, 880, (p, at) => glass(p, 0.5, at, 0.5), 0.035),
+    slide: () => [{ wave: "hiss", from: 3400, to: 4600, length: 0.1, loud: 0.1, rise: 0.025, roil: 0.5 }, ...glass(587.33, 0.8, 0.085, 0.45)],
     shoot: () => [{ wave: "sine", from: 520, to: 1150, length: 0.09, loud: 0.26, rise: 0.006 }, ...glass(1568, 0.3, 0.02, 0.4)],
     stick: () => glass(698.46, 0.7, 0, 0.35),
     pop: () => rising(3, 988, (p, at) => glass(p, 0.74, at, 0.35)),
@@ -251,6 +260,7 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     open: () => [...hammer(0.3), ...anvil(932, 0.35, 0, 0.25)],
     // The bellows.
     sweep: () => [{ wave: "noise", from: 380, to: 1500, length: 0.42, loud: 0.42, rise: 0.12, drive: 4, roil: 0.4 }],
+    slide: () => [{ wave: "noise", from: 1300, to: 1900, length: 0.11, loud: 0.4, rise: 0.025, drive: 4, roil: 0.6 }, ...hammer(0.6, 0.09), ...anvil(494, 0.5, 0.09, 0.3)],
     shoot: () => [...hammer(0.35), { wave: "noise", from: 500, to: 2100, length: 0.15, loud: 0.5, rise: 0.02, drive: 3 }],
     stick: () => [...hammer(0.55), ...anvil(622, 0.4, 0, 0.2)],
     pop: () => rising(3, 1109, (p, at) => anvil(p, 0.62, at, 0.25)),
@@ -289,6 +299,7 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     open: () => bubble(620, 0.47),
     // A wave runs up the sand.
     sweep: () => [{ wave: "noise", from: 500, to: 1900, length: 0.5, loud: 0.62, rise: 0.14, drive: 2, roil: 0.4 }, ...bubbles(4, 0.1, 0.4, 0.28)],
+    slide: () => [{ wave: "noise", from: 500, to: 900, length: 0.13, loud: 0.45, rise: 0.04, roil: 0.4 }, ...bubble(300, 0.9, 0.08)],
     shoot: () => [{ wave: "sine", from: 210, to: 640, length: 0.11, loud: 0.42, rise: 0.01 }, { wave: "noise", from: 700, to: 1500, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => pluck(330, 0.9, 0, 0.4),
     pop: () => rising(3, 300, (p, at) => bubble(p, 1.05, at), 0.036),
@@ -322,6 +333,7 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     open: () => [...wood(830, 0.3, 0, 0.8), { wave: "noise", from: 3000, length: 0.05, loud: 0.17, rise: 0.008 }],
     // Leaves in the wind.
     sweep: () => [{ wave: "noise", from: 2600, to: 4200, length: 0.45, loud: 0.45, rise: 0.12, roil: 0.7 }, ...rising(5, 440, (p, at) => wood(p, 0.25, at), 0.05)],
+    slide: () => [{ wave: "noise", from: 900, to: 1300, length: 0.1, loud: 0.4, rise: 0.025, roil: 0.5 }, ...wood(262, 0.9, 0.085, 1.2)],
     // A string let go.
     shoot: () => [...string(220, 0.8, 0, 0.45), { wave: "noise", from: 900, to: 2400, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => wood(294, 0.75),

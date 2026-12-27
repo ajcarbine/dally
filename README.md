@@ -22,6 +22,7 @@ crates/
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   bridges/       Pure-Rust game core: generator and explaining solver, game state, tests
   galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
+  shimmy/        Pure-Rust game core: every board for a mix of blocks, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -550,6 +551,30 @@ Divide the board into galaxies. Each has one dot at its center, and looks the sa
 - **Nothing is counted.** There's no timer, score, or mistake count. Only the puzzle you're on and your options are stored.
 - **Keyboard.** Arrow keys move, and Shift with an arrow draws a line on that side. Enter on a dot picks it up, and then claims squares for it, or notes them with Notes on. On the dot itself, Enter claims the square, then lets go. Space turns Notes on or off, Backspace erases, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, C checks, N starts a new puzzle.
 
+## Shimmy
+
+Slide the blocks around a small tray, with only two empty squares, until the large one gets to the opening at the bottom.
+
+- **Generation.** `crates/shimmy/src/search.rs` starts from every solved position for a mix of blocks, and works backward. That gives every board that can be solved, and the fewest moves each one takes. There are up to 177,000 for one mix, and it takes about a tenth of a second at most in a browser on an old desktop. A move is one block sliding any distance, around corners too, before another one moves.
+- **You can't get stuck.** Every slide can be reversed, so any position you reach can still be solved.
+- **Levels.** They go by the fewest moves, with gaps between them so they're clearly apart.
+  - Easy: 8 to 14. It's enough to keep bringing the large block closer.
+  - Medium: 20 to 28. That stops working, and other blocks have to go the long way around first.
+  - Hard: 38 to 55. There's a lot more to look through, and the large block usually has to back away.
+  - Expert: 75 to 138, which is the most that any board takes. The large block backs away several times.
+- **Play.**
+  - Drag a block to slide it. It can turn a corner in one drag. It stays on the lines between places it can really get to, so it never overlaps another.
+  - Tap a block that has only one place to go, and it goes there. With more than one, it's picked up, and dots show where the next tap can send it.
+  - Sliding the same block again is part of the same move, and putting it back takes the move away.
+  - Hint shows the next block on a shortest way out, and where it goes. Press it again, or Slide, to do it. The tests check that hints alone solve a board in the fewest moves.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app. Undoing takes the move off the count.
+  - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
+  - Options cover the number of moves, and which side the buttons sit on.
+- **Blocks.** Each theme has its own material: wood for Dalliance, cut stones for Amethyst, copper for Ember, sea glass for Ocean, and garden stones for Sage. Only the large block has a picture, so it stands out. All but Dalliance's compass rose come from the theme's card back: the step cut, the burning sun, the waves, and the wreath. They're SVG drawings in `web/src/blocks/`, and the shapes alone tell them apart. They aren't covered by the MIT license: see [License](#license).
+- **Looking at boards.** `cargo run --release -p dally-shimmy --example shimmy -- 1` prints a board for each level, and how long they take to make. The number is the first seed.
+- **Nothing is kept.** Your moves show as you play, and the fewest possible once it's solved. Both go when the puzzle does. There's no timer or score.
+- **Keyboard.** Arrow keys move between blocks. Space picks one up, then the arrows slide it, and Space puts it down. U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new puzzle. For screen readers, each block is read with its shape, where it is, and which ways it can go.
+
 ## Mahjong Solitaire
 
 Clear a stack of tiles by matching free pairs. A tile is free when nothing is on top of it and its left or right side is open. Any two flowers match, and so do any two seasons.
@@ -632,7 +657,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 
@@ -649,6 +674,7 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The face cards and aces.** The drawings in `web/src/card-fronts/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/card-fronts/LICENSE) there says how to build without them.
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
+- **The blocks.** The drawings in `web/src/blocks/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/blocks/LICENSE) there says how to build without them.
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
 - **The icon.** Dally's icon, in `src-tauri/icons/`, `web/public/icon.svg`, and `web/public/icons/`, is © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](src-tauri/icons/LICENSE) there says how to build without it.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
@@ -656,4 +682,4 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back, card front, bubble, light, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, card front, bubble, light, block, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.

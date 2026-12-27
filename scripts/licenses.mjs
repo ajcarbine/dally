@@ -88,6 +88,7 @@ const out = [
   section("Dally's face cards and aces", read("web/src/card-fronts/LICENSE")),
   section("Dally's bubbles", read("web/src/bubble-sets/LICENSE")),
   section("Dally's lights", read("web/src/lights/LICENSE")),
+  section("Dally's blocks", read("web/src/blocks/LICENSE")),
   section("Dally's Mahjong tiles", read("web/src/tiles/LICENSE")),
   section("Dally's icon", read("src-tauri/icons/LICENSE")),
   section("Card recordings", read("web/src/card-sounds/LICENSE")),

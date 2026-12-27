@@ -2182,3 +2182,90 @@ fn marked(ga::Marked { squares, edges }: ga::Marked) -> Vec<u32> {
 fn sizes(from: &[u32]) -> Vec<usize> {
     from.iter().map(|&n| n as usize).collect()
 }
+
+use dally_shimmy as sh;
+
+#[wasm_bindgen]
+pub struct Shimmy {
+    game: sh::Game,
+}
+
+#[wasm_bindgen]
+impl Shimmy {
+    /// `level`: 0 easy, 1 medium, 2 hard, 3 expert.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Shimmy {
+        let level = sh::Level::from_u8(level).unwrap_or(sh::Level::Easy);
+        Shimmy { game: sh::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Shimmy> {
+        sh::Game::load(data).map(|game| Shimmy { game })
+    }
+
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level() as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn solved(&self) -> bool {
+        self.game.solved()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn moves(&self) -> u32 {
+        self.game.moves()
+    }
+    /// The fewest moves that solve it from the start.
+    #[wasm_bindgen(getter)]
+    pub fn fewest(&self) -> u32 {
+        self.game.fewest() as u32
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// The kind of each block: 0 small, 1 tall, 2 wide, 3 large.
+    pub fn kinds(&self) -> Vec<u8> {
+        self.game.kinds().iter().map(|&k| k as u8).collect()
+    }
+    /// The square at the top left of each block.
+    pub fn places(&self) -> Vec<u8> {
+        self.game.places().to_vec()
+    }
+    /// Everywhere a block can go in one move, nearest first, starting with where it is. Each is
+    /// its square, then which of these comes before it on the way there.
+    pub fn slides(&self, block: u32) -> Vec<u8> {
+        let slides = self.game.slides(block as usize);
+        slides.iter().flat_map(|s| s.stops()).flat_map(|(at, from)| [at as u8, from as u8]).collect()
+    }
+
+    /// Slide a block to a place it can get to. Sliding the same one again is part of the same move.
+    pub fn slide(&mut self, block: u32, to: u8) -> bool {
+        self.game.slide(block as usize, to as usize)
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+
+    /// The next move on a shortest way out, as a block and the square it goes to, or undefined once
+    /// it's solved.
+    pub fn hint(&self) -> Option<Vec<u8>> {
+        self.game.hint().map(|(block, to)| vec![block as u8, to as u8])
+    }
+}

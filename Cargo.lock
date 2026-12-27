@@ -530,6 +530,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-shimmy"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-signpost"
 version = "0.1.0"
 dependencies = [
@@ -583,6 +590,7 @@ dependencies = [
  "dally-mahjong",
  "dally-minesweeper",
  "dally-rubble",
+ "dally-shimmy",
  "dally-signpost",
  "dally-solitaire",
  "dally-sudoku",

@@ -1,0 +1,10 @@
+[package]
+name = "dally-shimmy"
+description = "Shimmy core: every board for a mix of blocks, shortest ways out, and game state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }
