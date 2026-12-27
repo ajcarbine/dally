@@ -229,15 +229,19 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     // A dead blow, with no ring to it.
     wrong: () => [...hammer(1), ...anvil(392, 1, 0, 0.32), ...anvil(415, 1, 0, 0.32)],
     win: () => [...winning((p, at) => [...hammer(0.45, at), ...anvil(p * 2, 0.6, at, 1.2)]), ...anvil(2093, 0.35, 0.385, 2.4)],
-    // A ball of flame rolls up after it.
+    // It rings, flame rolls up, and scraps of iron clang down. The last thing to land is the anvil.
     mine: () => [
       ...blast(0.9),
-      { wave: "noise", from: 320, to: 950, length: 1.5, loud: 0.5, at: 0.06, rise: 0.22, drive: 6, roil: 0.75 },
-      { wave: "noise", from: 1500, to: 600, length: 2.1, loud: 0.3, at: 0.2, rise: 0.3, drive: 3, roil: 0.9 },
+      ...anvil(620, 0.9, 0.01, 1.6),
+      { wave: "noise", from: 320, to: 950, length: 1.2, loud: 0.42, at: 0.06, rise: 0.22, drive: 6, roil: 0.75 },
+      ...scraps(9, 0.22, 1, 0.8),
+      ...landing(1.2),
     ],
     burst: () => [
       ...smallBlast(0.9),
-      { wave: "noise", from: 380, to: 1200, length: 0.7, loud: 0.4, at: 0.03, rise: 0.12, drive: 5, roil: 0.75 },
+      ...anvil(830, 0.6, 0.005, 1),
+      { wave: "noise", from: 380, to: 1200, length: 0.5, loud: 0.22, at: 0.03, rise: 0.12, drive: 5, roil: 0.75 },
+      ...scraps(4, 0.12, 0.5, 0.55),
     ],
   },
   // Water
@@ -278,6 +282,13 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
 
 function shards(count: number, from: number, to: number, loud: number) {
   return falling(count, from, to, (at, l) => glass(between(1300, 3400), 0.55 * loud * l, at, between(0.35, 1.1)));
+}
+function scraps(count: number, from: number, to: number, loud: number) {
+  return falling(count, from, to, (at, l) => [...hammer(0.35 * loud * l, at), ...anvil(between(1000, 2700), 0.6 * loud * l, at, between(0.3, 0.8))]);
+}
+/** An anvil coming down from a height, and bouncing twice. */
+function landing(at: number) {
+  return [[0, 1], [0.2, 0.45], [0.31, 0.22]].flatMap(([after, loud]) => [...hammer(1.3 * loud, at + after), ...anvil(494, 1.1 * loud, at + after, 0.6 + 1.6 * loud)]);
 }
 function bubbles(count: number, from: number, to: number, loud: number) {
   return falling(count, from, to, (at, l) => bubble(between(190, 720), loud * l, at));
