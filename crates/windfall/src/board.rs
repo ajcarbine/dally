@@ -9,7 +9,7 @@ pub const WIDTH: usize = 10;
 /// Rows there's room for in view, before the ceiling is lowered.
 pub const ROWS: usize = 13;
 /// The most rows that can start out of sight.
-pub const HIDDEN: usize = 6;
+pub const HIDDEN: usize = 10;
 const ALL_ROWS: usize = ROWS + HIDDEN;
 pub const CELLS: usize = WIDTH * ALL_ROWS;
 /// From one row to the next: the height of an equilateral triangle.

@@ -110,7 +110,7 @@
 /* While there are rows out of sight, the next one shows through the ceiling. */
 .wf-ceiling rect { fill: var(--wf-line); }
 .wf-ceiling.more rect { fill-opacity: 0.72; }
-/* A mark fills with each miss. They turn red when one more would bring everything down. */
+/* A mark fills with each shot. They turn red when one more would bring everything down. */
 .wf-ceiling circle { fill: var(--open); stroke: var(--ink-2); stroke-width: 0.05; }
 .wf-ceiling .on { fill: var(--ink); stroke: var(--ink); }
 .wf-ceiling.last .on { fill: var(--danger); stroke: var(--danger); }

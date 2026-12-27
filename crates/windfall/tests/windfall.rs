@@ -137,7 +137,7 @@ fn clear_boards(level: u8) {
             assert!(h.power == 0 || g.hand()[0] == hand[0] || !g.board().has(hand[0]));
             assert!(g.solved() || g.stash().len() + (h.power != 0) as usize == stash.len() + out.freed.len());
             assert_eq!(g.loaded(), 0);
-            assert!(level > 0 || g.misses() == (0, 0) && g.board().down <= 0);
+            assert!(level > 0 || g.pace() == (0, 0) && g.board().down <= 0);
             assert_eq!((out.path, out.cleared.len()), (trace.path, clears));
             assert_eq!(g.points(), before + out.points);
             assert_eq!(out.points > 0, clears > 0);
@@ -160,7 +160,7 @@ fn clear_boards(level: u8) {
             while g.undo() {}
             let first = *g.board();
             assert_eq!(first, *Game::new(level, seed).board());
-            assert_eq!((g.misses().0, g.board().hidden(), g.held().len(), g.points()), (0, hidden, held, 0));
+            assert_eq!((g.pace().0, g.board().hidden(), g.held().len(), g.points()), (0, hidden, held, 0));
             while g.redo() {}
             assert_eq!((*g.board(), g.points()), end);
             while g.undo() {}
@@ -288,20 +288,71 @@ fn saves_come_back_whole_and_damage_is_refused() {
     }
 }
 
+/// Boards saved before there was room for more rows open as they were left, and
+/// go on under the new rules.
+#[test]
+fn older_saves_still_open() {
+    let saves: [&[u8]; 3] = [include_bytes!("saves/v3-easy.bin"), include_bytes!("saves/v3-medium.bin"), include_bytes!("saves/v3-hard.bin")];
+    for (level, (data, (down, points))) in saves.into_iter().zip([(-3, 30), (-4, 90), (-4, 150)]).enumerate() {
+        let mut g = Game::load(data).expect("loads");
+        assert_eq!((g.level() as usize, g.board().down, g.points(), g.pace().0), (level, down, points, 0));
+        // After the version, level, and seed, there's the first board, and then this one.
+        let (cells, state) = (19 * WIDTH, (data.len() - 18) / 11);
+        let now = &data[10 + state..][..cells];
+        assert_eq!(&g.board().cells[..cells], now);
+        assert!(g.board().cells[cells..].iter().all(|&k| k == 0));
+        assert_eq!(Game::load(&g.save()).expect("loads").save(), g.save());
+
+        assert!(g.redo() && g.redo() && !g.redo());
+        assert_eq!(std::iter::from_fn(|| g.undo().then_some(())).count(), 9);
+        while !g.solved() && !g.stuck() {
+            let h = g.hint().unwrap();
+            g.follow(&h);
+            g.shoot(h.degrees).unwrap();
+        }
+        assert!(g.solved());
+        assert!((0..data.len()).step_by(7).all(|n| Game::load(&data[..n]).is_none()));
+    }
+}
+
+/// On Medium and Hard, at least as many rows start out of sight as in view.
+#[test]
+fn hard_is_deeper_faster_and_clumpier_than_medium() {
+    let clumped = |level| {
+        let (mut joined, mut all) = (0, 0);
+        for seed in 0..100 {
+            let g = Game::new(level, seed);
+            let b = g.board();
+            for c in (b.hidden() * WIDTH..CELLS).filter(|&c| b.cells[c] != 0) {
+                joined += (b.group(c).len() >= 3) as usize;
+                all += 1;
+            }
+        }
+        joined * 100 / all
+    };
+    let [_, medium, hard] = [0, 1, 2].map(|level| {
+        let g = Game::new(level, 1);
+        assert!(level == 0 || g.board().hidden() >= g.board().depth());
+        (g.board().hidden(), g.pace().1, clumped(level))
+    });
+    assert!(hard.0 > medium.0 && hard.1 < medium.1 && hard.2 > medium.2);
+}
+
 #[test]
 fn rows_are_packed() {
     assert_eq!((row_len(0), row_len(1)), (WIDTH, WIDTH - 1));
     assert!((ROW_HEIGHT - 0.75f64.sqrt()).abs() < 1e-12);
 }
 
-/// Only shots that pop nothing count. Enough of them bring everything down a
+/// Every shot counts, whatever it pops. Enough of them bring everything down a
 /// row: first the rows out of sight, and then the ceiling, which leaves room
 /// for a row fewer.
 #[test]
-fn misses_bring_everything_down() {
+fn shots_bring_everything_down() {
     for level in [1, 2] {
         let mut g = Game::new(level, 21);
-        let (mut misses, patience) = g.misses();
+        let (mut since, pace) = g.pace();
+        let mut popped = 0;
         for shot in 0..2000 {
             if g.stuck() {
                 break;
@@ -317,21 +368,23 @@ fn misses_bring_everything_down() {
             assert!((x - cx).hypot(y - cy - before.down as f64 * ROW_HEIGHT) < 0.75);
             assert!((out.cell / WIDTH) as i32 + (before.down as i32) < ROWS as i32);
 
-            misses += out.cleared.is_empty() as u8;
-            if misses == patience {
-                misses = 0;
+            since += 1;
+            popped += !out.cleared.is_empty() as usize;
+            if since == pace {
+                since = 0;
                 assert!(out.rows > 0);
                 assert!(g.undo() && *g.board() == before);
-                assert_eq!(g.misses().0, patience - 1);
+                assert_eq!(g.pace().0, pace - 1);
                 assert!(g.redo());
             }
-            assert_eq!((g.misses().0, g.board().down), (misses, before.down + out.rows as i8));
+            assert_eq!((g.pace().0, g.board().down), (since, before.down + out.rows as i8));
         }
+        assert!(popped > 0);
         // Aiming anywhere ends with a bubble past the last row, or no way in.
         assert!(g.stuck() && g.board().down > Game::new(level, 21).board().down, "level {level}");
         let end = g.save();
         assert_eq!(Game::load(&end).expect("loads").save(), end);
-        assert!(g.restart() && g.misses().0 == 0 && g.points() == 0);
+        assert!(g.restart() && g.pace().0 == 0 && g.points() == 0);
         assert!(g.undo() && g.save() != end && g.stuck());
     }
 }
@@ -356,7 +409,7 @@ fn hidden_rows_wait_their_turn() {
 
     for seed in 0..60 {
         let mut g = Game::new((seed % 3) as u8, seed);
-        while !g.solved() {
+        while !g.solved() && !g.stuck() {
             let h = g.hint().unwrap();
             g.follow(&h);
             let before = *g.board();
@@ -407,7 +460,7 @@ fn freed_power_ups_are_kept_until_loaded() {
     for seed in 0..40 {
         let mut g = Game::new((seed % 3) as u8, seed);
         assert!(!g.load_power(Power::Bomb.bubble()) && g.loaded() == 0);
-        while !g.solved() {
+        while !g.solved() && !g.stuck() {
             let h = g.hint().unwrap();
             g.follow(&h);
             let (before, held, stash) = (g.save(), g.held(), g.stash());
@@ -438,7 +491,7 @@ fn bigger_shots_are_worth_more_each() {
     let mut fell = [0; 40];
     for seed in 0..60 {
         let mut g = Game::new((seed % 3) as u8, seed);
-        while !g.solved() {
+        while !g.solved() && !g.stuck() {
             let h = g.hint().unwrap();
             g.follow(&h);
             let out = g.shoot(h.degrees).unwrap();

@@ -206,17 +206,17 @@ Link every square into one path, from 1 to the last number, by following the arr
 
 A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ceiling. Three or more of a color pop, and whatever they were holding up falls. Clear the board to finish.
 
-- **Levels.** Harder levels have more colors, and take a more exact aim.
+- **Levels.** Harder levels have more colors, and take a more exact aim. Hard has the most clumps of one color, but the least time to pick between them.
 
   | | Colors | Rows in view | Rows out of sight | Rows come down | Power-ups |
   |---|---|---|---|---|---|
   | Easy | 4 | 5 | 3 | As you clear the lowest ones | 3 |
-  | Medium | 5 | 7 | 4 | Then, and every 5 misses | 4 |
-  | Hard | 6 | 8 | 5 | Then, and every 4 misses | 5 |
+  | Medium | 5 | 7 | 7 | Then, and every 4 shots | 4 |
+  | Hard | 6 | 8 | 10 | Then, and every 3 shots | 5 |
 
 - **Rows come down.** Some rows start out of sight above the ceiling. The next one shows through it, so you can tell when more are coming. They count toward clearing the board, but can't be hit or popped until they're in view.
   - They come down by themselves when only the top few rows have any bubbles left.
-  - On Medium and Hard, shots that pop nothing bring everything down a row too. Marks on the ceiling fill with each miss, and turn red when one more would do it. A shot that pops something never counts. Once every row is in view, the ceiling itself comes down.
+  - On Medium and Hard, every few shots bring everything down a row too, whatever they pop. Marks on the ceiling fill with each shot, and turn red when one more would do it. Once every row is in view, the ceiling itself comes down.
 - **Power-ups.** Nothing shows which bubbles hold one, and hints don't give it away. Pop the bubble or bring it down, and the power-up moves off the board: above the touch area on a phone, and beside the board on a wide screen. Tap it to load it. It goes before the colors in hand, which stay as they are. Swap puts it back. They don't need a match, and never stick. Options lists them.
   - Bomb clears every bubble within two of where it lands.
   - Matches any color pops every group it touches, even a single bubble.
@@ -224,7 +224,8 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
   - Clears a color takes every bubble in view with the color of the one it hits.
 - **Points.** A popped bubble is worth more in a bigger group, and one that falls is worth more still. A group of 3 makes 30, and a group of 6 makes 240. Bringing down 6 makes 420 more. They're only for the board you're on: a new board starts from 0, and undo takes them back.
 - **No rush, and always a way back.** Nothing moves until you shoot, and you only get colors that are in view. If a bubble comes down past the line, or there's no room for another shot, undo as far as you like. That takes everything back up again too, and puts power-ups back where they were.
-- **Balance.** The tests clear 100 boards at each level by following the hints, typically in 15, 20, and 27 shots. To compare the levels, including for a player whose aim is a little off, run `cargo run --release -p dally-windfall --example levels`.
+- **Every board can be cleared.** With rows always on the way, a few Medium and Hard deals couldn't be won however they were played. So the game plays each one through before you see it, and deals again if it runs out of room. That takes a few milliseconds.
+- **Balance.** The tests clear 100 boards at each level by following the hints, typically in 15, 23, and 22 shots. To compare the levels, including for a player whose aim is a little off, run `cargo run --release -p dally-windfall --example levels`.
 - **Aiming.** `crates/windfall/src/board.rs` works out where a shot goes exactly, bounces included. The aim line and the shot use the same code, so a bubble lands where the line says.
 - **Gaps.** A bubble squishes smaller while it moves, so it can slip through a gap one bubble wide, if the angle is right. It's 70% of full width on Easy, 75% on Medium, and 80% on Hard, so harder levels take a more exact aim. The bubbles on the board stay full size.
 - **Bubbles.** Each theme has its own set: marbles for Dalliance, cut gems for Amethyst, paper lanterns for Ember, soap bubbles for Ocean, and blossoms for Sage. They're SVG symbols in `web/src/bubble-sets/`, and `index.ts` there swaps the set with the theme. In every set, the six colors also differ in shape or pattern, and the colors were adjusted to stay apart for the common kinds of color blindness. The drawings aren't covered by the MIT license: see [License](#license).

@@ -192,23 +192,23 @@ export function mountWindfall(root: HTMLElement): () => void {
   /** A cell's row as the player sees it, from 1. */
   const rowName = (cell: number, down = game.down) => Math.floor(cell / WIDTH) + 1 + Math.min(0, down);
 
-  /** The ceiling, with a mark for each miss until everything comes down again. */
-  function drawCeiling(down: number, misses: number) {
-    const { patience } = game;
-    const marks = Array.from({ length: patience }, (_, i) => {
-      const x = WIDTH / 2 + (i - (patience - 1) / 2) * 0.6;
-      return `<circle${i < misses ? ` class="on"` : ""} cx="${x}" cy="${-CEILING / 2}" r=".12"/>`;
+  /** The ceiling, with a mark for each shot until everything comes down again. */
+  function drawCeiling(down: number, since: number) {
+    const { pace } = game;
+    const marks = Array.from({ length: pace }, (_, i) => {
+      const x = WIDTH / 2 + (i - (pace - 1) / 2) * 0.6;
+      return `<circle${i < since ? ` class="on"` : ""} cx="${x}" cy="${-CEILING / 2}" r=".12"/>`;
     });
     const height = drop(Math.max(0, down));
     ceiling.setAttribute("transform", `translate(0 ${height})`);
     ceiling.innerHTML = `<rect y="${-CEILING - height}" width="${WIDTH}" height="${CEILING + height}"/>${marks.join("")}`;
-    ceiling.classList.toggle("last", patience > 0 && misses === patience - 1);
+    ceiling.classList.toggle("last", pace > 0 && since === pace - 1);
     ceiling.classList.toggle("more", down < 0);
   }
 
   const still = () => [hung, ceiling].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
 
-  /** Move everything from where it was, or shake it when one more miss would bring it down. */
+  /** Move everything from where it was, or shake it when one more shot would bring it down. */
   function bringDown(from: number, shake = false) {
     still();
     const { down } = game;
@@ -316,7 +316,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     const [now, next] = full ? [0, 0] : upNext();
     boardEl.classList.toggle("full", full);
     pad.classList.toggle("off", full || game.solved);
-    drawCeiling(game.down, game.misses);
+    drawCeiling(game.down, game.since);
     drawHung(game.board(), game.down);
     drawTray(now, next, game.points);
     drawCoins(full ? [] : spare(), hint?.power);
@@ -429,7 +429,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     const color = upNext()[0];
     const coins = spare();
     const before = game.board();
-    const { down, misses, points } = game;
+    const { down, since, points } = game;
     const result = game.shoot(degrees);
     if (!result) return announce("No room there");
     const shot = read(result);
@@ -445,9 +445,9 @@ export function mountWindfall(root: HTMLElement): () => void {
     const x = center(shot.cell).x;
     const y = center(shot.cell).y + drop(down);
     lightFrom(x, y);
-    const last = !shot.clears && game.patience > 0 && game.misses === game.patience - 1;
+    const last = game.pace > 0 && game.since === game.pace - 1;
     const landed = shot.clears ? `Cleared ${shot.clears}, ${shot.gained} points` : POWERS[color] ? "Cleared nothing" : `Row ${rowName(shot.cell, down)}, column ${(shot.cell % WIDTH) + 1}`;
-    const above = game.down > down ? `. ${down < 0 ? "More bubbles" : "The ceiling"} came down` : last ? ". One more miss brings everything down" : "";
+    const above = game.down > down ? `. ${down < 0 ? "More bubbles" : "The ceiling"} came down` : last ? ". One more shot brings everything down" : "";
     announce(`${landed}${above}${now ? `. Next, ${bubbleName(now)}` : ""}`);
 
     const cleared = shot.popped.length + shot.dropped.length;
@@ -501,7 +501,7 @@ export function mountWindfall(root: HTMLElement): () => void {
 
     // Fly there, with the old board still up and the hand already moved along.
     paint();
-    drawCeiling(down, misses);
+    drawCeiling(down, since);
     drawHung(before, down);
     drawTray(now, next, points);
     drawCoins(coins);
