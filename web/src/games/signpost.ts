@@ -51,9 +51,9 @@ const DIRECTIONS = ["up", "up and right", "right", "down and right", "down", "do
 
 /** Bold until it's used, then dim and smaller. A diagonal one is nudged along, so that what
     shows of it is centered: its tail reaches further from the pivot than its tip. */
-const arrow = (dir: number, used: boolean) =>
+export const arrow = (dir: number, used: boolean) =>
   `<svg class="arrow${used ? " used" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${dir * 45} 12 12) translate(0 ${dir % 2 ? -1.65 : 0})" d="M12 2.5l8 9h-4.7v10H8.7v-10H4z"/></svg>`;
-const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9-6.2-3.4-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
+export const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9-6.2-3.4-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
 
 interface Hint {
   from: number;
