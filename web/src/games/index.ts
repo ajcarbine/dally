@@ -1,6 +1,6 @@
 // Every game Dally has. The home screen and the routes both come from this list, so a new
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
-import { block } from "../blocks";
+import { block, MAIN } from "../blocks";
 import { bubble } from "../bubble-sets";
 import { cardElement } from "../cards";
 import { suits } from "../icons";
@@ -117,9 +117,11 @@ const trickArt = (cards: [string, number][]) =>
   `<div class="art-trick">${cards.map(([rank, suit]) => `<i class="${suit % 2 ? "red" : ""}"><b>${rank}</b>${suits[suit]}</i>`).join("")}</div>`;
 
 const shimmyArt = () => {
-  // The bottom of the tray, with the large block one move from the opening.
-  const blocks: [number, number, number][] = [[1, 0, 0], [3, 1, 0], [1, 3, 0], [0, 0, 2], [0, 3, 2]];
-  return `<svg class="art-shimmy" viewBox="-.25 0 4.5 3.3" aria-hidden="true"><path class="floor" d="M0 0H4V3H3V3.25H1V3H0z"/><path class="wall" d="M1 3.125H.1A.225 .225 0 0 1 -.125 2.9V0M3 3.125H3.9A.225 .225 0 0 0 4.125 2.9V0"/>${blocks.map(([kind, x, y]) => block(kind, [x, y])).join("")}</svg>`;
+  // A small tray, with the main block at the far corner from the opening. It's the only one drawn
+  // as it is in the game, so that it stands out here too.
+  const plain = [[0, 0, 2, 1], [1, 1, 1, 1], [0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 2], [3, 2, 1, 1], [1, 3, 1, 1]];
+  const blocks = plain.map(([x, y, w, h]) => `<rect x="${x + 0.05}" y="${y + 0.05}" width="${w - 0.1}" height="${h - 0.1}" rx=".12"/>`);
+  return `<svg class="art-shimmy" viewBox="-.2 -.2 4.4 4.4" aria-hidden="true"><path class="wall" d="M-.12 4.12V.08A.2 .2 0 0 1 .08 -.12H3.92A.2 .2 0 0 1 4.12 .08V3.92A.2 .2 0 0 1 3.92 4.12H2.05"/>${blocks.join("")}${block(MAIN, [2, 0])}</svg>`;
 };
 
 const signpostArt = () => {

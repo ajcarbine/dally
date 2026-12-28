@@ -1,6 +1,6 @@
 import "./shimmy.css";
 import { appearanceButton } from "../appearance";
-import { block as picture, SIZES } from "../blocks";
+import { block as picture, MAIN, symbol } from "../blocks";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { play, type Sound } from "../sound";
@@ -10,11 +10,8 @@ import { randomSeed, Shimmy } from "../wasm";
 // The moves belong to the puzzle in play. Nothing is kept once it's gone.
 
 const LEVELS = ["Easy", "Medium", "Hard", "Expert"]; // codes from the Rust core
-const NAMES = ["Small", "Tall", "Wide", "Large"];
-const LARGE = 3;
-const [W, H] = [4, 5];
-/** Where the large block is once it's out, which is one more down than at the opening. */
-const OUT = 17;
+const SIZES = ["4×4", "4×5", "5×5"];
+const NAMES = ["Small", "Tall", "Wide", "Main"];
 
 const SAVE_KEY = "dally.shimmy";
 const OPTIONS_KEY = "dally.shimmy.options";
@@ -50,7 +47,6 @@ interface Stop extends Point {
   from: number;
 }
 
-const point = (square: number): Point => ({ x: square % W, y: Math.floor(square / W) });
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /* ---------- Ways between stops ---------- */
@@ -92,6 +88,18 @@ function between(stops: Stop[], i: number, j: number): Point[] {
   return [...there, ...then.reverse()].map((k) => stops[k]);
 }
 
+/** The tray, `w` across and `h` down, with an opening `m` wide that starts at column `o`. */
+function wallHtml(w: number, h: number, o: number, m: number) {
+  const left = o ? `M${o} ${h + 0.125}H.1A.225 .225 0 0 1 -.125 ${h - 0.1}` : `M-.125 ${h + 0.25}`;
+  const right = o + m < w ? `V${h - 0.1}A.225 .225 0 0 1 ${w - 0.1} ${h + 0.125}H${o + m}` : `V${h + 0.25}`;
+  const arrows = Array.from({ length: m * 2 - 1 }, (_, i) => o + (i + 1) / 2);
+  return `<svg class="sh-wall" viewBox="-.25 -.25 ${w + 0.5} ${h + 0.95}" aria-hidden="true">
+      <path class="floor" d="M0 0H${w}V${h}H${o + m}V${h + 0.25}H${o}V${h}H0z"/>
+      <path class="wall" d="${left}V.1A.225 .225 0 0 1 .1 -.125H${w - 0.1}A.225 .225 0 0 1 ${w + 0.125} .1${right}"/>
+      <path class="way" d="${arrows.map((x) => `M${x - 0.15} ${h + 0.42}L${x} ${h + 0.54}L${x + 0.15} ${h + 0.42}`).join("")}"/>
+    </svg>`;
+}
+
 export function mountShimmy(root: HTMLElement): () => void {
   const tool = (act: string, icon: string, label: string, key: string) =>
     `<button class="btn" data-act="${act}" title="${label} (${key})">${icon}<span>${label}</span></button>`;
@@ -101,9 +109,7 @@ export function mountShimmy(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Shimmy</h1>
-        <div class="segmented" role="group" aria-label="New puzzle by level">
-          ${LEVELS.map((l, i) => `<button data-level="${i}" title="New ${l.toLowerCase()} puzzle">${l}</button>`).join("")}
-        </div>
+        <button class="btn sh-kind" data-act="kind" aria-haspopup="dialog" title="Size and level"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
         ${appearanceButton}
       </div>
@@ -112,12 +118,7 @@ export function mountShimmy(root: HTMLElement): () => void {
           <div class="sh-frame">
             <p class="sh-count"></p>
             <div class="sh-tray">
-              <svg class="sh-wall" viewBox="-.25 -.25 4.5 5.95" aria-hidden="true">
-                <path class="floor" d="M0 0H4V5H3V5.25H1V5H0z"/>
-                <path class="wall" d="M1 5.125H.1A.225 .225 0 0 1 -.125 4.9V.1A.225 .225 0 0 1 .1 -.125H3.9A.225 .225 0 0 1 4.125 .1V4.9A.225 .225 0 0 1 3.9 5.125H3"/>
-                <path class="way" d="M1.35 5.42L1.5 5.54L1.65 5.42M1.85 5.42L2 5.54L2.15 5.42M2.35 5.42L2.5 5.54L2.65 5.42"/>
-              </svg>
-              <div class="sh-board" role="group" tabindex="0" aria-label="Shimmy board, 4 across and 5 down, opening at the bottom"></div>
+              <div class="sh-board" role="group" tabindex="0"></div>
             </div>
           </div>
         </div>
@@ -133,6 +134,14 @@ export function mountShimmy(root: HTMLElement): () => void {
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
       ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS)}
+      <dialog class="options sh-new" aria-label="New puzzle">
+        <div class="options-sheet">
+          <header><h2>New puzzle</h2><button class="btn ghost" data-act="close" aria-label="Close">${icons.close}</button></header>
+          <div class="segmented" role="group" aria-label="Size">${SIZES.map((size, k) => `<button data-size="${k}">${size}</button>`).join("")}</div>
+          <div class="segmented" role="group" aria-label="Level">${LEVELS.map((l, k) => `<button data-level="${k}">${l}</button>`).join("")}</div>
+          <button class="btn primary" data-act="start">Start</button>
+        </div>
+      </dialog>
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -142,13 +151,20 @@ export function mountShimmy(root: HTMLElement): () => void {
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
   const announce = (text: string) => ($(".announce").textContent = text);
-  const dialog = $<HTMLDialogElement>(".options");
+  const dialog = $<HTMLDialogElement>(".options:not(.sh-new)");
+  const newDialog = $<HTMLDialogElement>(".sh-new");
+  const trayEl = $(".sh-tray");
+  const kindBtn = $(".sh-kind");
   const [undoBtn, redoBtn, hintBtn, newBtn] = ["undo", "redo", "hint", "new"].map((act) => $<HTMLButtonElement>(`[data-act="${act}"]`));
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   let game!: Shimmy;
   let kinds: Uint8Array = new Uint8Array();
+  /** The tray's squares across and down, and where the main block is once it's out. */
+  let [W, H, OUT] = [0, 0, 0];
+  /** Squares across and down, by kind. */
+  let shapes: number[][] = [];
   let cursor: Point = { x: 0, y: 0 }; // the square the arrow keys are on
   let keys = false; // show the cursor only while the keyboard is in use
   /** The block that arrows slide, or that a tap on a free square does. */
@@ -156,15 +172,17 @@ export function mountShimmy(root: HTMLElement): () => void {
   let hint: { block: number; to: number } | null = null;
 
   /* ---------- Where things are ---------- */
+  const point = (square: number): Point => ({ x: square % W, y: Math.floor(square / W) });
+
   function stopsOf(block: number): Stop[] {
     const flat = game.slides(block);
     return Array.from({ length: flat.length / 2 }, (_, k) => ({ ...point(flat[k * 2]), square: flat[k * 2], from: flat[k * 2 + 1] }));
   }
 
   /** Whether this is out through the opening. For other blocks, the same number is in the tray. */
-  const isOut = (block: number, square: number) => kinds[block] === LARGE && square === OUT;
+  const isOut = (block: number, square: number) => kinds[block] === MAIN && square === OUT;
 
-  const covers = (kind: number, at: Point, { x, y }: Point) => x >= at.x && x < at.x + SIZES[kind][0] && y >= at.y && y < at.y + SIZES[kind][1];
+  const covers = (kind: number, at: Point, { x, y }: Point) => x >= at.x && x < at.x + shapes[kind][0] && y >= at.y && y < at.y + shapes[kind][1];
 
   function blockAt(p: Point) {
     const places = game.places();
@@ -246,14 +264,21 @@ export function mountShimmy(root: HTMLElement): () => void {
 
   /* ---------- Board ---------- */
   function build() {
+    const [w, h, across, down, opening, out] = game.tray();
+    [W, H, OUT] = [w, h, out];
+    shapes = [[1, 1], [1, 2], [2, 1], [across, down]];
+    $(".sh-frame").style.cssText = `--across:${w};--down:${h}`;
+    trayEl.querySelector(".sh-wall")?.remove();
+    trayEl.insertAdjacentHTML("afterbegin", wallHtml(w, h, opening, across));
+    boardEl.setAttribute("aria-label", `Shimmy board, ${w} across and ${h} down, opening below ${across > 1 ? `columns ${opening + 1} and ${opening + 2}` : `column ${opening + 1}`}`);
     routes.clear();
     drawn = [];
     els = Array.from(kinds, (kind, i) => {
       const el = document.createElement("div");
       el.id = `sh${i}`;
       el.setAttribute("role", "button");
-      el.style.cssText = `--w:${SIZES[kind][0]};--h:${SIZES[kind][1]};--d:${i * 18}ms`;
-      el.innerHTML = picture(kind);
+      el.style.cssText = `--w:${shapes[kind][0]};--h:${shapes[kind][1]};--d:${i * 18}ms`;
+      el.innerHTML = picture(symbol(kind, shapes[MAIN]));
       return el;
     });
     boardEl.replaceChildren(...els);
@@ -265,6 +290,8 @@ export function mountShimmy(root: HTMLElement): () => void {
       .slice(1)
       .filter((s) => s.from === 0 || isOut(block, s.square))
       .map((s) => (isOut(block, s.square) ? "out" : s.x < stops[0].x ? "left" : s.x > stops[0].x ? "right" : s.y < stops[0].y ? "up" : "down"));
+  /** The main one's shape is different from one puzzle to the next. */
+  const blockName = (block: number) => `${NAMES[kinds[block]]} block${kinds[block] === MAIN ? `, ${shapes[MAIN].join(" by ")}` : ""}`;
   function placeName(block: number, square: number) {
     const { x, y } = point(square);
     return isOut(block, square) ? "out" : `row ${y + 1}, column ${x + 1}`;
@@ -276,17 +303,16 @@ export function mountShimmy(root: HTMLElement): () => void {
     const current = keys ? blockAt(cursor) : -1;
     els.forEach((el, i) => {
       let cls = "sh-block";
-      if (kinds[i] === LARGE) cls += " large";
       if (drag?.block === i && drag.moved) cls += " held";
       if (picked === i) cls += " picked";
       if (hint?.block === i) cls += " key";
       else if (hint) cls += " dim";
-      if (solved && kinds[i] === LARGE) cls += " out";
+      if (solved && kinds[i] === MAIN) cls += " out";
       if (!solved && current === i) cls += " cursor";
       // Left alone if it's the same, so nothing on it starts again.
       if (el.className !== cls) el.className = cls;
       const ways = solved ? [] : directions(i, stopsOf(i));
-      el.setAttribute("aria-label", `${NAMES[kinds[i]]} block, ${placeName(i, places[i])}${isOut(i, places[i]) ? "" : ways.length ? `, can go ${ways.join(" or ")}` : ", can't move"}`);
+      el.setAttribute("aria-label", `${blockName(i)}, ${placeName(i, places[i])}${isOut(i, places[i]) ? "" : ways.length ? `, can go ${ways.join(" or ")}` : ", can't move"}`);
       el.setAttribute("aria-pressed", String(picked === i));
     });
 
@@ -297,7 +323,7 @@ export function mountShimmy(root: HTMLElement): () => void {
       m.style.cssText = `--x:${x};--y:${y};--w:${w};--h:${h}`;
       boardEl.append(m);
     };
-    if (hint) mark("goal", point(hint.to), SIZES[kinds[hint.block]]);
+    if (hint) mark("goal", point(hint.to), shapes[kinds[hint.block]]);
     if (picked >= 0) {
       // A dot on each free square that a tap can send it to.
       const ends = stopsOf(picked).slice(1);
@@ -311,15 +337,14 @@ export function mountShimmy(root: HTMLElement): () => void {
     const best = game.moves === game.fewest ? "the fewest possible" : `${game.fewest} is the fewest possible`;
     countEl.textContent = !options.moves ? "" : solved ? `${count}, ${best}` : count;
     boardEl.classList.toggle("solved", solved);
-    const large = kinds.indexOf(LARGE);
-    $(".sh-tray").classList.toggle("ready", stopsOf(large).slice(1).some((s) => isOut(large, s.square)));
+    const main = kinds.indexOf(MAIN);
+    trayEl.classList.toggle("ready", stopsOf(main).slice(1).some((s) => isOut(main, s.square)));
     const active = blockAt(cursor);
     if (active >= 0) boardEl.setAttribute("aria-activedescendant", `sh${active}`);
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
     hintBtn.disabled = solved;
     newBtn.classList.toggle("primary", solved);
-    root.querySelectorAll("[data-level]").forEach((b, i) => b.setAttribute("aria-pressed", String(i === game.level)));
     screen.classList.toggle("left", options.left);
   }
 
@@ -346,17 +371,18 @@ export function mountShimmy(root: HTMLElement): () => void {
     game = next;
     kinds = game.kinds();
     picked = -1;
-    cursor = point(game.places()[kinds.indexOf(LARGE)]);
     quiet();
     build();
+    cursor = point(game.places()[kinds.indexOf(MAIN)]);
+    kindBtn.innerHTML = `<span>${SIZES[game.size]} ${LEVELS[game.level]}</span>${icons.back}`;
     paint();
     persist();
   }
 
-  function newGame(level = game.level) {
+  function newGame(size = game.size, level = game.level) {
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.solved ? game.save() : null;
-    open(new Shimmy(level, ...randomSeed()));
+    open(new Shimmy(size, level, ...randomSeed()));
     if (previous) {
       announce("New puzzle");
       say("", {
@@ -369,6 +395,21 @@ export function mountShimmy(root: HTMLElement): () => void {
     }
   }
 
+  /* ---------- New puzzle ---------- */
+  let next = { size: 0, level: 0 };
+
+  function paintNext() {
+    for (const part of ["size", "level"] as const) {
+      newDialog.querySelectorAll(`[data-${part}]`).forEach((b, k) => b.setAttribute("aria-pressed", String(k === next[part])));
+    }
+  }
+
+  function choose() {
+    next = { size: game.size, level: game.level };
+    paintNext();
+    newDialog.showModal();
+  }
+
   /* ---------- Moves ---------- */
   function changed(sound: Sound) {
     quiet();
@@ -376,9 +417,9 @@ export function mountShimmy(root: HTMLElement): () => void {
       picked = -1;
       say("Solved!");
       play("win");
-      const large = kinds.indexOf(LARGE);
-      const at = point(game.places()[large]);
-      go(large, [...(routes.get(large)?.way ?? []), at, { x: at.x, y: H + 0.6 }], 5);
+      const main = kinds.indexOf(MAIN);
+      const at = point(game.places()[main]);
+      go(main, [...(routes.get(main)?.way ?? []), at, { x: at.x, y: H + 0.6 }], 5);
     }
     play(sound);
     paint();
@@ -428,7 +469,7 @@ export function mountShimmy(root: HTMLElement): () => void {
     }
     if (picked === block) return pick(-1);
     const stops = stopsOf(block);
-    // With a clear way out, a tap takes the large block there.
+    // With a clear way out, a tap takes the main block there.
     const exit = stops.findIndex((s) => isOut(block, s.square));
     const only = exit > 0 ? exit : stops.length === 2 ? 1 : 0;
     if (only) {
@@ -461,7 +502,7 @@ export function mountShimmy(root: HTMLElement): () => void {
         paint();
       },
     });
-    announce(`${NAMES[kinds[hint.block]]} block, ${placeName(hint.block, game.places()[hint.block])}, ${isOut(hint.block, hint.to) ? "" : "to "}${placeName(hint.block, hint.to)}`);
+    announce(`${blockName(hint.block)}, ${placeName(hint.block, game.places()[hint.block])}, ${isOut(hint.block, hint.to) ? "" : "to "}${placeName(hint.block, hint.to)}`);
     paint();
   }
 
@@ -549,13 +590,23 @@ export function mountShimmy(root: HTMLElement): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLDialogElement) return target.close(); // the backdrop
-    const t = target.closest<HTMLElement>("[data-act], [data-level]");
+    const t = target.closest<HTMLElement>("[data-act], [data-size], [data-level]");
     if (!t) return;
-    if (t.dataset.level) return newGame(Number(t.dataset.level));
+    for (const part of ["size", "level"] as const) {
+      if (t.dataset[part]) {
+        next[part] = Number(t.dataset[part]);
+        return paintNext();
+      }
+    }
     switch (t.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options": dialog.showModal(); break;
-      case "close": dialog.close(); break;
+      case "close": t.closest("dialog")!.close(); break;
+      case "kind": choose(); break;
+      case "start":
+        newDialog.close();
+        newGame(next.size, next.level);
+        break;
       case "undo": undo(); break;
       case "redo": redo(); break;
       case "hint": nextHint(); break;
@@ -597,7 +648,7 @@ export function mountShimmy(root: HTMLElement): () => void {
   }
 
   function onKey(e: KeyboardEvent) {
-    if (dialog.open || e.altKey || drag) return;
+    if (dialog.open || newDialog.open || e.altKey || drag) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.metaKey || e.ctrlKey) {
       if (k === "z") e.shiftKey ? redo() : undo();
@@ -647,7 +698,7 @@ export function mountShimmy(root: HTMLElement): () => void {
 
   /* ---------- Start ---------- */
   const saved = load();
-  open(saved && !saved.solved ? saved : new Shimmy(saved?.level ?? 0, ...randomSeed()));
+  open(saved && !saved.solved ? saved : new Shimmy(saved?.size ?? 1, saved?.level ?? 0, ...randomSeed()));
 
   return () => {
     cancelAnimationFrame(frame);
