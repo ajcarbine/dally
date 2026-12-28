@@ -132,8 +132,9 @@ export function mountGalaxies(root: HTMLElement): () => void {
            <li>${sample(`<path class="ga-tick" d="${tick(0.5, 0.5, 3, 0)}${tick(0.5, 0.5, -1, 2)}"/>`)} Notes, toward each dot</li>
            <li><b>Click an edge</b> Line</li>
            <li><b>Drag along edges</b> Lines</li>
-           <li><b>Drag from a dot</b> Claim</li>
+           <li><b>Click a dot, or drag from it</b> Claim</li>
            <li><b>Drag back to the dot</b> Clear</li>
+           <li><b>Hold, then drag from a dot</b> Note</li>
            <li><b>Right-drag, or drag with Notes on</b> Note</li>
            <li><b>Drag a note off</b> Remove</li>
            <li><b>Hold or right-click</b> Erase</li>
@@ -200,6 +201,8 @@ export function mountGalaxies(root: HTMLElement): () => void {
     const [x, y] = [2 * dots[i].x - 1 - X(c), 2 * dots[i].y - 1 - Y(c)];
     return on(x, y) ? y * w + x : -1;
   }
+  /** Whether a dot is in the middle of a square, instead of on an edge or a corner. */
+  const centered = (i: number) => dots[i].x % 1 !== 0 && dots[i].y % 1 !== 0;
   /** Whether a dot touches a square. */
   const isHome = (c: number, i: number) => Math.abs(X(c) + 0.5 - dots[i].x) < 1 && Math.abs(Y(c) + 0.5 - dots[i].y) < 1;
 
@@ -323,6 +326,7 @@ export function mountGalaxies(root: HTMLElement): () => void {
         ringed.add(dot);
         trail.filter((c) => inTheWay(c, dot).length).forEach((c) => refuse(c, dot));
       }
+      if (drag?.held && drag.does === "note") ringed.add(drag.dot);
       if (carry) {
         const { dot, x, y } = carry, to = dots[dot];
         ringed.add(dot);
@@ -629,11 +633,12 @@ export function mountGalaxies(root: HTMLElement): () => void {
   }
 
   /* ---------- Pointer ---------- */
-  // A click draws a line on the closest edge, and a drag draws along them. A drag from a dot
-  // claims what it passes, and backing up takes that back. One from a claimed square lets go of
-  // what it passes. The right button, or either with Notes on, does the same with notes: from a
-  // dot, it brings one, and from a square, it moves one or takes it away. Anywhere else, the
-  // right button erases, as does a hold.
+  // A click draws a line on the closest edge, and a drag draws along them. On a dot in the middle
+  // of a square, a click claims the square. A drag from a dot claims what it passes, and backing
+  // up takes that back. One from a claimed square lets go of what it passes. The right button, or
+  // either with Notes on, does the same with notes: from a dot, it brings one, and from a square,
+  // it moves one or takes it away. Holding a dot before dragging from it brings one too. Anywhere
+  // else, the right button erases, as does a hold.
   interface Drag {
     id: number;
     /** The square it started on, and the dot, or -1. */
@@ -811,10 +816,11 @@ export function mountGalaxies(root: HTMLElement): () => void {
       hold = window.setTimeout(() => {
         if (!drag || square < 0) return;
         navigator.vibrate?.(8);
-        // A drag can start slowly, so where there's something to drag, it's only a hold once
-        // it's let go.
+        // Where there's something to drag, it only erases once it's let go. Until then, it can
+        // still be dragged, and from a dot, that brings a note.
         drag.held = true;
-        if (drag.does !== "line") return;
+        if (drag.does === "claim") drag.does = "note";
+        if (drag.does !== "line") return paint();
         drag.does = "erase";
         drag.moved = true;
         drag.made = erase(square);
@@ -859,7 +865,7 @@ export function mountGalaxies(root: HTMLElement): () => void {
   });
   boardEl.addEventListener("pointerup", (e) => {
     if (drag?.id !== e.pointerId) return;
-    const { square, moved, held } = drag;
+    const { square, moved, held, does } = drag;
     const note = carry;
     const { x, y } = locate(e.clientX, e.clientY);
     const right = e.button === 2;
@@ -870,7 +876,12 @@ export function mountGalaxies(root: HTMLElement): () => void {
       const dot = dotAt(x, y, GRAB);
       if (dot >= 0) eraseAll(dot);
       else if (square >= 0) erase(square);
-    } else if (dotAt(x, y, ON_DOT) < 0) line(edgeAt(x, y));
+    } else {
+      const dot = dotAt(x, y, ON_DOT);
+      if (dot < 0) line(edgeAt(x, y));
+      // One on an edge or a corner touches more than one square, so it isn't clear which.
+      else if (does === "claim" && centered(dot)) claim(square, dot);
+    }
     paint();
   });
   boardEl.addEventListener("pointercancel", () => {

@@ -242,7 +242,7 @@ impl Game {
     }
 
     /// Claim these squares for a dot, along with their opposites. Any that it can't have are left
-    /// as they are. `again` puts this in place of the last move, so that a
+    /// as they are. Notes in the ones it takes are erased. `again` puts this in place of the last move, so that a
     /// drag can take back squares as well as add them. Returns whether it changed anything, not
     /// counting the move that it replaced.
     pub fn claim(&mut self, dot: usize, squares: &[usize], again: bool) -> bool {
@@ -258,8 +258,12 @@ impl Game {
         for &c in squares {
             if c < owner.len() && self.grid().fits(&owner, c, dot) {
                 let o = self.grid().opposite(c, dot).expect("it fits");
-                board.owner[c] = dot as u8;
-                board.owner[o] = dot as u8;
+                for c in [c, o] {
+                    if board.owner[c] == NONE {
+                        self.wipe(&mut board, c);
+                    }
+                    board.owner[c] = dot as u8;
+                }
             }
         }
         self.commit(board, false)
@@ -335,13 +339,18 @@ impl Game {
         board.notes[o] ^= 1 << dot;
     }
 
-    /// Take away every note in a square, with the same ones in their opposites.
+    /// Take every note out of a square, with the same ones in their opposites.
+    fn wipe(&self, board: &mut Board, c: usize) {
+        bits(board.notes[c]).for_each(|i| self.flip(board, c, i));
+    }
+
+    /// The same, as a move.
     pub fn clear_notes(&mut self, c: usize, join: bool) -> bool {
         let mut board = self.board.clone();
         if self.solved() || c >= board.notes.len() || !self.open(&self.owners(), c) {
             return false;
         }
-        bits(self.board.notes[c]).for_each(|i| self.flip(&mut board, c, i));
+        self.wipe(&mut board, c);
         self.commit(board, join)
     }
 
