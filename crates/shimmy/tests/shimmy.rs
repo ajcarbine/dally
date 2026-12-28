@@ -87,10 +87,10 @@ fn slides_match_a_plain_search() {
 
 #[test]
 fn boards_are_sorted_by_fewest_moves() {
-    // A small mix, against a plain search from every solved board.
+    // A small mix, against a plain search from every board with only the last move to go.
     let boards = Boards::new(Mix { tall: 0, wide: 5 }, usize::MAX - 1);
     let all = boards.taking(0, boards.most());
-    let mut away: HashMap<Layout, usize> = all.iter().filter(|l| l.solved()).map(|&l| (l, 0)).collect();
+    let mut away: HashMap<Layout, usize> = all.iter().filter(|l| l.way_is_clear()).map(|&l| (l, 0)).collect();
     let mut queue: VecDeque<Layout> = away.keys().copied().collect();
     while let Some(layout) = queue.pop_front() {
         let moves = away[&layout] + 1;
@@ -111,7 +111,8 @@ fn boards_are_sorted_by_fewest_moves() {
 #[test]
 fn every_mix_has_boards_of_every_length() {
     for level in LEVELS {
-        let (low, high) = level.moves();
+        // Boards don't count the last move.
+        let (low, high) = (level.moves().0 - 1, level.moves().1 - 1);
         for &mix in level.mixes() {
             let boards = Boards::new(mix, high);
             assert!(boards.most() >= low, "{level:?} {mix:?}");
@@ -253,6 +254,131 @@ fn only_real_slides_count() {
         }
     }
     assert_eq!((game.places().to_vec(), game.moves()), (before, 0));
+}
+
+/// With only the last move to come. Also gives the large block, and where it was a move ago.
+fn nearly(level: Level, seed: u64) -> (Game, usize, usize) {
+    let mut game = Game::new(level, seed);
+    let large = game.kinds().iter().position(|&k| k == Kind::Large).unwrap();
+    loop {
+        let (from, (block, to)) = (game.places()[large] as usize, game.hint().unwrap());
+        assert!(game.slide(block, to));
+        if game.layout().way_is_clear() {
+            return (game, large, from);
+        }
+    }
+}
+
+#[test]
+fn the_last_move_is_yours() {
+    let mut detours = 0;
+    for seed in 0..20 {
+        // A clear way out doesn't solve it. Going out is one more move.
+        let (mut game, large, from) = nearly(Level::Easy, seed);
+        assert!(!game.solved());
+        assert_eq!((game.moves() as usize, game.hint()), (game.fewest() - 1, Some((large, OUT))));
+        // It's kept that way.
+        assert!(!Game::load(&game.save()).unwrap().solved());
+        assert!(game.slide(large, OUT) && game.solved());
+        assert_eq!((game.moves() as usize, game.hint()), (game.fewest(), None));
+        assert!(Game::load(&game.save()).unwrap().solved());
+        assert_eq!(game.slides(large).unwrap().ends().collect::<Vec<_>>(), [GOAL]);
+        // Undo only takes back the last one.
+        assert!(game.undo() && !game.solved());
+        assert_eq!(game.moves() as usize, game.fewest() - 1);
+        assert!(game.layout().way_is_clear());
+        // It can't go out from where it was before that.
+        assert!(game.undo());
+        assert_eq!(game.places()[large] as usize, from);
+        assert!(!game.slide(large, OUT));
+        assert!(game.redo() && game.redo() && game.solved());
+        // Moving something else first is a move too. Sometimes nothing else can, or it's in the way.
+        game.undo();
+        let layout = game.layout();
+        let other = (0..game.kinds().len()).filter(|&b| b != large).find_map(|b| {
+            let (kind, from) = (game.kinds()[b], game.places()[b] as usize);
+            Some((b, game.slides(b)?.ends().find(|&to| layout.slid(kind, from, to).way_is_clear())?))
+        });
+        let Some((other, to)) = other else { continue };
+        assert!(game.slide(other, to) && !game.solved());
+        assert!(game.slide(large, OUT) && game.solved());
+        assert_eq!(game.moves() as usize, game.fewest() + 1);
+        detours += 1;
+    }
+    assert!(detours > 0);
+}
+
+/// A game that starts like this, and its large block.
+fn starting(rows: &str) -> (Game, usize) {
+    let (kinds, places): (Vec<u8>, Vec<u8>) = read(rows).blocks().map(|(kind, at)| (kind as u8, at as u8)).unzip();
+    let large = kinds.iter().position(|&k| k == Kind::Large as u8).unwrap();
+    let mut data = vec![1, 0, kinds.len() as u8];
+    data.extend(kinds);
+    data.extend(&places);
+    data.extend(places); // where they are now
+    data.extend([0, 0, 0, 0, u8::MAX]); // no moves
+    data.extend([0; 8]); // nothing to undo or redo
+    (Game::load(&data).expect("loads"), large)
+}
+
+#[test]
+fn straight_down_and_out_is_one_move() {
+    let above = "ABCD EFGH ILLJ ILLJ K..M";
+    let (mut game, large) = starting(above);
+    assert_eq!((game.fewest(), game.hint()), (1, Some((large, OUT))));
+    assert_eq!(game.slides(large).unwrap().stops().collect::<Vec<_>>(), [(9, 0), (GOAL, 0), (OUT, 1)]);
+    assert!(game.slide(large, OUT) && game.solved());
+    assert_eq!(game.moves(), 1);
+    assert!(game.undo());
+    assert_eq!((game.places()[large], game.moves()), (9, 0));
+
+    // Stopping at the opening on the way makes no difference.
+    assert!(game.slide(large, GOAL) && !game.solved() && game.slide(large, OUT) && game.solved());
+    assert_eq!(game.moves(), 1);
+    assert!(game.undo());
+    assert_eq!((game.places()[large], game.moves()), (9, 0));
+
+    // Moving another block in between does.
+    let small = game.places().iter().position(|&at| at == 5).unwrap();
+    assert!(game.slide(large, GOAL) && game.slide(small, 9) && game.slide(large, OUT));
+    assert_eq!(game.moves(), 3);
+
+    // From the opening, up and back down is all in line too.
+    let (mut game, large) = starting("ABCD EFGH I..J KLLM KLLM");
+    assert_eq!(game.fewest(), 1);
+    assert!(game.slide(large, 9) && game.slide(large, OUT) && game.solved());
+    assert_eq!(game.moves(), 1);
+}
+
+#[test]
+fn in_from_the_side_and_then_out_is_two_moves() {
+    for rows in ["ABCD EFGH IJKM LL.N LL.O", "ABCD EFGH IJKM N.LL O.LL"] {
+        let (mut game, large) = starting(rows);
+        let from = game.places()[large];
+        assert_eq!(game.fewest(), 2);
+        // It can't be done all at once.
+        assert_eq!(game.slides(large).unwrap().ends().collect::<Vec<_>>(), [GOAL]);
+        assert!(!game.slide(large, OUT));
+        assert!(game.slide(large, GOAL) && !game.solved());
+        assert_eq!((game.moves(), game.hint()), (1, Some((large, OUT))));
+        assert!(game.slide(large, OUT) && game.solved());
+        assert_eq!(game.moves(), 2);
+        // Undo takes back one at a time.
+        assert!(game.undo());
+        assert_eq!((game.places()[large] as usize, game.moves()), (GOAL, 1));
+        assert!(game.undo());
+        assert_eq!((game.places()[large], game.moves()), (from, 0));
+    }
+}
+
+#[test]
+fn only_the_large_block_goes_out() {
+    for seed in 0..20 {
+        let (game, large, _) = nearly(Level::Easy, seed);
+        for block in (0..game.kinds().len()).filter(|&b| b != large) {
+            assert!(game.slides(block).unwrap().ends().all(|to| game.kinds()[block].squares(to).is_some()));
+        }
+    }
 }
 
 #[test]

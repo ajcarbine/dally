@@ -17,8 +17,8 @@ impl Mix {
         SQUARES - 4 - EMPTY - 2 * (self.tall + self.wide)
     }
 
-    /// Every layout with the large block at the opening.
-    fn solved(self) -> Vec<Layout> {
+    /// Every layout where the large block can go straight out.
+    fn nearly(self) -> Vec<Layout> {
         fn fill(at: usize, layout: Layout, left: [usize; 3], out: &mut Vec<Layout>) {
             if at == SQUARES {
                 out.extend((left == [0; 3]).then_some(layout));
@@ -39,6 +39,11 @@ impl Mix {
         let mut out = Vec::new();
         let large = Layout::new([(Kind::Large, GOAL)]).expect("it fits");
         fill(0, large, [self.small(), self.tall, self.wide], &mut out);
+        // Those are at the opening. It can also be above it, with nothing in between.
+        for i in 0..out.len() {
+            let (layout, slides) = (out[i], out[i].slides(Kind::Large, GOAL));
+            out.extend(slides.ends().map(|to| layout.slid(Kind::Large, GOAL, to)).filter(|l| l.way_is_clear()));
+        }
         out
     }
 }
@@ -84,7 +89,8 @@ impl Seen {
     }
 }
 
-/// Every board with a way out in so many moves, for one mix of blocks, by the fewest it takes.
+/// Every board that can be solved in so many moves, for one mix of blocks, by the fewest it takes
+/// before the last one. The last is always the large block going straight out.
 pub struct Boards {
     /// Those that take no moves come first, then those that take one, and so on.
     all: Vec<Layout>,
@@ -93,10 +99,10 @@ pub struct Boards {
 }
 
 impl Boards {
-    /// Work back from every solved layout. Every slide can be reversed, so the moves away from
-    /// one are the moves back to it. It stops at those that take `most`.
+    /// Work back from every layout with only the last move to go. Every slide can be reversed, so
+    /// the moves away from one are the moves back to it. It stops at those that take `most`.
     pub fn new(mix: Mix, most: usize) -> Self {
-        let mut all = mix.solved();
+        let mut all = mix.nearly();
         let mut seen = Seen::new();
         all.iter().for_each(|&layout| _ = seen.insert(layout));
         let mut begins = vec![0];
@@ -131,7 +137,8 @@ impl Boards {
     }
 }
 
-/// A shortest way out, as each layout along it, starting with this one. `None` if there isn't one.
+/// A shortest way to where the large block can go straight out, as each layout along it, starting
+/// with this one. `None` if there isn't one. Going out from there is one more move.
 pub fn way_out(from: Layout) -> Option<Vec<Layout>> {
     let mut seen = Seen::new();
     seen.insert(from);
@@ -140,7 +147,7 @@ pub fn way_out(from: Layout) -> Option<Vec<Layout>> {
     let mut i = 0;
     while i < all.len() {
         let layout = all[i].0;
-        if layout.solved() {
+        if layout.way_is_clear() {
             let mut way = vec![layout];
             while i != 0 {
                 i = all[i].1;

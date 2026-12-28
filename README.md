@@ -553,18 +553,19 @@ Divide the board into galaxies. Each has one dot at its center, and looks the sa
 
 ## Shimmy
 
-Slide the blocks around a small tray, with only two empty squares, until the large one gets to the opening at the bottom.
+Slide the blocks around a small tray, with only two empty squares, to get the large one to the opening at the bottom, and out.
 
-- **Generation.** `crates/shimmy/src/search.rs` starts from every solved position for a mix of blocks, and works backward. That gives every board that can be solved, and the fewest moves each one takes. There are up to 177,000 for one mix, and it takes about a tenth of a second at most in a browser on an old desktop. A move is one block sliding any distance, around corners too, before another one moves.
+- **Generation.** `crates/shimmy/src/search.rs` starts from every position where the large block can go straight out, for a mix of blocks, and works backward. That gives every board that can be solved, and the fewest moves each one takes. There are up to 177,000 for one mix, and it takes about a tenth of a second at most in a browser on an old desktop. A move is one block sliding any distance, around corners too, before another one moves. The large block only goes out in a straight line, so coming in from the side and then going out is two.
 - **You can't get stuck.** Every slide can be reversed, so any position you reach can still be solved.
 - **Levels.** They go by the fewest moves, with gaps between them so they're clearly apart.
-  - Easy: 8 to 14. It's enough to keep bringing the large block closer.
-  - Medium: 20 to 28. That stops working, and other blocks have to go the long way around first.
-  - Hard: 38 to 55. There's a lot more to look through, and the large block usually has to back away.
-  - Expert: 75 to 138, which is the most that any board takes. The large block backs away several times.
+  - Easy: 9 to 15. It's enough to keep bringing the large block closer.
+  - Medium: 21 to 29. That stops working, and other blocks have to go the long way around first.
+  - Hard: 39 to 56. There's a lot more to look through, and the large block usually has to back away.
+  - Expert: 76 to 139, which is the most that any board takes. The large block backs away several times.
 - **Play.**
   - Drag a block to slide it. It can turn a corner in one drag. It stays on the lines between places it can really get to, so it never overlaps another.
   - Tap a block that has only one place to go, and it goes there. With more than one, it's picked up, and dots show where the next tap can send it.
+  - The last move is yours too. When the large block can go straight out, the arrows below it stand out, and it goes when you drag it down or tap it.
   - Sliding the same block again is part of the same move, and putting it back takes the move away.
   - Hint shows the next block on a shortest way out, and where it goes. Press it again, or Slide, to do it. The tests check that hints alone solve a board in the fewest moves.
   - Undo and redo are unlimited, cover Start over, and survive closing the app. Undoing takes the move off the count.

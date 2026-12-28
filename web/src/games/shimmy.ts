@@ -13,6 +13,8 @@ const LEVELS = ["Easy", "Medium", "Hard", "Expert"]; // codes from the Rust core
 const NAMES = ["Small", "Tall", "Wide", "Large"];
 const LARGE = 3;
 const [W, H] = [4, 5];
+/** Where the large block is once it's out, which is one more down than at the opening. */
+const OUT = 17;
 
 const SAVE_KEY = "dally.shimmy";
 const OPTIONS_KEY = "dally.shimmy.options";
@@ -159,6 +161,9 @@ export function mountShimmy(root: HTMLElement): () => void {
     return Array.from({ length: flat.length / 2 }, (_, k) => ({ ...point(flat[k * 2]), square: flat[k * 2], from: flat[k * 2 + 1] }));
   }
 
+  /** Whether this is out through the opening. For other blocks, the same number is in the tray. */
+  const isOut = (block: number, square: number) => kinds[block] === LARGE && square === OUT;
+
   const covers = (kind: number, at: Point, { x, y }: Point) => x >= at.x && x < at.x + SIZES[kind][0] && y >= at.y && y < at.y + SIZES[kind][1];
 
   function blockAt(p: Point) {
@@ -229,7 +234,7 @@ export function mountShimmy(root: HTMLElement): () => void {
     for (const { i, square } of moved) {
       // Back the way it came, if it was only one.
       const stops = moved.length === 1 ? stopsOf(i) : [];
-      const was = stops.findIndex((s) => apart(s, drawn[i]) < 0.01);
+      const was = stops.findIndex((s) => apart(s, drawn[i]) < 0.01 || (isOut(i, s.square) && drawn[i].y > s.y));
       go(i, was > 0 ? back(stops, was).map((k) => stops[k]) : [point(square)]);
     }
   }
@@ -255,12 +260,15 @@ export function mountShimmy(root: HTMLElement): () => void {
     game.places().forEach((square, i) => draw(i, point(square)));
   }
 
-  const directions = (stops: Stop[]) =>
+  const directions = (block: number, stops: Stop[]) =>
     stops
       .slice(1)
-      .filter((s) => s.from === 0)
-      .map((s) => (s.x < stops[0].x ? "left" : s.x > stops[0].x ? "right" : s.y < stops[0].y ? "up" : "down"));
-  const placeName = ({ x, y }: Point) => `row ${y + 1}, column ${x + 1}`;
+      .filter((s) => s.from === 0 || isOut(block, s.square))
+      .map((s) => (isOut(block, s.square) ? "out" : s.x < stops[0].x ? "left" : s.x > stops[0].x ? "right" : s.y < stops[0].y ? "up" : "down"));
+  function placeName(block: number, square: number) {
+    const { x, y } = point(square);
+    return isOut(block, square) ? "out" : `row ${y + 1}, column ${x + 1}`;
+  }
 
   function paint() {
     const solved = game.solved;
@@ -277,8 +285,8 @@ export function mountShimmy(root: HTMLElement): () => void {
       if (!solved && current === i) cls += " cursor";
       // Left alone if it's the same, so nothing on it starts again.
       if (el.className !== cls) el.className = cls;
-      const ways = solved ? [] : directions(stopsOf(i));
-      el.setAttribute("aria-label", `${NAMES[kinds[i]]} block, ${placeName(point(places[i]))}, ${ways.length ? `can go ${ways.join(" or ")}` : "can't move"}`);
+      const ways = solved ? [] : directions(i, stopsOf(i));
+      el.setAttribute("aria-label", `${NAMES[kinds[i]]} block, ${placeName(i, places[i])}${isOut(i, places[i]) ? "" : ways.length ? `, can go ${ways.join(" or ")}` : ", can't move"}`);
       el.setAttribute("aria-pressed", String(picked === i));
     });
 
@@ -303,6 +311,8 @@ export function mountShimmy(root: HTMLElement): () => void {
     const best = game.moves === game.fewest ? "the fewest possible" : `${game.fewest} is the fewest possible`;
     countEl.textContent = !options.moves ? "" : solved ? `${count}, ${best}` : count;
     boardEl.classList.toggle("solved", solved);
+    const large = kinds.indexOf(LARGE);
+    $(".sh-tray").classList.toggle("ready", stopsOf(large).slice(1).some((s) => isOut(large, s.square)));
     const active = blockAt(cursor);
     if (active >= 0) boardEl.setAttribute("aria-activedescendant", `sh${active}`);
     undoBtn.disabled = !game.canUndo;
@@ -384,7 +394,7 @@ export function mountShimmy(root: HTMLElement): () => void {
     if (!k || !game.slide(block, stops[k].square)) return;
     if (keys) {
       cursor = stops[k];
-      announce(placeName(stops[k]));
+      announce(placeName(block, stops[k].square));
     }
     changed("slide");
   }
@@ -418,9 +428,12 @@ export function mountShimmy(root: HTMLElement): () => void {
     }
     if (picked === block) return pick(-1);
     const stops = stopsOf(block);
-    if (stops.length === 2) {
+    // With a clear way out, a tap takes the large block there.
+    const exit = stops.findIndex((s) => isOut(block, s.square));
+    const only = exit > 0 ? exit : stops.length === 2 ? 1 : 0;
+    if (only) {
       picked = -1;
-      return slide(block, stops, 1);
+      return slide(block, stops, only);
     }
     if (stops.length < 2) deny(block);
     // With more than one place to go, it's picked up, and the next tap says where.
@@ -448,7 +461,7 @@ export function mountShimmy(root: HTMLElement): () => void {
         paint();
       },
     });
-    announce(`${NAMES[kinds[hint.block]]} block, ${placeName(point(game.places()[hint.block]))}, to ${placeName(point(hint.to))}`);
+    announce(`${NAMES[kinds[hint.block]]} block, ${placeName(hint.block, game.places()[hint.block])}, ${isOut(hint.block, hint.to) ? "" : "to "}${placeName(hint.block, hint.to)}`);
     paint();
   }
 
@@ -494,7 +507,8 @@ export function mountShimmy(root: HTMLElement): () => void {
     const wanted = { x: stops[0].x + p.x - drag.from.x, y: stops[0].y + p.y - drag.from.y };
     drag.line = nearest(stops, wanted, drag.line);
     const to = onLine(stops, drag.line, wanted);
-    const way = between(stops, nearest(stops, drawn[block], drag.line), drag.line);
+    // Only the drag leans toward its line. Where the block is drawn has to be exact, or it cuts corners.
+    const way = between(stops, nearest(stops, drawn[block]), drag.line);
     // On the same line, it's right under the finger. Around a corner, it hurries to catch up.
     if (way.length || routes.has(block)) go(block, [...way, to], CHASE);
     else draw(block, to);

@@ -2220,7 +2220,7 @@ impl Shimmy {
     pub fn moves(&self) -> u32 {
         self.game.moves()
     }
-    /// The fewest moves that solve it from the start.
+    /// The fewest moves that solve it from the start, going out included.
     #[wasm_bindgen(getter)]
     pub fn fewest(&self) -> u32 {
         self.game.fewest() as u32
@@ -2243,7 +2243,8 @@ impl Shimmy {
         self.game.places().to_vec()
     }
     /// Everywhere a block can go in one move, nearest first, starting with where it is. Each is
-    /// its square, then which of these comes before it on the way there.
+    /// its square, then which of these comes before it on the way there. For the large block, 17 is
+    /// out through the opening, which it can only get to straight down.
     pub fn slides(&self, block: u32) -> Vec<u8> {
         let slides = self.game.slides(block as usize);
         slides.iter().flat_map(|s| s.stops()).flat_map(|(at, from)| [at as u8, from as u8]).collect()
