@@ -51,18 +51,15 @@ function dealt(): Recording[] {
   });
 }
 
-/** Two hard tiles touching. */
-function clack(at = 0, loud = 1): Tone[] {
-  const bright = between(0.9, 1.12);
-  return [
-    { wave: "noise", from: 2500 * bright, length: 0.022, loud: 1.4 * loud, at, rise: 0.001 },
-    { wave: "sine", from: 1240 * bright, to: 1130 * bright, length: 0.06, loud: 0.36 * loud, at, rise: 0.001 },
-    { wave: "rumble", from: 600, to: 300, length: 0.035, loud, at, rise: 0.001 },
-  ];
-}
+/** A tile touching another. */
+const knock = (pitch: number, loud = 1, at = 0): Tone[] => [
+  { wave: "sine", from: pitch, to: pitch * 0.86, length: 0.08, loud: 0.42 * loud, at },
+  { wave: "noise", from: 1800, length: 0.018, loud: 0.28 * loud, at },
+];
 
-/** Tiles being mixed. */
-const clatter = () => Array.from({ length: 16 }, (_, i) => clack(i * 0.045 + between(0, 0.04), between(0.25, 0.7))).flat();
+/** Tiles being mixed, where `one` is a tile hitting another. */
+const mixed = (one: (at: number, loud: number) => Tone[]) =>
+  Array.from({ length: 16 }, (_, i) => one(i * 0.045 + between(0, 0.04), between(0.25, 0.7))).flat();
 
 /** Bubbles going one after another, each a little higher. */
 const pops = (count: number) => (): Tone[] =>
@@ -139,9 +136,9 @@ export const SOUNDS = {
   deal: dealt,
 
   /* Tiles */
-  tile: () => clack(0, 0.6),
-  match: () => [...clack(), ...clack(0.07, 0.8)],
-  tiles: clatter,
+  tile: knock(620, 0.6),
+  match: [...knock(620, 0.9), ...knock(830, 0.9, 0.07)],
+  tiles: () => mixed((at, loud) => knock(between(430, 900), loud, at)),
 
   /* Blocks */
   // It scrapes along, then stops.
@@ -208,6 +205,11 @@ const sizzle = (loud: number, at = 0, length = 0.28): Tone[] => [{ wave: "hiss",
 
 const bubble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "sine", from: pitch, to: pitch * 1.9, length: 0.085, loud: 0.42 * loud, at, rise: 0.006 }];
 
+/* A tile touching another. Sage's is only wood. */
+const chink = (pitch: number, loud = 1, at = 0, long = 0.35): Tone[] => [{ wave: "hiss", from: 5200, length: 0.012, loud: 0.3 * loud, at, rise: 0.001 }, ...glass(pitch, loud, at, long)];
+const plate = (pitch: number, loud = 1, at = 0, long = 0.25): Tone[] => [...hammer(0.4 * loud, at), ...anvil(pitch, 0.6 * loud, at, long)];
+const pebble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "noise", from: pitch * 3.4, length: 0.02, loud: 0.8 * loud, at, rise: 0.001 }, ...bubble(pitch, 0.9 * loud, at)];
+
 /** `count` of them, quickly, each a little higher. */
 const rising = (count: number, pitch: number, one: (pitch: number, at: number) => Tone[], apart = 0.028) =>
   Array.from({ length: count }, (_, i) => one(pitch * 1.09 ** i * between(0.98, 1.02), i * apart)).flat();
@@ -231,6 +233,9 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     open: () => glass(1174.66, 0.4, 0, 0.3),
     sweep: () => rising(7, 880, (p, at) => glass(p, 0.5, at, 0.5), 0.035),
     slide: () => [{ wave: "hiss", from: 3400, to: 4600, length: 0.1, loud: 0.1, rise: 0.025, roil: 0.5 }, ...glass(587.33, 0.8, 0.085, 0.45)],
+    tile: () => chink(1318.51, 0.6),
+    match: () => [...chink(1318.51, 0.9), ...chink(1760, 0.9, 0.07, 0.6)],
+    tiles: () => mixed((at, loud) => chink(between(1050, 2100), loud, at)),
     shoot: () => [{ wave: "sine", from: 520, to: 1150, length: 0.09, loud: 0.26, rise: 0.006 }, ...glass(1568, 0.3, 0.02, 0.4)],
     stick: () => glass(698.46, 0.7, 0, 0.35),
     pop: () => rising(3, 988, (p, at) => glass(p, 0.74, at, 0.35)),
@@ -261,6 +266,9 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     // The bellows.
     sweep: () => [{ wave: "noise", from: 380, to: 1500, length: 0.42, loud: 0.42, rise: 0.12, drive: 4, roil: 0.4 }],
     slide: () => [{ wave: "noise", from: 1300, to: 1900, length: 0.11, loud: 0.4, rise: 0.025, drive: 4, roil: 0.6 }, ...hammer(0.6, 0.09), ...anvil(494, 0.5, 0.09, 0.3)],
+    tile: () => plate(1396.91, 0.6),
+    match: () => [...plate(1396.91), ...plate(1864.66, 0.9, 0.07, 0.5)],
+    tiles: () => mixed((at, loud) => plate(between(1000, 2100), loud, at)),
     shoot: () => [...hammer(0.35), { wave: "noise", from: 500, to: 2100, length: 0.15, loud: 0.5, rise: 0.02, drive: 3 }],
     stick: () => [...hammer(0.55), ...anvil(622, 0.4, 0, 0.2)],
     pop: () => rising(3, 1109, (p, at) => anvil(p, 0.62, at, 0.25)),
@@ -300,6 +308,10 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     // A wave runs up the sand.
     sweep: () => [{ wave: "noise", from: 500, to: 1900, length: 0.5, loud: 0.62, rise: 0.14, drive: 2, roil: 0.4 }, ...bubbles(4, 0.1, 0.4, 0.28)],
     slide: () => [{ wave: "noise", from: 500, to: 900, length: 0.13, loud: 0.45, rise: 0.04, roil: 0.4 }, ...bubble(300, 0.9, 0.08)],
+    tile: () => pebble(560, 0.6),
+    match: () => [...pebble(560, 0.9), ...pebble(750, 0.9, 0.07)],
+    // Pebbles in the surf.
+    tiles: () => [{ wave: "noise", from: 600, to: 1500, length: 0.8, loud: 0.3, rise: 0.2, drive: 2, roil: 0.5 }, ...mixed((at, loud) => pebble(between(380, 900), loud, at))],
     shoot: () => [{ wave: "sine", from: 210, to: 640, length: 0.11, loud: 0.42, rise: 0.01 }, { wave: "noise", from: 700, to: 1500, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => pluck(330, 0.9, 0, 0.4),
     pop: () => rising(3, 300, (p, at) => bubble(p, 1.05, at), 0.036),
@@ -334,6 +346,9 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     // Leaves in the wind.
     sweep: () => [{ wave: "noise", from: 2600, to: 4200, length: 0.45, loud: 0.45, rise: 0.12, roil: 0.7 }, ...rising(5, 440, (p, at) => wood(p, 0.25, at), 0.05)],
     slide: () => [{ wave: "noise", from: 900, to: 1300, length: 0.1, loud: 0.4, rise: 0.025, roil: 0.5 }, ...wood(262, 0.9, 0.085, 1.2)],
+    tile: () => wood(587.33, 0.5),
+    match: () => [...wood(587.33, 0.9), ...wood(783.99, 0.9, 0.07, 1.2)],
+    tiles: () => mixed((at, loud) => wood(between(420, 950), loud, at)),
     // A string let go.
     shoot: () => [...string(220, 0.8, 0, 0.45), { wave: "noise", from: 900, to: 2400, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => wood(294, 0.75),
