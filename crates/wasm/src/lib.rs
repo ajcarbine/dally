@@ -2192,11 +2192,12 @@ pub struct Shimmy {
 
 #[wasm_bindgen]
 impl Shimmy {
-    /// `level`: 0 easy, 1 medium, 2 hard, 3 expert.
+    /// `size`: 0 small, 1 medium, 2 large. `level`: 0 easy, 1 medium, 2 hard, 3 expert.
     #[wasm_bindgen(constructor)]
-    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Shimmy {
+    pub fn new(size: u8, level: u8, seed_hi: u32, seed_lo: u32) -> Shimmy {
+        let size = sh::Size::from_u8(size).unwrap_or(sh::Size::Medium);
         let level = sh::Level::from_u8(level).unwrap_or(sh::Level::Easy);
-        Shimmy { game: sh::Game::new(level, seed(seed_hi, seed_lo)) }
+        Shimmy { game: sh::Game::new(size, level, seed(seed_hi, seed_lo)) }
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -2208,6 +2209,16 @@ impl Shimmy {
         self.game.save()
     }
 
+    #[wasm_bindgen(getter)]
+    pub fn size(&self) -> u8 {
+        self.game.size() as u8
+    }
+    /// The tray's squares across and down, the main block's, the first column of the opening, and
+    /// the square the main block is on once it's out.
+    pub fn tray(&self) -> Vec<u8> {
+        let tray = self.game.tray();
+        [tray.size.0, tray.size.1, tray.main.0, tray.main.1, tray.opening, tray.out()].map(|n| n as u8).to_vec()
+    }
     #[wasm_bindgen(getter)]
     pub fn level(&self) -> u8 {
         self.game.level() as u8
@@ -2234,7 +2245,7 @@ impl Shimmy {
         self.game.can_redo()
     }
 
-    /// The kind of each block: 0 small, 1 tall, 2 wide, 3 large.
+    /// The kind of each block: 0 small, 1 tall, 2 wide, 3 the main one.
     pub fn kinds(&self) -> Vec<u8> {
         self.game.kinds().iter().map(|&k| k as u8).collect()
     }
@@ -2243,8 +2254,8 @@ impl Shimmy {
         self.game.places().to_vec()
     }
     /// Everywhere a block can go in one move, nearest first, starting with where it is. Each is
-    /// its square, then which of these comes before it on the way there. For the large block, 17 is
-    /// out through the opening, which it can only get to straight down.
+    /// its square, then which of these comes before it on the way there. The main block can also go out
+    /// through the opening, but only straight down.
     pub fn slides(&self, block: u32) -> Vec<u8> {
         let slides = self.game.slides(block as usize);
         slides.iter().flat_map(|s| s.stops()).flat_map(|(at, from)| [at as u8, from as u8]).collect()

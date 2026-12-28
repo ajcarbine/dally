@@ -22,7 +22,7 @@ crates/
   mahjong/       Pure-Rust game core: shapes, dealing, solver, game state, tests
   bridges/       Pure-Rust game core: generator and explaining solver, game state, tests
   galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
-  shimmy/        Pure-Rust game core: every board for a mix of blocks, shortest ways out, game state, tests
+  shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
@@ -553,26 +553,29 @@ Divide the board into galaxies. Each has one dot at its center, and looks the sa
 
 ## Shimmy
 
-Slide the blocks around a small tray, with only two empty squares, to get the large one to the opening at the bottom, and out.
+Slide the blocks around a small tray, with only a few empty squares, to get the main one to the opening at the bottom, and out.
 
-- **Generation.** `crates/shimmy/src/search.rs` starts from every position where the large block can go straight out, for a mix of blocks, and works backward. That gives every board that can be solved, and the fewest moves each one takes. There are up to 177,000 for one mix, and it takes about a tenth of a second at most in a browser on an old desktop. A move is one block sliding any distance, around corners too, before another one moves. The large block only goes out in a straight line, so coming in from the side and then going out is two.
+- **Sizes.** 4×4, 4×5, and 5×5. The size and the level are separate, and every level comes in every size.
+- **What varies.** For each puzzle, the game picks the shape of the main block (2×2, 1×2, 2×1, 1×3, or 2×3, across by down), which columns the opening is in, how many squares are empty (two to four), and how many tall and wide blocks there are. Each empty square makes puzzles a lot shorter, so harder levels have fewer. The three-long blocks need at least three.
+- **Generation.** `crates/shimmy/src/level.rs` fills a tray at random. `search.rs` then finds every position that can be reached from there, and works back from those where the main block can go straight out. That gives the fewest moves for each one, and the game picks one that suits the level. The mixes of blocks it can choose are ones with at most 250,000 positions to look through, which keeps hints quick too. On a desktop, a board takes 15 ms or less on average, and so does a hint at the start of a puzzle.
+- **Moves.** A move is one block sliding any distance, around corners too, before another one moves. The main block only goes out in a straight line, so coming in from the side and then going out is two.
 - **You can't get stuck.** Every slide can be reversed, so any position you reach can still be solved.
-- **Levels.** They go by the fewest moves, with gaps between them so they're clearly apart.
-  - Easy: 9 to 15. It's enough to keep bringing the large block closer.
+- **Levels.** They go by the fewest moves, whatever the size, with gaps between them so they're clearly apart.
+  - Easy: 9 to 15. It's enough to keep bringing the main block closer.
   - Medium: 21 to 29. That stops working, and other blocks have to go the long way around first.
-  - Hard: 39 to 56. There's a lot more to look through, and the large block usually has to back away.
-  - Expert: 76 to 139, which is the most that any board takes. The large block backs away several times.
+  - Hard: 39 to 56. There's a lot more to look through, and the main block usually has to back away.
+  - Expert: 76 to 139. The main block backs away several times.
 - **Play.**
   - Drag a block to slide it. It can turn a corner in one drag. It stays on the lines between places it can really get to, so it never overlaps another.
   - Tap a block that has only one place to go, and it goes there. With more than one, it's picked up, and dots show where the next tap can send it.
-  - The last move is yours too. When the large block can go straight out, the arrows below it stand out, and it goes when you drag it down or tap it.
+  - The last move is yours too. When the main block can go straight out, the arrows below it stand out, and it goes when you drag it down or tap it.
   - Sliding the same block again is part of the same move, and putting it back takes the move away.
   - Hint shows the next block on a shortest way out, and where it goes. Press it again, or Slide, to do it. The tests check that hints alone solve a board in the fewest moves.
   - Undo and redo are unlimited, cover Start over, and survive closing the app. Undoing takes the move off the count.
   - Starting a new puzzle by accident is fine: Restore last puzzle brings the old one back.
   - Options cover the number of moves, and which side the buttons sit on.
-- **Blocks.** Each theme has its own material: wood for Dalliance, cut stones for Amethyst, copper for Ember, sea glass for Ocean, and garden stones for Sage. Only the large block has a picture, so it stands out. All but Dalliance's compass rose come from the theme's card back: the step cut, the burning sun, the waves, and the wreath. They're SVG drawings in `web/src/blocks/`, and the shapes alone tell them apart. They aren't covered by the MIT license: see [License](#license).
-- **Looking at boards.** `cargo run --release -p dally-shimmy --example shimmy -- 1` prints a board for each level, and how long they take to make. The number is the first seed.
+- **Blocks.** Each theme has its own material: wood for Dalliance, cut stones for Amethyst, copper for Ember, sea glass for Ocean, and garden stones for Sage. Only the main block has a picture, so it stands out, and it's drawn for each shape it comes in. All but Dalliance's compass rose come from the theme's card back: the step cut, the burning sun, the waves, and the wreath. They're SVG drawings in `web/src/blocks/`, and the shapes alone tell them apart. They aren't covered by the MIT license: see [License](#license).
+- **Looking at boards.** `cargo run --release -p dally-shimmy --example shimmy -- 1` prints a board for each size and level, and how long they take to make. The number is the first seed.
 - **Nothing is kept.** Your moves show as you play, and the fewest possible once it's solved. Both go when the puzzle does. There's no timer or score.
 - **Keyboard.** Arrow keys move between blocks. Space picks one up, then the arrows slide it, and Space puts it down. U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new puzzle. For screen readers, each block is read with its shape, where it is, and which ways it can go.
 
