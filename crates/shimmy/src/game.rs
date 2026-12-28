@@ -1,7 +1,7 @@
 //! Playable game state: where the blocks are, unlimited undo and redo, and hints. The number of
 //! moves belongs to the position, so undo takes them back too.
 
-use crate::board::{Kind, Layout, Slides};
+use crate::board::{Kind, Layout, Slides, GOAL, OUT};
 use crate::level::Level;
 use crate::search::{way_out, EMPTY};
 use dally_rng::Rng;
@@ -40,7 +40,7 @@ impl Game {
     pub fn level(&self) -> Level {
         self.level
     }
-    /// The fewest moves that solve it from the start.
+    /// The fewest moves that solve it from the start, going out included.
     pub fn fewest(&self) -> usize {
         self.fewest
     }
@@ -54,11 +54,16 @@ impl Game {
     pub fn places(&self) -> &[u8] {
         &self.now.places
     }
+    /// Once the large block is out, this still has it at the opening.
     pub fn layout(&self) -> Layout {
         layout(&self.kinds, &self.now.places).expect("blocks never overlap")
     }
+    /// Whether the large block is out. Getting it to the opening isn't enough.
     pub fn solved(&self) -> bool {
-        self.layout().solved()
+        self.now.places[self.large()] as usize == OUT
+    }
+    fn large(&self) -> usize {
+        self.kinds.iter().position(|&k| k == Kind::Large).expect("there's always one")
     }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -69,17 +74,25 @@ impl Game {
 
     /// Everywhere a block can go in one move, starting with where it is.
     pub fn slides(&self, block: usize) -> Option<Slides> {
-        Some(self.layout().slides(*self.kinds.get(block)?, self.now.places[block] as usize))
+        let kind = *self.kinds.get(block)?;
+        Some(match self.now.places[block] as usize {
+            OUT if kind == Kind::Large => Slides::back_in(),
+            at if kind == Kind::Large && self.layout().way_is_clear() => self.layout().slides(kind, at).with_out(),
+            at => self.layout().slides(kind, at),
+        })
     }
 
     /// Slide a block to any place it can get to. If it's the one that moved last, this carries on
-    /// that move, and putting it back where that began takes the move away. Returns whether it
-    /// moved.
+    /// that move, and putting it back where that began takes the move away. Going out only carries
+    /// on a move that began in line with the opening, so coming in from the side and then going out
+    /// is two. Returns whether it moved.
     pub fn slide(&mut self, block: usize, to: usize) -> bool {
         if self.solved() || !self.slides(block).is_some_and(|s| s.ends().any(|end| end == to)) {
             return false;
         }
-        let same = self.now.last == block as u8;
+        let out = self.kinds[block] == Kind::Large && to == OUT;
+        let straight = || self.undo.last().and_then(|p| layout(&self.kinds, &p.places)).is_some_and(Layout::way_is_clear);
+        let same = self.now.last == block as u8 && (!out || straight());
         if !same {
             self.undo.push(self.now.clone());
             self.now.moves += 1;
@@ -116,13 +129,17 @@ impl Game {
         true
     }
 
-    /// The next move on a shortest way out: a block, and where it goes. `None` once it's solved.
+    /// The next move on a shortest way out: a block, and where it goes. The last one is the
+    /// large block going out. `None` once it's solved.
     pub fn hint(&self) -> Option<(usize, usize)> {
+        if self.solved() {
+            return None;
+        }
         let way = way_out(self.layout())?;
-        let next = *way.get(1)?;
+        let Some(&next) = way.get(1) else { return Some((self.large(), OUT)) };
         (0..self.kinds.len()).find_map(|block| {
             let (kind, from) = (self.kinds[block], self.now.places[block] as usize);
-            let to = self.slides(block)?.ends().find(|&to| way[0].slid(kind, from, to) == next)?;
+            let to = way[0].slides(kind, from).ends().find(|&to| way[0].slid(kind, from, to) == next)?;
             Some((block, to))
         })
     }
@@ -152,7 +169,7 @@ impl Game {
             return None;
         }
         // The fewest moves follow from the start, so they aren't saved.
-        let fewest = way_out(first)?.len() - 1;
+        let fewest = way_out(first)?.len(); // the last one goes out
         let now = r.position(&kinds)?;
         let undo = r.positions(&kinds)?;
         let redo = r.positions(&kinds)?;
@@ -161,7 +178,8 @@ impl Game {
 }
 
 fn layout(kinds: &[Kind], places: &[u8]) -> Option<Layout> {
-    Layout::new(kinds.iter().zip(places).map(|(&kind, &at)| (kind, at as usize)))
+    let inside = |kind, at| if kind == Kind::Large && at == OUT { GOAL } else { at };
+    Layout::new(kinds.iter().zip(places).map(|(&kind, &at)| (kind, inside(kind, at as usize))))
 }
 
 fn write(position: &Position, out: &mut Vec<u8>) {

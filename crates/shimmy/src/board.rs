@@ -6,6 +6,9 @@ pub const H: usize = 5;
 pub const SQUARES: usize = W * H;
 /// Where the top left of the large block is once it's at the opening.
 pub const GOAL: usize = 13;
+/// Where it is once it's out: one more down, halfway through the opening. Only it can go there, and
+/// only straight down.
+pub const OUT: usize = GOAL + W;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -127,6 +130,21 @@ impl Slides {
     pub fn ends(&self) -> impl Iterator<Item = usize> + '_ {
         self.stops().skip(1).map(|(at, _)| at)
     }
+
+    /// These, with the way out too, past the opening. That's only for the large block.
+    pub(crate) fn with_out(mut self) -> Self {
+        let opening = self.stops().position(|(at, _)| at == GOAL).expect("it's on the way");
+        self.stops[self.len] = (OUT as u8, opening as u8);
+        self.len += 1;
+        self
+    }
+
+    /// From out to the opening, the way it came.
+    pub(crate) fn back_in() -> Self {
+        let mut stops = [(OUT as u8, 0); 8];
+        stops[1] = (GOAL as u8, 0);
+        Slides { stops, len: 2 }
+    }
 }
 
 impl Layout {
@@ -154,9 +172,11 @@ impl Layout {
         SQUARES - filled(self.0).count_ones() as usize
     }
 
-    /// Whether the large block is at the opening.
-    pub fn solved(self) -> bool {
-        self.0 >> (GOAL * 3) & 7 == Kind::Large as u64 + 1
+    /// Whether the large block can go straight down and out, from the opening or from above it.
+    pub fn way_is_clear(self) -> bool {
+        let Some((_, at)) = self.blocks().find(|b| b.0 == Kind::Large) else { return false };
+        let free = |c: usize| filled(self.0) >> (c * 3) & 1 == 0;
+        at % W == GOAL % W && (at + 2 * W..SQUARES).step_by(W).all(|c| free(c) && free(c + 1))
     }
 
     pub fn slides(self, kind: Kind, at: usize) -> Slides {

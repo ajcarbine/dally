@@ -10,6 +10,8 @@
 }
 
 /* ---------- Layout ---------- */
+/* The large block can reach past the bottom of a short screen on its way out. */
+.shimmy { overflow: clip; }
 /* Narrow: board above, buttons in reach of the thumb. */
 .sh-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 6px; }
 .sh-stage { container-type: size; display: grid; place-items: center; min-height: 0; }
@@ -40,6 +42,10 @@
 .sh-wall .floor { fill: var(--sh-floor); }
 .sh-wall .wall { stroke: var(--sh-wall); stroke-width: 0.25; }
 .sh-wall .way { stroke: var(--ink-2); stroke-width: 0.055; stroke-linecap: round; }
+/* The large block only has to go straight out. */
+.sh-tray.ready .way { stroke: var(--ink); stroke-width: 0.085; animation: sh-way 0.7s ease-in-out 3; }
+@keyframes sh-way { 50% { transform: translateY(0.09px); } }
+@media (prefers-reduced-motion: reduce) { .sh-tray.ready .way { animation: none; } }
 .sh-board {
   position: absolute; left: calc(var(--u) * 0.25); top: calc(var(--u) * 0.25);
   width: calc(var(--u) * 4); height: calc(var(--u) * 5);
