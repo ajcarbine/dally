@@ -530,13 +530,13 @@ Divide the board into galaxies. Each has one dot at its center, and looks the sa
 - **Telling them apart.** Claimed squares are a rounded shape set in from the grid, around a hollow dot. A finished galaxy is filled to its lines, and its dot is solid. In every theme, light and dark, lines are at least 3:1 against finished galaxies and 5:1 against claimed squares, and notes are at least 4:1 against the board.
 - **Play.**
   - Click or tap near an edge to draw a line, and again to take it away. Drag to draw along several.
-  - Or drag from a dot to claim the squares you pass, and their opposites.
+  - Or drag from a dot to claim the squares you pass, and their opposites. Click or tap a dot in the middle of a square to claim just that one.
   - Drawing lines automatically is an option, and it's off at first. It adds the ones that have to follow: around a claimed square, wherever the next one can't be in the same galaxy because it's taken, or its opposite is taken or off the board. A line you draw beside a claimed square shows up opposite it too.
   - Back up while dragging to take squares back. Later, drag from a claimed square to let go of what you pass.
   - A drag keeps showing where it isn't allowed, dashed and in red, with whatever is in the way filled in.
-  - **Notes.** Drag from a dot with the right button to leave a short tick in a square, pointing at the dot, and one in the opposite square. The tick shows while it's being dragged. A square can have several. With Notes on, the left button or a finger does the same.
-  - Drag a tick to another square to move it, or back to its dot to take it away.
-  - The game doesn't say which dots a square could belong to, and it doesn't take notes away when they stop fitting. That's for you to work out.
+  - **Notes.** Drag from a dot with the right button to leave a short tick in a square, pointing at the dot, and one in the opposite square. The tick shows while it's being dragged. A square can have several. With Notes on, the left button or a finger does the same. So does holding a dot before dragging from it.
+  - Drag a tick to another square to move it, or back to its dot to take it away. Claiming a square erases its ticks, with their opposites.
+  - The game doesn't say which dots a square could belong to, and it doesn't take notes away just because they stop fitting. That's for you to work out.
   - Hold or right-click a square to erase what's claimed there, or its notes. On a dot, that erases everything it has claimed.
   - A region closed off with lines is finished if it has one dot and is symmetrical. Its squares don't have to be claimed.
   - A claimed square that isn't joined to its dot yet has a heavier tick, pointing at it.

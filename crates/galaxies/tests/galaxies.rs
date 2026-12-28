@@ -288,9 +288,9 @@ fn a_drag_is_one_move() {
 }
 
 #[test]
-fn notes_come_in_pairs_and_stay_put() {
+fn notes_come_in_pairs_and_go_when_claimed() {
     let mut game = picture(&ROWS);
-    let (a, c, d) = (0, 2, 3);
+    let (a, c, d, e) = (0, 2, 3, 4);
     // The middle of the left side could be d's. Its opposite gets the note too.
     assert!(game.note(10, d));
     let noted = game.notes();
@@ -299,7 +299,7 @@ fn notes_come_in_pairs_and_stay_put() {
     assert!(game.note(o, d), "taking it off either takes both");
     assert_eq!(game.notes(), vec![]);
     assert!(!game.note(20, a), "its opposite is off the board");
-    // They're out of sight while a square is taken, and the rest are left alone.
+    // Claiming a square erases its notes, and the rest are left alone.
     assert!(game.note(5, c) && game.note(10, d));
     let before = game.notes();
     let own = game.grid().home[d].clone();
@@ -307,7 +307,20 @@ fn notes_come_in_pairs_and_stay_put() {
     assert!(own.iter().all(|&c| game.board().owner[c] == NONE), "only what was asked for");
     assert!(!game.notes().is_empty());
     assert!(game.notes().iter().all(|&(c, i)| before.contains(&(c, i)) && c != 10 && c != o));
+    let left = game.notes();
     assert!(game.clear(&[10], false));
+    assert_eq!(game.notes(), left, "they don't come back with the square");
+    assert!(game.undo() && game.undo());
+    assert_eq!(game.notes(), before, "but undo brings them back");
+    // So does backing up in the middle of a drag.
+    assert!(game.claim(d, &[10], false) && !game.claim(d, &[], true));
+    assert_eq!(game.notes(), before);
+    // One for another dot goes from its opposite too, even though that isn't claimed.
+    assert!(game.note(12, c) && game.notes().contains(&(2, c)));
+    assert!(game.claim(e, &[12], false) && game.board().owner[2] == NONE);
+    assert_eq!(game.notes(), before);
+    assert!(Game::load(&game.save()).is_some_and(|g| g.notes() == game.notes()));
+    assert!(game.undo() && game.undo());
     assert_eq!(game.notes(), before);
     // They can move, or be dropped where they can't go.
     assert!(game.move_note(10, 11, d));
