@@ -615,16 +615,30 @@ Card games for you and three computer players: West, North, and East. They share
   - Take every point, and everyone else gets 26 instead.
   - The game ends when someone reaches 100, and the lowest score wins. Players can tie.
 - **Spades.** You and North are partners, against West and East. Spades are always trumps.
-  - Each player bids how many tricks they'll take, starting to the left of the dealer. Partners add their bids together. Making the total scores 10 for each trick bid, and missing it loses as much.
+  - The player to the left of the dealer bids first, and leads. You deal the first hand, and then the deal moves to the left. A D marks the dealer.
+  - Each player bids how many tricks they'll take. Partners add their bids together. Making the total scores 10 for each trick bid, and missing it loses as much.
   - Extra tricks are 1 point each, but every ten cost 100.
   - A bid of nil is worth 100 if you take no tricks, and loses 100 if you take any. Those tricks count as extra, and don't help your partner's bid.
   - Spades can't be led until one has been played.
   - The game ends when a side reaches 500, and the higher score wins. If they're level, they play another hand.
 - **Shorter games.** An option ends Hearts at 50 and Spades at 250. A change waits for the next game if you've already started.
-- **Computer players.** `crates/tricks/src/player.rs` is Dally's own. For each card, a player deals out the cards it can't see at random, 240 times, tries each card it could play in every one of those deals, and plays the one that does best on average. Passing and bidding work in much the same way.
+- **Computer players.** `crates/tricks/src/player.rs` is Dally's own. For each card, a hard player deals out the cards it can't see at random, 240 times, tries each card it could play in every one of those deals, and plays the one that does best on average. Passing and bidding work in much the same way.
   - The deals fit what it has seen: who has run out of a suit, which cards it passed and to whom, and what everyone bid.
-  - It gets a `View`, which has no one else's cards in it, and its random numbers come from that view too. The tests swap the hidden cards around and check that it still does the same thing.
-  - The players inside those deals follow a few fixed rules (`simple.rs`). The tests also use them as opponents, and check that the real ones beat them. To see by how much, run `cargo run --release -p dally-tricks --example match`.
+  - It gets a `View`, which has no one else's cards in it, and its random numbers come from that view too. The tests swap the hidden cards around and check that it still does the same thing, at every level.
+  - The players inside those deals follow a few fixed rules (`simple.rs`).
+- **Levels.** Options sets each computer player to Easy, Medium, or Hard, which is the default. If they differ, bars by each name show the levels.
+  - Easy follows the fixed rules, and doesn't count cards: it remembers only the trick on the table, and whether the Q♠ has gone. It never bids nil.
+  - Medium plays like Hard, but with 15 deals for each card. It bids a little less, and nil only on a very good hand, since it's likelier to miss.
+  - A change takes effect from that player's next move. It leaves undo and redo alone, so redo brings back what was played. Hints are always from a hard player.
+  - Each game keeps its own levels, in its save. A new game starts with the same ones.
+  - The tests check that each level beats the one below. This is how they do against players that follow the fixed rules and do count cards, over 800 hands. To measure it again, run `cargo run --release -p dally-tricks --example match`.
+
+    | Level | Hearts, points a hand (6.5 is average) | Spades, points a hand | Spades bids missed |
+    |---|---|---|---|
+    | Easy | 7.0 | 34 to 37 | 10% |
+    | Medium | 5.2 | 39 to 26 | 12% |
+    | Hard | 4.5 | 58 to 19 | 5% |
+
 - **Play.**
   - Tap a card to play it. On your turn, the cards you can play are raised, and the rest fade.
   - On a phone held upright, your hand is in two rows, so there's room to tap each card.

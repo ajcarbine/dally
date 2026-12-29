@@ -35,6 +35,28 @@
 .tr-seat.turn { box-shadow: 0 0 0 2.5px var(--accent); }
 .tr-seat.turn .name { color: var(--ink); }
 
+/* How well a player plays: one bar for easy, up to three. */
+.tr-bars { display: none; margin-left: 5px; gap: 2px; align-items: flex-end; height: 9px; }
+.tr-table.mixed .tr-bars { display: inline-flex; }
+.tr-bars i { width: 3px; border-radius: 1px; background: currentColor; }
+.tr-bars i:nth-child(1) { height: 4px; }
+.tr-bars i:nth-child(2) { height: 6.5px; }
+.tr-bars i:nth-child(3) { height: 9px; }
+.tr-seat[data-plays="0"] .tr-bars i:nth-child(n + 2), .tr-seat[data-plays="1"] .tr-bars i:nth-child(3) { opacity: 0.28; }
+
+/* The dealer's button, in Spades. */
+.tr-dealer {
+  position: absolute; top: 0; left: 0; z-index: 15; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none;
+  background: var(--ink); color: var(--card); font-size: 12px; font-weight: 750; line-height: 1;
+  transition: transform 0.32s var(--ease);
+}
+.tr-table.still .tr-dealer { transition: none; }
+.tr-table.ended .tr-dealer { visibility: hidden; }
+
+.tr-level { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 15px; }
+.tr-level small { display: block; font-size: 12px; color: var(--ink-2); }
+
 /* Partners' scores, in the top corners. */
 .tr-side { position: absolute; top: 0; left: 0; max-width: 32%; display: flex; flex-direction: column; font-size: 13px; line-height: 1.25; color: var(--ink-2); pointer-events: none; font-variant-numeric: tabular-nums; }
 .tr-side + .tr-side { left: auto; right: 0; text-align: right; }
@@ -79,4 +101,5 @@
   .tricks .toolbar { flex-wrap: nowrap; }
   .tricks .toolbar .label { display: none; }
 }
+@media (max-width: 350px) { .tr-level .segmented button { padding: 0 8px; } }
 @media (max-width: 520px) { .tr-table { width: calc(100% + 16px); } }

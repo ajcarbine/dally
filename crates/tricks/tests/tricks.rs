@@ -3,7 +3,7 @@ use dally_tricks::cards::*;
 use dally_tricks::game::YOU;
 use dally_tricks::player::exchange;
 use dally_tricks::round::{NIL, NO_BID, beats, points};
-use dally_tricks::{Act, Game, Kind, Phase, Round, Table, View, simple};
+use dally_tricks::{Act, Game, Kind, Level, Phase, Round, Table, View, simple};
 
 const KINDS: [Kind; 2] = [Kind::Hearts, Kind::Spades];
 
@@ -72,6 +72,43 @@ fn hearts_starts_with_the_two_of_clubs_and_no_points() {
     assert_eq!(r.legal(), hands[1]);
     r.play(card("2H"));
     assert_eq!(r.legal(), hands[2] & !hand("AH"));
+}
+
+/// Hand after hand, whoever was dealt or passed it.
+#[test]
+fn the_two_of_clubs_leads_every_hand_of_hearts() {
+    each_hand(Kind::Hearts, |t| assert_eq!(t.round.legal(), only(TWO_OF_CLUBS)));
+}
+
+#[test]
+fn the_seat_left_of_the_dealer_leads_every_hand_of_spades() {
+    let mut dealers = Vec::new();
+    each_hand(Kind::Spades, |t| {
+        assert_eq!(t.turn(), Some((t.dealer() + 1) % 4));
+        dealers.push(t.dealer());
+    });
+    assert_eq!(dealers[..5], [0, 1, 2, 3, 0], "you deal first, and then it goes to the left");
+}
+
+/// Calls `look` before the first card of each hand, for a few games.
+fn each_hand(kind: Kind, mut look: impl FnMut(&Table)) {
+    for seed in 0..20 {
+        let mut game = Game::new(kind, false, seed);
+        let mut rng = Rng::new(seed);
+        (1..4).for_each(|s| game.set_level(s, Level::Easy));
+        while game.table().phase != Phase::Over && game.table().hand < 6 {
+            let t = *game.table();
+            if t.phase == Phase::Bid && t.round.bids == [NO_BID; 4] {
+                assert_eq!(t.turn(), Some((t.dealer() + 1) % 4), "the first bid is theirs too");
+            }
+            if t.phase == Phase::Play && t.round.gone() == 0 {
+                look(&t);
+            }
+            if !game.step() {
+                assert!(game.act(random_act(&t, &mut rng)));
+            }
+        }
+    }
 }
 
 #[test]
@@ -329,6 +366,64 @@ fn saves_restore_the_game_and_its_history() {
 }
 
 #[test]
+fn saves_from_before_levels_open_with_everyone_on_hard() {
+    for (kind, data) in KINDS.into_iter().zip([&include_bytes!("saves/v1-hearts.bin")[..], include_bytes!("saves/v1-spades.bin")]) {
+        let mut game = Game::load(data).expect("loads");
+        assert_eq!((game.table().kind(), game.table().hand), (kind, 1));
+        assert!((1..4).all(|s| game.level(s) == Level::Hard));
+        // The rest is as it was, after a header that's three bytes longer.
+        assert_eq!(game.save()[6..], data[3..]);
+        assert!(game.redo() && game.redo() && !game.redo());
+    }
+}
+
+#[test]
+fn levels_are_saved_and_your_seat_has_none() {
+    let mut game = Game::new(Kind::Spades, false, 3);
+    let levels = [Level::Easy, Level::Medium, Level::Hard];
+    for (s, level) in levels.into_iter().enumerate() {
+        game.set_level(s + 1, level);
+    }
+    game.set_level(YOU, Level::Easy);
+    let loaded = Game::load(&game.save()).unwrap();
+    assert_eq!([1, 2, 3].map(|s| loaded.level(s)), levels);
+    assert_eq!(loaded.level(YOU), Level::Hard);
+    let mut bad = game.save();
+    bad[4] = 3;
+    assert!(Game::load(&bad).is_none());
+}
+
+#[test]
+fn a_new_level_counts_from_the_next_move_and_leaves_the_rest() {
+    let mut changed = 0;
+    for seed in 0..12 {
+        let mut game = Game::new(KINDS[seed as usize % 2], false, seed);
+        play(&mut game, &mut Rng::new(seed), 8);
+        let end = *game.table();
+        game.undo();
+        game.undo();
+        let before = *game.table();
+        let hint = game.hint();
+        (1..4).for_each(|s| game.set_level(s, Level::Easy));
+        assert_eq!(game.table(), &before);
+        assert_eq!(game.hint(), hint, "hints are always the best there are");
+        // Redo is what happened, not what would happen now.
+        assert!(game.redo() && game.redo() && !game.redo());
+        assert_eq!(game.table(), &end);
+        // Whoever is next plays at the new level.
+        assert!(game.act(random_act(&end, &mut Rng::new(seed))));
+        let t = *game.table();
+        if let (Phase::Play, Some(seat @ 1..)) = (t.phase, t.turn()) {
+            let easy = t.view(seat).card(Level::Easy);
+            changed += (easy != t.view(seat).card(Level::Hard)) as u32;
+            assert!(game.step());
+            assert!(game.table().round.played[seat] & only(easy) != 0);
+        }
+    }
+    assert!(changed > 0, "the level made a difference");
+}
+
+#[test]
 fn damaged_saves_are_refused_or_still_legal() {
     let mut game = Game::new(Kind::Hearts, false, 2);
     play(&mut game, &mut Rng::new(2), 6);
@@ -405,10 +500,10 @@ fn computer_players_use_only_what_they_could_know() {
             let same = View::new(seat, &other, gave, t.scores, t.target);
             assert_eq!(same, view);
             match t.phase {
-                Phase::Pass => assert_eq!(same.pass(t.pass_to()), view.pass(t.pass_to())),
-                Phase::Bid => assert_eq!(same.bid(), view.bid()),
-                _ => assert_eq!(same.card(), view.card()),
-            }
+                Phase::Pass => Level::ALL.map(|l| assert_eq!(same.pass(l, t.pass_to()), view.pass(l, t.pass_to()))),
+                Phase::Bid => Level::ALL.map(|l| assert_eq!(same.bid(l), view.bid(l))),
+                _ => Level::ALL.map(|l| assert_eq!(same.card(l), view.card(l))),
+            };
             if !game.step() {
                 assert!(game.act(random_act(&t, &mut rng)));
             }
@@ -428,45 +523,76 @@ fn average(hands: usize, play: impl Fn(usize) -> i32 + Sync) -> f64 {
     f64::from(sum) / hands as f64
 }
 
-#[test]
-fn computer_players_beat_simple_ones_at_hearts() {
-    let points = average(240, |n| {
+/// Points a hand in Hearts for one player among three others.
+fn hearts_points(hands: usize, one: Level, others: Level) -> f64 {
+    average(hands, |n| {
         let me = n % 4;
+        let level = |s: usize| if s == me { one } else { others };
         let hands = deal(&mut Rng::new(n as u64));
-        let mut gave = hands.map(simple::pass);
-        gave[me] = View::new(me, &Round::new(Kind::Hearts, hands, 0), None, [0; 4], 100).pass(1);
+        let before = Round::new(Kind::Hearts, hands, 0);
+        let gave = std::array::from_fn(|s| View::new(s, &before, None, [0; 4], 100).pass(level(s), 1));
         let mut r = exchange(hands, gave, 1);
         while !r.done() {
-            let view = View::new(me, &r, Some(((me + 1) % 4, gave[me])), [0; 4], 100);
-            let c = if r.turn() == me { view.card() } else { simple::card(&r) };
-            r.play(c);
+            let s = r.turn();
+            r.play(View::new(s, &r, Some(((s + 1) % 4, gave[s])), [0; 4], 100).card(level(s)));
         }
         r.hearts_result()[me]
-    });
-    // Four equal players would take 6.5 each, or a little more with moons.
-    assert!(points < 5.5, "took {points:.2} points a hand");
+    })
+}
+
+/// One side of a hand of Spades against the other: how far ahead it finishes,
+/// with extra tricks at their real cost, and whether it missed its bid.
+fn spades_hand(n: usize, us: Level, them: Level) -> (i32, bool) {
+    let side = n % 2;
+    let level = |s: usize| if s % 2 == side { us } else { them };
+    let mut r = Round::new(Kind::Spades, deal(&mut Rng::new(n as u64)), n / 2 % 4);
+    for i in 0..4 {
+        let s = (n / 2 + i) % 4;
+        assert_eq!(r.bids[s], NO_BID);
+        r.bids[s] = View::new(s, &r, None, [0; 4], 500).bid(level(s));
+    }
+    while !r.done() {
+        let s = r.turn();
+        r.play(View::new(s, &r, None, [0; 4], 500).card(level(s)));
+    }
+    let score = |side| {
+        let (score, extra) = r.spades_result(side);
+        score - 10 * i32::from(extra)
+    };
+    let (bid, took) = r.contract(side);
+    (score(side) - score(1 - side), took < bid)
+}
+
+// Four equal players would take 6.5 each, or a little more with moons.
+#[test]
+fn medium_beats_easy_at_hearts() {
+    let points = hearts_points(800, Level::Medium, Level::Easy);
+    assert!(points < 6.1, "took {points:.2} points a hand");
 }
 
 #[test]
-fn computer_partners_beat_simple_ones_at_spades() {
-    let ahead = average(240, |n| {
-        let side = n % 2;
-        let mut r = Round::new(Kind::Spades, deal(&mut Rng::new(n as u64)), n / 2 % 4);
-        for i in 0..4 {
-            let s = (n / 2 + i) % 4;
-            assert_eq!(r.bids[s], NO_BID);
-            r.bids[s] = if s % 2 == side { View::new(s, &r, None, [0; 4], 500).bid() } else { simple::bid(r.hands[s]) };
-        }
-        while !r.done() {
-            let s = r.turn();
-            let c = if s % 2 == side { View::new(s, &r, None, [0; 4], 500).card() } else { simple::card(&r) };
-            r.play(c);
-        }
-        let score = |side| {
-            let (score, extra) = r.spades_result(side);
-            score - 10 * i32::from(extra)
-        };
-        score(side) - score(1 - side)
-    });
-    assert!(ahead > 15.0, "finished {ahead:.1} a hand ahead");
+fn hard_beats_medium_at_hearts() {
+    // Among three good players there's less to gain, so compare with a medium one in the same seat.
+    let [hard, medium] = [Level::Hard, Level::Medium].map(|one| hearts_points(320, one, Level::Medium));
+    assert!(hard < medium - 0.3, "took {hard:.2} points a hand, and a medium player {medium:.2}");
+}
+
+#[test]
+fn medium_beats_easy_at_spades() {
+    let ahead = average(800, |n| spades_hand(n, Level::Medium, Level::Easy).0);
+    assert!(ahead > 6.0, "finished {ahead:.1} a hand ahead");
+}
+
+#[test]
+fn hard_beats_medium_at_spades() {
+    let ahead = average(240, |n| spades_hand(n, Level::Hard, Level::Medium).0);
+    assert!(ahead > 8.0, "finished {ahead:.1} a hand ahead");
+}
+
+#[test]
+fn weaker_players_bid_what_they_can_take() {
+    for level in [Level::Easy, Level::Medium] {
+        let missed = average(400, |n| spades_hand(n, level, level).1.into());
+        assert!(missed < 0.18, "{level:?} missed {:.0}% of its bids", missed * 100.0);
+    }
 }

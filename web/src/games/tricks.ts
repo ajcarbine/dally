@@ -13,6 +13,9 @@ import { randomSeed, Tricks } from "../wasm";
 
 /** By seat, clockwise. In Spades, North is your partner. */
 export const NAMES = ["You", "West", "North", "East"];
+/** How well a computer player plays, as the core numbers them. */
+const LEVELS = ["Easy", "Medium", "Hard"];
+const PLAYERS = [1, 2, 3];
 
 export interface Rules {
   /** Its address, and how it's saved. */
@@ -67,6 +70,11 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     short: { label: `Shorter game, to ${rules.ends[1]}`, on: false },
     wait: { label: "Wait for a tap after each trick", on: false },
   };
+  const levelRow = (s: number) => {
+    const partner = rules.spades && s === 2;
+    return `<div class="tr-level"><span>${NAMES[s]}${partner ? "<small>Partner</small>" : ""}</span>
+      <div class="segmented" role="group" aria-label="${NAMES[s]}${partner ? ", your partner" : ""}">${LEVELS.map((l, i) => `<button data-player="${s}" data-level="${i}">${l}</button>`).join("")}</div></div>`;
+  };
   const tool = (act: string, icon: string, label: string, key: string, cls = "") =>
     `<button class="btn ${cls}" data-act="${act}" title="${label} (${key})" aria-label="${label}">${icon}<span class="label">${label}</span></button>`;
 
@@ -79,8 +87,9 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
         ${appearanceButton}
       </div>
       <div class="tr-table" role="application" aria-label="${rules.name} table" tabindex="0">
-        ${NAMES.map((name, s) => `<div class="tr-seat" data-seat="${s}" role="img"><span class="name">${name}</span><span class="status"></span></div>`).join("")}
+        ${NAMES.map((name, s) => `<div class="tr-seat" data-seat="${s}" role="img"><span class="name">${name}${s ? `<i class="tr-bars"><i></i><i></i><i></i></i>` : ""}</span><span class="status"></span></div>`).join("")}
         ${rules.sides ? `<div class="tr-side" role="img"></div><div class="tr-side" role="img"></div>` : ""}
+        ${rules.spades ? `<div class="tr-dealer" aria-hidden="true">D</div>` : ""}
         <div class="tr-bids" role="group" aria-label="Your bid">${Array.from({ length: 14 }, (_, n) => `<button class="btn" data-bid="${n}">${n || "Nil"}</button>`).join("")}</div>
         <div class="tr-result"></div>
       </div>
@@ -93,7 +102,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
         ${tool("hint", icons.hint, "Hint", "H")}
         ${tool("new", icons.refresh, "New game", "N", "primary")}
       </div>
-      ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS)}
+      ${optionsHtml(OPTIONS, `<button class="btn" data-act="restart">Start over</button>`, KEYS, PLAYERS.map(levelRow).join(""))}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -105,6 +114,8 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   const logEl = $("[data-log]");
   const seatEls = [...root.querySelectorAll<HTMLElement>(".tr-seat")];
   const sideEls = [...root.querySelectorAll<HTMLElement>(".tr-side")];
+  const dealerEl = root.querySelector<HTMLElement>(".tr-dealer");
+  const levelBtns = [...root.querySelectorAll<HTMLButtonElement>("[data-level]")];
   const bidBtns = [...root.querySelectorAll<HTMLButtonElement>("[data-bid]")];
   const say = messageStrip(root);
   const dialog = $<HTMLDialogElement>(".options");
@@ -189,6 +200,15 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     if (flat) return { x, y: rules.sides ? 42 : (bottom - PLATE_H * 2) / 2 };
     return { x, y: Math.max(top - 6, (top + bottom) / 2 - PLATE_H - 20) + miniH() / 2 };
   }
+  const CHIP = 22;
+  /** On the outer corner of the dealer's name, where no card is played. */
+  function dealerSpot() {
+    const seat = game.dealer;
+    const { x, y } = plate(seat);
+    // The bids cover your name, so go above them.
+    if (seat === 0 && yours() && game.phase === BID) return { x: (W - bidsEl.offsetWidth) / 2, y: y + PLATE_H - bidsEl.offsetHeight - CHIP - 6 };
+    return { x: seat > 1 ? x + PLATE_W - CHIP + 5 : x - 5, y: flat ? y + PLATE_H - CHIP + 7 : y - 7 };
+  }
   function fan(seat: number) {
     const { x, y } = plate(seat);
     if (!flat) return { x, y: y - miniH() - 4 };
@@ -265,10 +285,15 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     for (let c = 0; c < 52; c++) if (!placed.has(c)) put(c, to.x + (PLATE_W - w) / 2, to.y + (PLATE_H - h) / 2, 0, "gone", 0.3);
     wasDown = down;
 
+    // Only worth showing if they differ.
+    const mixed = PLAYERS.some((s) => game.level(s) !== game.level(1));
+    tableEl.classList.toggle("mixed", mixed);
     seatEls.forEach((el, s) => {
       const { html, label } = rules.status(game, s);
+      const more = [s && mixed ? LEVELS[game.level(s)].toLowerCase() : "", rules.spades && s === game.dealer ? "dealer" : "", label];
       el.querySelector(".status")!.innerHTML = html;
-      el.setAttribute("aria-label", `${NAMES[s]}, ${label}`);
+      el.setAttribute("aria-label", [NAMES[s], ...more.filter(Boolean)].join(", "));
+      if (s) el.dataset.plays = String(game.level(s));
       el.classList.toggle("turn", !linger && game.phase < SCORED && game.turn === s);
     });
     rules.sides?.(game).forEach(({ name, score, extra }, i) => {
@@ -279,6 +304,10 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     const ended = !linger && game.phase >= SCORED;
     tableEl.classList.toggle("bidding", yours() && game.phase === BID);
     tableEl.classList.toggle("ended", ended);
+    if (dealerEl) {
+      const { x, y } = dealerSpot();
+      dealerEl.style.transform = `translate(${x}px, ${y}px)`;
+    }
     resultEl.innerHTML = ended ? rules.result(game) : "";
     mark();
 
@@ -318,8 +347,11 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
 
   function open(next: Tricks, replaced: Uint8Array | null = null) {
     clearTimeout(timer);
+    // How they play is up to you, whichever game it is.
+    if (game) PLAYERS.forEach((s) => next.setLevel(s, game.level(s)));
     game?.free();
     game = next;
+    markLevels();
     previous = replaced;
     logEl.replaceChildren();
     settle();
@@ -332,6 +364,18 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     // Never ask "are you sure?"; just make it easy to go back.
     open(new Tricks(rules.spades, options.short, ...randomSeed()), game?.canUndo && game.phase !== OVER ? game.save() : null);
     playSound("deal");
+  }
+
+  /* ---------- Levels ---------- */
+  function markLevels() {
+    levelBtns.forEach((b) => b.setAttribute("aria-pressed", String(game.level(Number(b.dataset.player)) === Number(b.dataset.level))));
+  }
+  /** From that player's next move. They wait while Options is open. */
+  function setLevel(seat: number, level: number) {
+    game.setLevel(seat, level);
+    markLevels();
+    paint();
+    persist();
   }
 
   /* ---------- Messages ---------- */
@@ -576,6 +620,8 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   screen.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
     if (target === dialog) return dialog.close(); // the backdrop
+    const level = target.closest<HTMLElement>("[data-level]");
+    if (level) return setLevel(Number(level.dataset.player), Number(level.dataset.level));
     switch (target.closest<HTMLElement>("[data-act]")?.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options": dialog.showModal(); break;

@@ -3,11 +3,11 @@
 //! from the start and stops sooner.
 
 use crate::cards::*;
-use crate::player::{View, exchange};
+use crate::player::{Level, View, exchange};
 use crate::round::{Kind, NO_BID, Round};
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 1;
+const SAVE_VERSION: u8 = 2;
 /// The person. The other three seats are the computer's.
 pub const YOU: usize = 0;
 /// How many seats to the left each hand's cards go: left, right, across, and
@@ -88,8 +88,8 @@ impl Table {
                 self.phase = if self.pass_to() == 0 { Phase::Play } else { Phase::Pass };
             }
             Kind::Spades => {
-                // You deal first, so the seat to your left bids and leads.
-                self.round = Round::new(Kind::Spades, hands, (self.hand as usize + 1) % 4);
+                // The seat to the dealer's left bids first, and leads.
+                self.round = Round::new(Kind::Spades, hands, (self.dealer() + 1) % 4);
                 self.phase = Phase::Bid;
             }
         }
@@ -102,6 +102,11 @@ impl Table {
     /// How many seats to the left cards are passed this hand, or 0.
     pub fn pass_to(&self) -> usize {
         if self.kind() == Kind::Hearts { PASSES[self.hand as usize % 4] } else { 0 }
+    }
+
+    /// Who dealt this hand of Spades. You deal the first.
+    pub fn dealer(&self) -> usize {
+        self.hand as usize % 4
     }
 
     /// Whose turn it is. Between hands, it's yours to deal the next.
@@ -200,13 +205,13 @@ impl Table {
         View::new(seat, &self.round, gave, self.scores, self.target)
     }
 
-    /// What a computer player would do in the seat whose turn it is.
-    fn advice(&self) -> Option<Act> {
+    /// What a computer player of this level would do in the seat whose turn it is.
+    fn advice(&self, level: Level) -> Option<Act> {
         let view = self.view(self.turn()?);
         match self.phase {
-            Phase::Pass => Some(Act::Pass(view.pass(self.pass_to()))),
-            Phase::Bid => Some(Act::Bid(view.bid())),
-            Phase::Play => Some(Act::Play(view.card())),
+            Phase::Pass => Some(Act::Pass(view.pass(level, self.pass_to()))),
+            Phase::Bid => Some(Act::Bid(view.bid(level))),
+            Phase::Play => Some(Act::Play(view.card(level))),
             Phase::Scored | Phase::Over => None,
         }
     }
@@ -217,6 +222,8 @@ pub struct Game {
     kind: Kind,
     short: bool,
     seed: u64,
+    /// How well each seat plays. Yours is there only to keep the count.
+    levels: [Level; 4],
     table: Table,
     /// Everything done so far, by everyone, and whether it was you.
     done: Vec<(Act, bool)>,
@@ -226,7 +233,7 @@ pub struct Game {
 
 impl Game {
     pub fn new(kind: Kind, short: bool, seed: u64) -> Self {
-        Game { kind, short, seed, table: Table::new(kind, short, seed), done: Vec::new(), redo: Vec::new() }
+        Game { kind, short, seed, levels: [Level::Hard; 4], table: Table::new(kind, short, seed), done: Vec::new(), redo: Vec::new() }
     }
 
     pub fn table(&self) -> &Table {
@@ -234,6 +241,16 @@ impl Game {
     }
     pub fn short(&self) -> bool {
         self.short
+    }
+    pub fn level(&self, seat: usize) -> Level {
+        self.levels[seat]
+    }
+    /// From the player's next move. What's been done stays as it is, and so
+    /// does what redo would bring back.
+    pub fn set_level(&mut self, seat: usize, level: Level) {
+        if seat != YOU {
+            self.levels[seat] = level;
+        }
     }
     pub fn can_undo(&self) -> bool {
         self.done.iter().any(|&(_, you)| you)
@@ -262,7 +279,8 @@ impl Game {
 
     /// One computer player's move. False if it's your turn, or the game is over.
     pub fn step(&mut self) -> bool {
-        self.table.turn() != Some(YOU) && self.table.advice().is_some_and(|act| self.apply(act))
+        let Some(seat) = self.table.turn().filter(|&s| s != YOU) else { return false };
+        self.table.advice(self.levels[seat]).is_some_and(|act| self.apply(act))
     }
 
     /// Take back your last move, and everything since.
@@ -297,13 +315,15 @@ impl Game {
         true
     }
 
-    /// What a computer player would do in your place, knowing what you know.
+    /// What the best computer player would do in your place, knowing what you
+    /// know.
     pub fn hint(&self) -> Option<Act> {
-        if self.table.turn() == Some(YOU) { self.table.advice() } else { None }
+        if self.table.turn() == Some(YOU) { self.table.advice(Level::Hard) } else { None }
     }
 
     pub fn save(&self) -> Vec<u8> {
         let mut out = vec![SAVE_VERSION, self.kind as u8, self.short as u8];
+        out.extend(self.levels[1..].iter().map(|&l| l as u8));
         out.extend(self.seed.to_le_bytes());
         out.extend((self.done.len() as u32).to_le_bytes());
         for &(act, _) in self.done.iter().chain(self.redo.iter().rev()) {
@@ -323,14 +343,25 @@ impl Game {
     /// Restore from `save` output by playing it through. `None` if the data
     /// is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
-        let (head, mut rest) = data.split_at_checked(15)?;
+        let (head, rest) = data.split_at_checked(3)?;
         let kind = [Kind::Hearts, Kind::Spades].into_iter().find(|&k| k as u8 == head[1])?;
-        if head[0] != SAVE_VERSION || head[2] > 1 {
+        // Before version 2, every player was what Hard is now.
+        let (levels, rest) = match head[0] {
+            1 => (&[Level::Hard as u8; 3][..], rest),
+            SAVE_VERSION => rest.split_at_checked(3)?,
+            _ => return None,
+        };
+        if head[2] > 1 {
             return None;
         }
-        let seed = u64::from_le_bytes(head[3..11].try_into().ok()?);
-        let done = u32::from_le_bytes(head[11..].try_into().ok()?) as usize;
+        let (seed, rest) = rest.split_at_checked(8)?;
+        let (done, mut rest) = rest.split_at_checked(4)?;
+        let seed = u64::from_le_bytes(seed.try_into().ok()?);
+        let done = u32::from_le_bytes(done.try_into().ok()?) as usize;
         let mut game = Game::new(kind, head[2] == 1, seed);
+        for (seat, &level) in levels.iter().enumerate() {
+            game.levels[seat + 1] = Level::ALL.into_iter().find(|&l| l as u8 == level)?;
+        }
         let mut table = game.table;
         while let Some((&first, more)) = rest.split_first() {
             rest = more;
