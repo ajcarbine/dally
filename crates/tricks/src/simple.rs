@@ -1,20 +1,31 @@
 //! Players that follow a few fixed rules. They're quick, so the computer
 //! players use them to play out the deals they imagine, and the tests use them
-//! as opponents to beat. They look only at their own hand and what's been
-//! played.
+//! as opponents to beat. Easy players are these, without the card counting.
+//! They look only at their own hand and what's been played.
 
 use crate::cards::*;
 use crate::round::{Kind, NIL, NO_BID, Round, beats};
 
 /// The card for the seat whose turn it is.
 pub fn card(r: &Round) -> Card {
+    follow_rules(r, r.gone())
+}
+
+/// The same, from someone who doesn't count cards. All they remember is the
+/// trick on the table, and whether the queen of spades has been played.
+pub fn casual_card(r: &Round) -> Card {
+    follow_rules(r, set(r.trick.played()) | r.gone() & only(QUEEN_OF_SPADES))
+}
+
+/// `gone` is the cards the player remembers being played.
+fn follow_rules(r: &Round, gone: Set) -> Card {
     let legal = r.legal();
     if legal & (legal - 1) == 0 {
         return lowest(legal);
     }
     match r.kind {
-        Kind::Hearts => hearts(r, legal),
-        Kind::Spades => spades(r, legal),
+        Kind::Hearts => hearts(r, legal, gone),
+        Kind::Spades => spades(r, legal, gone),
     }
 }
 
@@ -29,10 +40,10 @@ fn bottom_rank(set: Set) -> Card {
 /* ---------- Hearts ---------- */
 const BIG_SPADES: Set = only(QUEEN_OF_SPADES + 1) | only(QUEEN_OF_SPADES + 2);
 
-fn hearts(r: &Round, legal: Set) -> Card {
+fn hearts(r: &Round, legal: Set, gone: Set) -> Card {
     let seat = r.turn();
     let hand = r.hands[seat];
-    let unseen = ALL & !hand & !r.gone();
+    let unseen = ALL & !hand & !gone;
     let queen_out = unseen & only(QUEEN_OF_SPADES) != 0;
     let queen = only(QUEEN_OF_SPADES);
 
@@ -137,12 +148,12 @@ fn nil(r: &Round, seat: usize) -> bool {
     r.bids[seat] == NIL && r.tricks[seat] == 0
 }
 
-fn spades(r: &Round, legal: Set) -> Card {
+fn spades(r: &Round, legal: Set, gone: Set) -> Card {
     let seat = r.turn();
     let partner = (seat + 2) % 4;
     let trumps = all_of(SPADES);
     let hand = r.hands[seat];
-    let unseen = ALL & !hand & !r.gone();
+    let unseen = ALL & !hand & !gone;
     let boss = |c: Card| unseen & all_of(suit(c)) & above(c) == 0;
 
     let (bid, took) = r.contract(seat % 2);

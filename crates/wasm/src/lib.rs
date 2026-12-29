@@ -434,6 +434,20 @@ impl Tricks {
     pub fn hand(&self) -> u32 {
         self.game.table().hand
     }
+    /// The seat that dealt this hand of Spades.
+    #[wasm_bindgen(getter)]
+    pub fn dealer(&self) -> u8 {
+        self.game.table().dealer() as u8
+    }
+    /// How well a computer player plays: 0 easy, 1 medium, 2 hard.
+    pub fn level(&self, seat: usize) -> u8 {
+        self.game.level(seat % 4) as u8
+    }
+    /// Takes effect from that player's next move.
+    #[wasm_bindgen(js_name = setLevel)]
+    pub fn set_level(&mut self, seat: usize, level: u8) {
+        self.game.set_level(seat % 4, tr::Level::ALL[level.min(2) as usize]);
+    }
     /// The seat your cards go to this hand, or 0 if everyone keeps theirs.
     #[wasm_bindgen(getter, js_name = passTo)]
     pub fn pass_to(&self) -> u8 {
@@ -543,7 +557,7 @@ impl Tricks {
     pub fn restart(&mut self) -> bool {
         self.game.restart()
     }
-    /// What a computer player would do in your place: a card to play, three to
+    /// What a hard computer player would do in your place: a card to play, three to
     /// pass, or a bid, going by the phase. Undefined if it isn't your turn.
     pub fn hint(&self) -> Option<Vec<u8>> {
         self.game.hint().map(|act| match act {

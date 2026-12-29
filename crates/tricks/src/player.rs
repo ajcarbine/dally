@@ -22,8 +22,33 @@ pub struct View {
     target: i32,
 }
 
-/// How many deals to imagine for each decision.
-const PLAY_DEALS: usize = 240;
+/// How well a computer player plays. It belongs to the seat, not the [`View`]:
+/// it changes what a player makes of what it sees, never what it can see.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Level {
+    /// Follows a few fixed rules, and doesn't count cards. Never bids nil.
+    Easy,
+    Medium,
+    Hard,
+}
+
+impl Level {
+    pub const ALL: [Level; 3] = [Level::Easy, Level::Medium, Level::Hard];
+
+    /// How many deals to imagine for each card played.
+    fn deals(self) -> usize {
+        if self == Level::Hard { 240 } else { 15 }
+    }
+
+    /// How far to bid below what it expects to take, and how much better than
+    /// that a nil has to look. Weaker play needs more room.
+    fn caution(self) -> (f32, f32) {
+        if self == Level::Hard { (0.1, 40.0) } else { (0.4, 70.0) }
+    }
+}
+
+/// How many deals to imagine for the other decisions.
 const PASS_DEALS: usize = 50;
 const BID_DEALS: usize = 200;
 
@@ -172,14 +197,17 @@ impl View {
     }
 
     /// The card to play. It has to be this seat's turn.
-    pub fn card(&self) -> Card {
+    pub fn card(&self, level: Level) -> Card {
+        if level == Level::Easy {
+            return simple::casual_card(&self.round);
+        }
         let options = self.choices();
         if options.len() == 1 {
             return options[0];
         }
         let mut rng = self.rng();
         let mut worth = vec![0.0; options.len()];
-        for _ in 0..PLAY_DEALS {
+        for _ in 0..level.deals() {
             let deal = self.imagine(&mut rng);
             for (&c, w) in options.iter().zip(&mut worth) {
                 let mut r = deal;
@@ -215,8 +243,11 @@ impl View {
     }
 
     /// The three cards to pass in Hearts, `to` seats to the left.
-    pub fn pass(&self, to: usize) -> Set {
+    pub fn pass(&self, level: Level, to: usize) -> Set {
         let hand = self.hand();
+        if level == Level::Easy {
+            return simple::pass(hand);
+        }
         let mut order: Vec<Card> = cards(hand).collect();
         order.sort_by_key(|&c| (-simple::unwanted(hand, c), c));
         let mut options = Vec::new();
@@ -240,7 +271,10 @@ impl View {
     }
 
     /// The bid in Spades.
-    pub fn bid(&self) -> u8 {
+    pub fn bid(&self, level: Level) -> u8 {
+        if level == Level::Easy {
+            return simple::bid(self.hand());
+        }
         let partner = (self.seat + 2) % 4;
         let mut rng = self.rng();
         let (mut took, mut held) = (0, 0);
@@ -259,9 +293,10 @@ impl View {
         let deals = BID_DEALS as f32;
         let expected = (took as f32 / deals + simple::strength(self.hand())) / 2.0;
         // Missing a bid costs more than an extra trick does.
-        let bid = ((expected - 0.1).round() as u8).clamp(1, 13);
+        let (short, margin) = level.caution();
+        let bid = ((expected - short).round() as u8).clamp(1, 13);
         let nil = 200.0 * held as f32 / deals - 100.0;
-        if nil > 10.0 * f32::from(bid) + 40.0 && self.round.bids[partner] != NIL { NIL } else { bid }
+        if nil > 10.0 * f32::from(bid) + margin && self.round.bids[partner] != NIL { NIL } else { bid }
     }
 }
 

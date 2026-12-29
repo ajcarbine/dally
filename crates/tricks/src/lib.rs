@@ -13,5 +13,5 @@ pub mod simple;
 
 pub use cards::{Card, Set};
 pub use game::{Act, Game, Phase, Table};
-pub use player::View;
+pub use player::{Level, View};
 pub use round::{Kind, Round, Trick};
