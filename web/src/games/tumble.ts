@@ -104,7 +104,7 @@ export function mountTumble(root: HTMLElement): () => void {
       <div class="tb-play">
         <div class="tb-stage">
           <div class="tb-all">
-            <div class="tb-top"><p class="tb-points"></p><p class="tb-count"></p></div>
+            <div class="tb-top"><p class="tb-points"></p></div>
             <div class="tb-bar"><i></i></div>
             <div class="tb-frame"><div class="tb-board" role="application" tabindex="0" aria-label="Tumble board"></div><div class="tb-lights"></div></div>
           </div>
@@ -126,7 +126,6 @@ export function mountTumble(root: HTMLElement): () => void {
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const screen = $(".tumble");
   const boardEl = $(".tb-board");
-  const countEl = $(".tb-count");
   const pointsEl = $(".tb-points");
   const say = messageStrip(root);
   /** For screen readers: what the board otherwise only shows. */
@@ -206,9 +205,6 @@ export function mountTumble(root: HTMLElement): () => void {
     return el;
   }
 
-  /** How many are still to drop in. */
-  const count = (waiting: number) => (countEl.textContent = waiting > 0 ? `${waiting} ${waiting === 1 ? "tile" : "tiles"} to come` : "");
-
   function score(points: number) {
     pointsEl.innerHTML = `${points.toLocaleString()} <small>${game.endless ? "points" : `of ${game.goal.toLocaleString()}`}</small>`;
     const bar = $(".tb-bar");
@@ -231,7 +227,6 @@ export function mountTumble(root: HTMLElement): () => void {
       put(el, square);
       return el;
     });
-    count(game.waiting);
     score(game.points);
     boardEl.replaceChildren(...tiles.filter((el) => el !== null));
   }
@@ -248,8 +243,8 @@ export function mountTumble(root: HTMLElement): () => void {
     });
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
-    hintBtn.disabled = game.won || (game.endless && game.lost);
-    newBtn.classList.toggle("primary", (game.won || (game.endless && game.lost)) && !finish);
+    hintBtn.disabled = game.won || game.lost;
+    newBtn.classList.toggle("primary", (game.won || game.lost) && !finish);
     screen.classList.toggle("left", options.left);
     const watched = drag?.square ?? (picked >= 0 ? picked : (hint[0] ?? -1));
     crowd.watch(watched < 0 ? null : middle(watched));
@@ -432,8 +427,7 @@ export function mountTumble(root: HTMLElement): () => void {
   /** What there is to say about the board as it stands. */
   function comment() {
     if (game.won) say("Goal!");
-    else if (game.lost && game.endless) say("No moves left", { label: "Undo", run: undo });
-    else if (game.lost) say("No moves left", { label: "Go back", run: rewind });
+    else if (game.lost) say("No moves left", { label: "Undo", run: undo });
     else say("");
   }
 
@@ -450,7 +444,7 @@ export function mountTumble(root: HTMLElement): () => void {
       paint();
       return bounce(a, b);
     }
-    let { waiting, points } = game;
+    let { points } = game;
     const names = [a, b].map((i) => kindName(kinds[i])).join(" and ");
     game.swap(a, b);
     persist();
@@ -499,7 +493,6 @@ export function mountTumble(root: HTMLElement): () => void {
             tiles[i]?.remove();
             tiles[i] = null;
           }
-          count((waiting -= added.length));
           landed.wait = fall(added);
         },
       };
@@ -546,10 +539,6 @@ export function mountTumble(root: HTMLElement): () => void {
   }
 
   /* ---------- Help ---------- */
-  function rewind() {
-    if (step(() => game.rewind())) say("The goal is in reach from here");
-  }
-
   function quiet() {
     hint = [];
     comment();
@@ -566,15 +555,12 @@ export function mountTumble(root: HTMLElement): () => void {
 
   function nextHint() {
     finish?.();
-    if (game.won || drag) return;
+    if (game.won || game.lost || drag) return;
     if (hint.length) return swap(hint[0], hint[1]);
-    const found = game.hint();
+    hint = [...game.hint()!];
     picked = -1;
-    if (found) {
-      hint = [...found];
-      say("", { label: "Swap", run: nextHint }, dismiss);
-      announce(`Swap ${name(hint[0])} with ${name(hint[1])}`);
-    } else say("Can't find a way to the goal from here", { label: "Go back", run: rewind }, dismiss);
+    say("", { label: "Swap", run: nextHint }, dismiss);
+    announce(`Swap ${name(hint[0])} with ${name(hint[1])}`);
     paint();
   }
 

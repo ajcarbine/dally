@@ -1,6 +1,6 @@
 use dally_rng::Rng;
 use dally_tumble::board::{HIGH, POINTS, PRISM, WIDE};
-use dally_tumble::{solve, Board, Endless, Game, Level, Power, Setup, Spot, Step, Swap, LEVELS};
+use dally_tumble::{Board, Game, Level, Power, Setup, Spot, Step, Swap, LEVELS};
 use std::collections::BTreeSet;
 
 type At = (usize, usize);
@@ -87,7 +87,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
         return None;
     }
     (now[a.0][a.1], now[b.0][b.1]) = (two, one);
-    let mut supply = (0..).map_while(|n| setup.next(n));
+    let mut supply = (0..).map(|n| setup.next(n));
     let mut steps: Vec<Happened> = Vec::new();
     loop {
         let first = steps.is_empty();
@@ -127,7 +127,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
             let hit: Vec<At> = hit.filter(|at| made.iter().all(|m| m.0 != **at)).copied().collect();
             gone.extend(hit);
         }
-        let points = POINTS * gone.len() as u32 * (steps.len() as u32 + 1);
+        let points = POINTS * gone.len() as u32 * (steps.len() + 1 + fired.len()) as u32;
         for &((x, y), power) in &made {
             gone.remove(&(x, y));
             now[x][y] = (if power == Power::Prism { PRISM } else { now[x][y].0 }, Some(power));
@@ -138,7 +138,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
         let mut new = Vec::new();
         for (x, column) in now.iter_mut().enumerate().take(setup.columns) {
             while column.len() < setup.rows {
-                let Some(color) = supply.next() else { break };
+                let color = supply.next().unwrap();
                 new.push(((x, column.len()), color));
                 column.push((color, None));
             }
@@ -175,10 +175,8 @@ fn swaps_follow_the_rules() {
                 board.set_power(spot((x, rng.below(board.height(x)))), power);
             }
         }
-        let supply = (0..rng.below(30)).map(|_| 1 + rng.below(colors) as u8).collect();
-        // Every fourth one has no end to its tiles.
-        let endless = (boards % 4 == 0 && colors > 4).then_some(Endless { seed: boards, colors });
-        let setup = Setup { columns: WIDE, rows: HIGH, supply, endless };
+        // With fewer, chain reactions might never end.
+        let setup = Setup { columns: WIDE, rows: HIGH, colors: colors.max(4), seed: boards };
         let before = plain(&board);
         let offered: Vec<Swap> = board.swaps().collect();
         for x in 0..WIDE {
@@ -196,9 +194,7 @@ fn swaps_follow_the_rules() {
                     assert_eq!(steps, wanted);
                     assert_eq!(plain(&after), left);
                     assert_eq!(after.points(), steps.iter().map(|s| s.points).sum::<u32>());
-                    let dropped = steps.iter().map(|s| s.new.len()).sum::<usize>();
-                    assert_eq!(after.waiting(&setup), setup.supply.len().saturating_sub(dropped));
-                    assert!(endless.is_none() || after.tiles() == WIDE * HIGH);
+                    assert_eq!(after.tiles(), WIDE * HIGH);
                     chains += (steps.len() > 1) as usize;
                     for step in &steps {
                         step.fired.iter().for_each(|f| fired[f.1 as usize] += 1);
@@ -225,44 +221,32 @@ fn only_neighbors_trade() {
     }
 }
 
-fn boards(level: Level, seeds: std::ops::Range<u64>) {
-    let (w, h) = level.size();
-    for seed in seeds {
-        let mut game = Game::new(level, seed);
-        assert!((0..WIDE).all(|x| game.board().height(x) == if x < w { h } else { 0 }));
-        assert!(!game.board().has_line() && game.goal() > 0 && game.goal().is_multiple_of(50));
-        assert_eq!(game.waiting(), level.tiles() - w * h);
-        while !game.won() {
-            let swap = game.hint().expect("the goal can be reached");
-            assert!(game.swap(swap.at, swap.other()));
-            assert!(game.waiting() == 0 || game.board().tiles() == w * h, "it stays full until they run out");
+/// Easy and Medium boards seldom run out of swaps. Hard ones do more often, and undo is the way on.
+#[test]
+fn hints_reach_the_goal() {
+    for level in LEVELS {
+        let (w, h) = level.size();
+        let mut lost = 0;
+        for seed in 0..100 {
+            let mut game = Game::new(level, seed);
+            assert!((0..WIDE).all(|x| game.board().height(x) == if x < w { h } else { 0 }));
+            assert!(!game.board().has_line() && !game.is_endless() && game.goal() == level.goal());
+            while let Some(swap) = game.hint() {
+                let points = game.board().points();
+                assert!(points < game.goal() && game.swap(swap.at, swap.other()));
+                assert!(game.board().points() > points && game.board().tiles() == w * h, "it's always full");
+            }
+            assert!(game.won() != game.lost());
+            lost += game.lost() as usize;
+            // It's over, so nothing else moves.
+            let done = game.save();
+            for swap in game.board().swaps().collect::<Vec<_>>() {
+                assert!(!game.swap(swap.at, swap.other()));
+            }
+            assert_eq!(game.save(), done);
         }
-        assert_eq!(game.hint(), None);
-        // It's over, so nothing else moves.
-        let done = game.save();
-        for swap in game.board().swaps().collect::<Vec<_>>() {
-            assert!(!game.swap(swap.at, swap.other()));
-        }
-        assert_eq!(game.save(), done);
+        assert!(lost <= if level == Level::Hard { 20 } else { 2 }, "{level:?}: {lost} of 100 lost");
     }
-}
-
-#[test]
-fn hints_win_easy_boards() {
-    boards(Level::Easy, 0..100);
-}
-#[test]
-fn hints_win_medium_boards() {
-    boards(Level::Medium, 0..100);
-}
-#[test]
-fn hints_win_hard_boards() {
-    boards(Level::Hard, 0..50);
-}
-// In two parts, so they can run at the same time.
-#[test]
-fn hints_win_more_hard_boards() {
-    boards(Level::Hard, 50..100);
 }
 
 /// Swap at random until it's over.
@@ -271,24 +255,6 @@ fn wander(game: &mut Game, rng: &mut Rng) {
         let swaps: Vec<Swap> = game.board().swaps().collect();
         let swap = swaps[rng.below(swaps.len())];
         assert!(game.swap(swap.other(), swap.at));
-    }
-}
-
-#[test]
-fn the_solver_keeps_its_word() {
-    let mut rng = Rng::new(3);
-    for seed in 0..20 {
-        let mut game = Game::new(Level::Hard, seed);
-        for _ in 0..5 {
-            let swaps: Vec<Swap> = game.board().swaps().collect();
-            let swap = swaps[rng.below(swaps.len())];
-            game.swap(swap.at, swap.other());
-        }
-        if let Some(plan) = solve(game.board(), game.setup(), game.goal(), 2_000) {
-            let end = plan.iter().fold(*game.board(), |b, &swap| b.after(swap, game.setup()).expect("it's allowed"));
-            assert!(end.points() >= game.goal());
-        }
-        assert_eq!(solve(game.board(), game.setup(), u32::MAX, 500), None);
     }
 }
 
@@ -341,34 +307,12 @@ fn undo_and_redo_go_all_the_way() {
 }
 
 #[test]
-fn going_back_leads_to_a_win() {
-    let mut rng = Rng::new(5);
-    let mut went = 0;
-    for seed in 0..45 {
-        let mut game = Game::new(LEVELS[seed as usize % 3], seed);
-        wander(&mut game, &mut rng);
-        if game.won() {
-            continue;
-        }
-        assert_eq!(game.hint(), None);
-        assert!(game.rewind());
-        went += 1;
-        while !game.won() {
-            let swap = game.hint().expect("it can be reached from here");
-            assert!(game.swap(swap.at, swap.other()));
-        }
-    }
-    assert!(went > 20, "{went}");
-}
-
-#[test]
 fn saves_bring_everything_back() {
     let mut rng = Rng::new(6);
     for (seed, level) in LEVELS.into_iter().enumerate() {
         let mut game = Game::new(level, seed as u64);
         wander(&mut game, &mut rng);
         (0..3).for_each(|_| assert!(game.undo()));
-        game.hint();
         let data = game.save();
         let mut back = Game::load(&data).expect("it was just saved");
         assert_eq!(back.save(), data);
@@ -402,9 +346,8 @@ fn damaged_saves_are_refused() {
             bad[i] = rng.below(256) as u8;
             if let Some(mut game) = Game::load(&bad) {
                 assert_eq!(game.save(), bad);
-                game.rewind();
-                while !game.won() {
-                    let swap = game.hint().expect("it was checked");
+                for _ in 0..50 {
+                    let Some(swap) = game.hint() else { break };
                     assert!(game.swap(swap.at, swap.other()));
                 }
             }
@@ -421,7 +364,7 @@ fn endless_games_go_on_until_no_swap_is_left() {
         let level = LEVELS[seed as usize % 3];
         let (w, h) = level.size();
         let mut game = Game::endless(level, seed);
-        assert_eq!((game.goal(), game.waiting(), game.is_endless()), (0, 0, true));
+        assert_eq!((game.goal(), game.is_endless()), (0, true));
         assert!(!game.board().has_line());
         let start = game.save();
         for _ in 0..600 {
@@ -439,7 +382,7 @@ fn endless_games_go_on_until_no_swap_is_left() {
         if game.lost() {
             ended += 1;
             assert_eq!(game.hint(), None);
-            assert!(!game.rewind() && game.undo() && !game.lost() && game.redo());
+            assert!(game.undo() && !game.lost() && game.redo());
         }
         // The same tiles come each time, however it's reached.
         (0..5).for_each(|_| assert!(game.undo()));
@@ -455,4 +398,23 @@ fn endless_games_go_on_until_no_swap_is_left() {
         assert_eq!(game.board(), Game::load(&start).unwrap().board());
     }
     assert!(ended > 0, "none ended");
+}
+
+/// Version 1 also had a number of swaps and a way to the goal, both empty in an endless game.
+#[test]
+fn old_endless_games_still_open() {
+    let mut game = Game::endless(Level::Medium, 11);
+    for _ in 0..6 {
+        let swap = game.hint().unwrap();
+        game.swap(swap.at, swap.other());
+    }
+    game.undo();
+    let new = game.save();
+    let swaps = &new[14..];
+    let old = [&[1, 1, 1], &new[6..14], &[0; 4], swaps, &[0; 4]].concat();
+    let back = Game::load(&old).expect("it opens");
+    assert_eq!((back.save(), back.board()), (new.clone(), game.board()));
+    assert!((0..old.len()).all(|n| Game::load(&old[..n]).is_none()));
+    // One with a goal had only so many tiles, so it can't go on.
+    assert!(Game::load(&[&[1, 1, 0], &old[3..]].concat()).is_none());
 }

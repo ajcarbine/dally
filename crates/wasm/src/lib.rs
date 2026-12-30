@@ -2327,7 +2327,7 @@ impl Tumble {
 
 #[wasm_bindgen]
 impl Tumble {
-    /// `level`: 0 easy, 1 medium, 2 hard. If it's `endless`, there's no goal, and tiles never stop coming.
+    /// `level`: 0 easy, 1 medium, 2 hard. If it's `endless`, there's no goal.
     #[wasm_bindgen(constructor)]
     pub fn new(level: u8, endless: bool, seed_hi: u32, seed_lo: u32) -> Tumble {
         let level = tb::Level::from_u8(level).unwrap_or(tb::Level::Easy);
@@ -2394,11 +2394,6 @@ impl Tumble {
             .map(|i| board.color(self.spot(i)) + 8 * board.power(self.spot(i)).map_or(0, |p| p as u8))
             .collect()
     }
-    /// How many tiles are still to drop in. 0 if there's no end to them.
-    #[wasm_bindgen(getter)]
-    pub fn waiting(&self) -> u32 {
-        self.game.waiting() as u32
-    }
     /// Each step of a swap, as four lists and the points it makes. Each list starts with how many are
     /// in it: squares that clear, power-ups that go off, power-ups made, and tiles that drop in once the
     /// rest have fallen. The last three are pairs of a square and a power-up or color. Empty if the swap
@@ -2433,12 +2428,8 @@ impl Tumble {
     pub fn restart(&mut self) -> bool {
         self.game.restart()
     }
-    /// Go back to about the latest point the goal can be reached from.
-    pub fn rewind(&mut self) -> bool {
-        self.game.rewind()
-    }
-    /// Two squares to trade that leave the goal in reach, or undefined if we can't find any.
-    pub fn hint(&mut self) -> Option<Vec<u8>> {
+    /// The best two squares to trade, or undefined if it's over.
+    pub fn hint(&self) -> Option<Vec<u8>> {
         self.game.hint().map(|swap| vec![self.square(swap.at), self.square(swap.other())])
     }
 }

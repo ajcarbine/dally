@@ -4,8 +4,8 @@
 //! to copy and quick to compare, and lets a whole column be checked for lines at once. A second
 //! number for each column has the power-ups, in the same places.
 //!
-//! More tiles wait above the board. After each line goes and what's above it falls, they drop into
-//! the gaps, column by column from the left. So the board stays full until they run out.
+//! After each line goes and what's above it falls, new tiles drop into the gaps, column by column from
+//! the left. They never run out, so the board is always full.
 
 use dally_rng::Rng;
 
@@ -17,7 +17,8 @@ pub const COLORS: usize = 6;
 /// What a prism has for a color. It isn't one, so it's never in a line.
 pub const PRISM: u8 = 7;
 
-/// What a tile is worth, at the first step of a swap. It's worth that much more at each one after.
+/// What a tile is worth, at the first step of a swap. It's worth that much more at each one after, and
+/// that much more for each power-up that goes off in the same step.
 pub const POINTS: u32 = 10;
 
 const BITS: usize = 3;
@@ -79,35 +80,20 @@ impl Swap {
     }
 }
 
-/// What stays the same for a whole game: the size of the board, and the tiles waiting above it at
-/// the start, the next one first.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What stays the same for a whole game: the size of the board, and what picks the tiles that drop in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Setup {
     pub columns: usize,
     pub rows: usize,
-    pub supply: Vec<u8>,
-    /// After those, tiles keep coming.
-    pub endless: Option<Endless>,
-}
-
-/// What picks the tiles of a game with no end: the same ones each time, so undo doesn't change them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Endless {
-    pub seed: u64,
     pub colors: usize,
-}
-
-impl Endless {
-    fn color(self, n: u32) -> u8 {
-        let mut rng = Rng::new(self.seed ^ (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        1 + rng.below(self.colors) as u8
-    }
+    pub seed: u64,
 }
 
 impl Setup {
-    /// The color of the `n`th tile to drop in, from 0.
-    pub fn next(&self, n: u32) -> Option<u8> {
-        self.supply.get(n as usize).copied().or_else(|| Some(self.endless?.color(n)))
+    /// The color of the `n`th tile to drop in, from 0. It's the same each time, so undo doesn't change it.
+    pub fn next(&self, n: u32) -> u8 {
+        let mut rng = Rng::new(self.seed ^ (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        1 + rng.below(self.colors) as u8
     }
 }
 
@@ -116,7 +102,7 @@ pub struct Board {
     colors: [u32; WIDE],
     /// A `Power` for each tile that has one, apart from prisms.
     powers: [u32; WIDE],
-    /// How many have come from the supply.
+    /// How many have dropped in.
     used: u32,
     points: u32,
 }
@@ -215,16 +201,6 @@ impl Board {
 
     pub fn tiles(&self) -> usize {
         (0..WIDE).map(|x| self.height(x)).sum()
-    }
-
-    /// How many power-ups there are.
-    pub fn power_ups(&self) -> usize {
-        (0..WIDE).map(|x| (there(self.powers[x]) | prisms(self.colors[x])).count_ones() as usize).sum()
-    }
-
-    /// How many tiles are still waiting above. 0 if there's no end to them.
-    pub fn waiting(&self, setup: &Setup) -> usize {
-        setup.supply.len().saturating_sub(self.used as usize)
     }
 
     /// Trade places, whether or not it lines anything up.
@@ -353,6 +329,7 @@ impl Board {
         }
         let lined = count(&gone);
         let mut before = *self;
+        let mut powers = 0;
         // A prism goes with whatever it was swapped with.
         if let Some(swap) = swap {
             let (a, b) = (self.color(swap.at), self.color(swap.other()));
@@ -363,6 +340,7 @@ impl Board {
                 for (at, color) in [(swap.at, a), (swap.other(), b)] {
                     mark(at, &mut gone);
                     if color == PRISM {
+                        powers += 1;
                         // It has already gone off.
                         before.colors[at.x as usize] &= !(6 << (BITS * at.y as usize));
                         if let Some(step) = step.as_deref_mut() {
@@ -380,12 +358,13 @@ impl Board {
         let mut kept = [0; WIDE];
         made.iter().for_each(|(at, _)| kept[at.x as usize] |= bit(at.y as usize));
         before.set_off(&mut gone, &kept, |at, power| {
+            powers += 1;
             if let Some(step) = step.as_deref_mut() {
                 step.fired.push((at, power));
             }
         });
         // One that turns into something still counts.
-        let points = POINTS * n * count(&gone);
+        let points = POINTS * (n + powers) * count(&gone);
         self.points += points;
         (0..WIDE).for_each(|x| gone[x] &= !kept[x]);
         made.iter().for_each(|&(at, power)| self.set_power(at, power));
@@ -409,7 +388,7 @@ impl Board {
         }
         for x in 0..setup.columns {
             for y in self.height(x)..setup.rows {
-                let Some(color) = setup.next(self.used) else { return true };
+                let color = setup.next(self.used);
                 self.colors[x] |= (color as u32) << (BITS * y);
                 self.used += 1;
                 if let Some(step) = step.as_deref_mut() {
@@ -433,7 +412,7 @@ impl Board {
     }
 
     /// Whether a swap puts either tile in a line, or has a prism. Only the squares near the two of them
-    /// matter, and looking at just those is most of what makes playing a board through quick.
+    /// matter.
     fn works(&self, swap: Swap) -> bool {
         if !self.can_trade(swap) {
             return false;
@@ -468,11 +447,6 @@ impl Board {
             n += 1;
         }
         Some(next)
-    }
-
-    /// Every swap that does something, and what it leaves.
-    pub fn moves<'a>(&'a self, setup: &'a Setup) -> impl Iterator<Item = (Swap, Board)> + 'a {
-        self.swaps().filter_map(|swap| Some((swap, self.after(swap, setup)?)))
     }
 
     /// How good a swap looks, going only by what's on the board: what goes at once, and what it makes.
