@@ -103,20 +103,27 @@ export const optionsHtml = <K extends string>(specs: Specs<K>, actions: string, 
     </div>
   </dialog>`;
 
-/** Keep the switches, `options`, and its saved copy in step. */
+/** Keep the switches, `options`, and its saved copy in step. Returns a way to set one without calling `changed`. */
 export function bindOptions<K extends string>(
   dialog: HTMLElement,
   key: string,
   options: Record<K, boolean>,
   changed: (name: K) => void,
 ) {
+  const set = (name: K, on: boolean) => {
+    if (options[name] === on) return;
+    options[name] = on;
+    store(key, JSON.stringify(options));
+    const box = dialog.querySelector<HTMLInputElement>(`[data-option="${name}"]`);
+    if (box) box.checked = on;
+  };
   dialog.querySelectorAll<HTMLInputElement>("[data-option]").forEach((box) => {
     const name = box.dataset.option as K;
     box.checked = options[name];
     box.addEventListener("change", () => {
-      options[name] = box.checked;
-      store(key, JSON.stringify(options));
+      set(name, box.checked);
       changed(name);
     });
   });
+  return set;
 }

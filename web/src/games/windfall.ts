@@ -4,6 +4,7 @@ import { bubble, colorName } from "../bubble-sets";
 import { critter, critterColor, Crowd, hasCritters, type Sight } from "../bubble-sets/critters";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { blast, sideways, slices } from "../marks";
 import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Windfall, type WindfallShot } from "../wasm";
@@ -32,9 +33,12 @@ const SPEED = 28;
 const GHOST_LEVEL = 0;
 
 const OPTIONS = {
-  critters: { label: "Critters", on: false },
+  endless: { label: "Endless", on: false },
+  critters: { label: "Critters", on: true },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
+/** Whether there are critters on the board, for the home screen's picture to match. */
+export const windfallCritters = () => hasCritters && loadOptions(OPTIONS_KEY, OPTIONS).critters;
 
 const KEYS = [
   ["← / →", "Aim"],
@@ -48,15 +52,11 @@ const KEYS = [
   ["Esc", "Dismiss"],
 ];
 
-/** Pie slices, with gaps between them. */
-const slices = ["#ec7d38", "#f7e261", "#8ae8f0", "#7f97f0", "#c07ad0", "#5fb588"]
-  .map((fill, i) => `<path d="M0-5L-15.5-31A34 34 0 0115.5-31z" fill="${fill}" transform="rotate(${i * 60})"/>`)
-  .join("");
 /** Power-ups, by their numbers as bubbles in the Rust core. The marks are drawn from the middle. */
 const POWERS: Record<number, { name: string; mark: string }> = {
-  11: { name: "Bomb", mark: `<path class="mark" transform="scale(2.7) translate(-12 -12)" d="M12 0l2.700 7.200 7-3.200-3.200 7L24 12l-5.500 2.900 3.200 6.800-7-3.200L12 24l-2.700-5.500-7 3.200 3.200-6.800L0 12l5.500-1L2.300 4l7 3.200z"/>` },
+  11: { name: "Bomb", mark: blast },
   12: { name: "Matches any color", mark: slices },
-  13: { name: "Clears a row", mark: `<path class="mark" d="M-34 0L-14-19V-7H14V-19L34 0 14 19V7H-14V19z"/>` },
+  13: { name: "Clears a row", mark: sideways },
   14: { name: "Clears a color", mark: `<path class="mark" d="M0-34C9-18 22-6 22 9A22 22 0 01-22 9C-22-6-9-18 0-34z"/>` },
 };
 /** With these, `bubble` draws power-ups too. */
@@ -170,10 +170,11 @@ export function mountWindfall(root: HTMLElement): () => void {
   const bubbleName = (k: number) => POWERS[k]?.name ?? (withCritters() ? critterColor(k) : colorName(k));
   /**
    * A bubble on the board, or a critter in its place. `who` keeps a critter itself from one drawing to
-   * the next: its cell, or "first", "second", "shot", "ghost", or "hint". `above` is as for `critter`.
+   * the next: its cell, or "first", "second", "shot", "ghost", or "hint". `above` is how far down
+   * whatever it's drawn in has moved.
    */
   const piece = (k: number, x: number, y: number, who: string | number, size = 1, above = 0) =>
-    withCritters() && k && !(k in POWERS) ? critter(k, x, y, size, who, above) : bubble(k, x, y, size);
+    withCritters() && k && !(k in POWERS) ? critter(k, x, y, size, who, { x, y: y + above }) : bubble(k, x, y, size);
   const crowd = new Crowd(boardEl);
   /** Where the bubble in the air is, for the critters to watch. */
   let flying: (() => Sight) | null = null;
@@ -221,11 +222,17 @@ export function mountWindfall(root: HTMLElement): () => void {
     }
   }
 
-  function drawHung(cells: Uint8Array, down: number) {
+  /**
+   * What the crowd knows a cell's critter by. An endless game puts rows in at the top, which moves every
+   * cell's number along, so this leaves those out.
+   */
+  const who = (cell: number, added = game.added) => cell - added * WIDTH;
+
+  function drawHung(cells: Uint8Array, down: number, added = game.added) {
     hung.setAttribute("transform", `translate(0 ${drop(down)})`);
     hung.innerHTML = Array.from(cells, (k, i) => {
       const { x, y } = center(i);
-      return piece(k, x, y, i, 1, drop(down));
+      return piece(k, x, y, who(i, added), 1, drop(down));
     }).join("");
   }
 
@@ -365,6 +372,8 @@ export function mountWindfall(root: HTMLElement): () => void {
     crowd.clear();
     game?.free();
     game = next;
+    // The switch says what's being played, even after going back to the last board.
+    setOption("endless", game.endless);
     aim = null;
     padAim = 0;
     drag = null;
@@ -379,7 +388,7 @@ export function mountWindfall(root: HTMLElement): () => void {
   function newGame(level = game.level) {
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.solved ? game.save() : null;
-    open(new Windfall(level, ...randomSeed()));
+    open(new Windfall(level, options.endless, ...randomSeed()));
     if (previous) {
       announce("New board");
       say("", {
@@ -429,10 +438,12 @@ export function mountWindfall(root: HTMLElement): () => void {
     const color = upNext()[0];
     const coins = spare();
     const before = game.board();
-    const { down, since, points } = game;
+    const { down, since, points, added } = game;
     const result = game.shoot(degrees);
     if (!result) return announce("No room there");
     const shot = read(result);
+    /** Where `down` was, by how the rows are numbered now. */
+    const from = down - (game.added - added);
     play("shoot");
     still();
     persist();
@@ -447,7 +458,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     lightFrom(x, y);
     const last = game.pace > 0 && game.since === game.pace - 1;
     const landed = shot.clears ? `Cleared ${shot.clears}, ${shot.gained} points` : POWERS[color] ? "Cleared nothing" : `Row ${rowName(shot.cell, down)}, column ${(shot.cell % WIDTH) + 1}`;
-    const above = game.down > down ? `. ${down < 0 ? "More bubbles" : "The ceiling"} came down` : last ? ". One more shot brings everything down" : "";
+    const above = game.down > from ? `. ${down < 0 ? "More bubbles" : "The ceiling"} came down` : last ? ". One more shot brings everything down" : "";
     announce(`${landed}${above}${now ? `. Next, ${bubbleName(now)}` : ""}`);
 
     const cleared = shot.popped.length + shot.dropped.length;
@@ -461,11 +472,11 @@ export function mountWindfall(root: HTMLElement): () => void {
     const after = () => {
       if (game.solved) play("win");
       else if (game.stuck) play("lost");
-      else if (game.down > down) play("thud");
+      else if (game.down > from) play("thud");
     };
 
     /** The one that was in the air has a place on the board. */
-    const arrive = () => crowd.move("shot", shot.cell, { x, y });
+    const arrive = () => crowd.move("shot", who(shot.cell, added), { x, y });
 
     if (reducedMotion()) {
       arrive();
@@ -502,7 +513,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     // Fly there, with the old board still up and the hand already moved along.
     paint();
     drawCeiling(down, since);
-    drawHung(before, down);
+    drawHung(before, down, added);
     drawTray(now, next, points);
     drawCoins(coins);
     moving.innerHTML = `<g>${piece(color, 0, 0, "shot")}</g>`;
@@ -526,7 +537,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     };
     crowd.watch(flying);
     // The ones in its way see it coming.
-    crowd.alarm(shot.popped, Math.max(0, total / SPEED - 0.22));
+    crowd.alarm(shot.popped.map((i) => who(i, added)), Math.max(0, total / SPEED - 0.22));
     // It squishes to fit through gaps, longer the way it's going, and fills out again as it lands.
     const squish = (leg: number, across: number, along: number, offset: number) => {
       const turn = Math.atan2(route[leg].x - route[leg - 1].x, route[leg - 1].y - route[leg].y);
@@ -548,20 +559,20 @@ export function mountWindfall(root: HTMLElement): () => void {
       crowd.watch({ x, y });
       arrive();
       crowd.bump(x, y);
-      crowd.alarm(shot.dropped);
+      crowd.alarm(shot.dropped.map((i) => who(i, added)));
       hit();
       const land = () => {
         settle?.();
-        bringDown(down, last);
+        bringDown(from, last);
       };
       const power = color in POWERS;
       if (!shot.clears && !power) return land();
       // Then the group pops outward from it, and what hung from them falls.
-      drawHung(game.board(), down);
+      drawHung(game.board(), from);
       if (shot.gained) gain(shot.gained, x, y);
       const loose = (i: number) => {
         const at = center(i);
-        return piece(i === shot.cell ? color : before[i], at.x, at.y + drop(down), i);
+        return piece(i === shot.cell ? color : before[i], at.x, at.y + drop(down), who(i, added));
       };
       const popped = power ? [shot.cell, ...shot.popped] : shot.popped;
       moving.innerHTML = [...popped, ...shot.dropped].map(loose).join("");
@@ -626,8 +637,9 @@ export function mountWindfall(root: HTMLElement): () => void {
 
   function step(move: () => boolean) {
     settle?.();
-    const from = game.down;
+    const { down, added } = game;
     if (!move()) return;
+    const from = down - (game.added - added);
     play("undo");
     gains.replaceChildren();
     quiet();
@@ -790,9 +802,11 @@ export function mountWindfall(root: HTMLElement): () => void {
     }
   });
 
-  bindOptions(dialog, OPTIONS_KEY, options, () => {
+  const setOption = bindOptions(dialog, OPTIONS_KEY, options, (name) => {
     settle?.();
-    paint();
+    if (name !== "endless") return paint();
+    dialog.close();
+    newGame();
   });
 
   // Anything the player does keeps the critters up.
@@ -863,7 +877,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     }
   }
   const saved = restore();
-  open(saved && !saved.solved ? saved : new Windfall(saved?.level ?? 0, ...randomSeed()));
+  open(saved && !saved.solved ? saved : new Windfall(saved?.level ?? 0, options.endless, ...randomSeed()));
 
   return () => {
     settle?.();

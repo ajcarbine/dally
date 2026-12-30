@@ -522,3 +522,90 @@ fn a_lower_ceiling_leaves_less_room() {
     assert_eq!(Board { down: 12, ..b }.trace(0.0, 0.7).cell, None);
     assert_eq!(b.depth(), 1);
 }
+
+/// Rows go in at the top without moving anything in view, and there are always more to come.
+#[test]
+fn endless_games_never_run_out_of_rows() {
+    let mut rng = Rng::new(12);
+    let (mut ended, mut freed, mut grew) = (0, 0, 0);
+    for seed in 0..18 {
+        let level = (seed % 3) as u8;
+        let mut g = Game::endless(level, seed);
+        assert!(g.is_endless() && g.added() == 0);
+        let first = g.save();
+        let mut seen = Vec::new();
+        while !g.stuck() && seen.len() < 150 {
+            let h = g.hint().expect("a board with bubbles has a hint");
+            g.follow(&h);
+            let before = (*g.board(), g.added());
+            let lean = rng.below(11) as f64 - 5.0;
+            let Some(out) = g.shoot(h.degrees + lean).or_else(|| g.shoot(h.degrees)) else { break };
+            freed += out.freed.len();
+            let new = (g.added() - before.1) as usize;
+            assert!(new.is_multiple_of(2) && g.board().hidden() >= 2 && !g.solved());
+            assert_eq!(g.board().down as i32 + new as i32, before.0.down as i32 + out.rows as i32);
+            // What was there and wasn't cleared is still there, in the same color.
+            let gone = |c: &usize| out.cleared.popped.contains(c) || out.cleared.dropped.contains(c);
+            for c in (0..CELLS).filter(|&c| c + new * WIDTH < CELLS) {
+                let now = g.board().cells[c + new * WIDTH];
+                if gone(&c) {
+                    assert_eq!(now, 0);
+                } else if c != out.cell {
+                    assert_eq!(now, before.0.cells[c]);
+                }
+            }
+            assert!((0..g.board().hidden() * WIDTH).all(|c| exists(c) == (g.board().cells[c] != 0)));
+            assert!(g.board().loose().is_empty());
+            assert!(g.held().iter().all(|&(cell, _)| g.board().cells[cell] != 0));
+            assert!(g.held().len() + g.stash().len() <= 5);
+            assert!(g.hand().iter().all(|&k| k != 0 && g.board().has(k)));
+            seen.push((*g.board(), g.points(), g.hand()));
+        }
+        // Some end before their first rows run out.
+        grew += (g.added() > 0) as usize;
+        ended += g.stuck() as usize;
+
+        let data = g.save();
+        let mut back = Game::load(&data).expect("loads");
+        assert_eq!(back.save(), data);
+        for (board, points, _) in seen.iter().rev() {
+            assert_eq!((back.board(), back.points()), (board, *points));
+            assert!(back.undo());
+        }
+        assert!(!back.undo() && back.board() == Game::load(&first).unwrap().board());
+        assert!((0..data.len()).step_by(97).all(|n| Game::load(&data[..n]).is_none()));
+    }
+    println!("{ended} of 18 ended, and {freed} power-ups were freed");
+    assert!(ended > 0 && freed > 20 && grew > 9, "{grew}");
+}
+
+/// Each shot is a whole board to save, so an endless game keeps only the latest.
+#[test]
+fn endless_games_take_back_the_last_500_shots() {
+    let mut g = Game::endless(0, 1);
+    for _ in 0..520 {
+        let h = g.hint().unwrap();
+        g.follow(&h);
+        g.shoot(h.degrees).unwrap();
+    }
+    assert_eq!(std::iter::from_fn(|| g.undo().then_some(())).count(), 500);
+}
+
+#[test]
+fn damaged_endless_saves_are_refused_or_playable() {
+    let mut g = Game::endless(2, 5);
+    for d in [-50.0, 0.0, 33.0, 61.5, 10.0, -20.0, 45.0] {
+        g.shoot(d);
+    }
+    let data = g.save();
+    for at in 0..data.len() {
+        for value in [0, 1, 7, 255] {
+            let mut bad = data.clone();
+            bad[at] = value;
+            if let Some(mut g) = Game::load(&bad) {
+                g.hint();
+                (0..12).for_each(|k| drop(g.shoot(k as f64 * 5.0 - 30.0)));
+            }
+        }
+    }
+}

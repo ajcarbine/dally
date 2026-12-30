@@ -1,4 +1,5 @@
-//! Compares the levels, by following the hints on a few hundred boards of each:
+//! Compares the levels, by following the hints on a few hundred boards of each. Then it does the same
+//! for a few endless games:
 //!
 //!     cargo run --release -p dally-windfall --example levels -- [how many]
 
@@ -7,8 +8,40 @@ use dally_windfall::Game;
 
 /// The most degrees off the hint an unsteady player's shots are.
 const OFF: f64 = 4.0;
+/// Endless games for each level, and the most shots in one.
+const ENDLESS: (u64, usize) = (24, 400);
 
 fn main() {
+    levels();
+    // Side by side, since these aren't timed.
+    std::thread::scope(|threads| {
+        for level in 0..3 {
+            threads.spawn(move || endless(level));
+        }
+    });
+}
+
+fn endless(level: u8) {
+    let mut rng = Rng::new(5);
+    let (games, most) = ENDLESS;
+    let mut shots: Vec<usize> = (0..games)
+        .map(|seed| {
+            let mut g = Game::endless(level, seed);
+            let fired = (0..most).take_while(|_| {
+                let Some(h) = g.hint() else { return false };
+                g.follow(&h);
+                let lean = (rng.below(2001) as f64 / 1000.0 - 1.0) * OFF;
+                g.shoot(h.degrees + lean).or_else(|| g.shoot(h.degrees)).is_some()
+            });
+            fired.count()
+        })
+        .collect();
+    shots.sort();
+    let ended = shots.iter().filter(|&&n| n < most).count();
+    println!("level {level}, endless, {OFF}° off: {ended} of {games} ended within {most} shots, half of all by {}", shots[shots.len() / 2]);
+}
+
+fn levels() {
     let boards: u64 = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(300);
     for level in 0..3 {
         for off in [0.0, OFF] {

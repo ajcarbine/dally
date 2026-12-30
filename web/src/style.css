@@ -256,6 +256,7 @@ button { font: inherit; color: inherit; }
 .art-corral .field { fill: var(--open); }
 .art-corral .wall { fill: var(--co-wall); }
 .art-corral .grow { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 0.3 0.2; }
+.art-tumble { width: 60%; }
 .art-windfall { width: 58%; height: 88%; }
 .options-sheet.appearance { gap: 16px; }
 .appearance .segmented { align-self: stretch; }

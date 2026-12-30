@@ -33,6 +33,11 @@ struct Level {
     powers: usize,
 }
 
+/// Added to the level in a save, if it's endless.
+const ENDLESS: u8 = 3;
+/// How many shots an endless game can take back. Each is a whole board to save.
+const ENDLESS_UNDO: usize = 500;
+
 const LEVELS: [Level; 3] = [
     Level { rows: 5, hidden: 3, keep: 4, colors: 4, clumps: 20, pace: 0, size: 0.7, powers: 3 },
     Level { rows: 7, hidden: 7, keep: 5, colors: 5, clumps: 25, pace: 4, size: 0.75, powers: 4 },
@@ -62,12 +67,46 @@ struct State {
     /// Shots since they last brought everything down.
     since: u8,
     points: u32,
+    /// Rows put in above the first ones, in an endless game. Every cell's number is higher by that
+    /// many rows than it was at the start.
+    added: u32,
 }
 
 impl State {
     /// A bubble has come down past the last row.
     fn over(&self) -> bool {
         self.board.depth() > ROWS
+    }
+
+    /// Bring everything down a row. An endless game always has more of them out of sight.
+    fn lower(&mut self, endless: Option<(&Level, u64)>) {
+        self.board.down += 1;
+        if let Some((level, seed)) = endless.filter(|_| self.board.hidden() < 2) {
+            self.add_rows(level, seed);
+        }
+    }
+
+    /// Put two more rows in at the top, out of sight. It takes two, since every other row is shifted.
+    fn add_rows(&mut self, level: &Level, seed: u64) {
+        const NEW: usize = 2 * WIDTH;
+        self.added += 2;
+        self.board.down -= 2;
+        self.board.cells.copy_within(..CELLS - NEW, NEW);
+        self.board.cells[..NEW].fill(0);
+        for (cell, power) in &mut self.held {
+            *cell = if *power == 0 { 0 } else { *cell + NEW as u8 };
+        }
+        let mut rng = Rng::new(seed ^ (self.added as u64).wrapping_mul(0xD1B5_4A32_D192_ED03));
+        // From the bottom up, so that clumps go on from the row below.
+        let cells: Vec<usize> = (0..NEW).rev().filter(|&c| exists(c)).collect();
+        cells.iter().for_each(|&cell| paint(&mut self.board, cell, level, &mut rng));
+
+        // Power-ups are about as common as on a board that ends, as long as there's room to keep them.
+        let kept = self.stash.iter().filter(|&&w| w != 0).count() + self.held.iter().filter(|h| h.1 != 0).count();
+        let wanted = rng.below(level.rows + level.hidden) < 2 * level.powers;
+        if let Some(place) = self.held.iter_mut().find(|h| h.1 == 0).filter(|_| wanted && kept < MOST) {
+            *place = (cells[rng.below(cells.len())] as u8, Power::ALL[rng.below(Power::ALL.len())].bubble());
+        }
     }
 
     /// Take the power-ups out of these cells.
@@ -104,6 +143,16 @@ impl State {
         }
         next
     }
+}
+
+/// Give a cell a color, often from one beside it.
+fn paint(board: &mut Board, cell: usize, level: &Level, rng: &mut Rng) {
+    let beside: Vec<u8> = neighbors(cell).map(|c| board.cells[c]).filter(|&k| k != 0).collect();
+    board.cells[cell] = if !beside.is_empty() && rng.below(100) < level.clumps {
+        beside[rng.below(beside.len())]
+    } else {
+        1 + rng.below(level.colors as usize) as u8
+    };
 }
 
 /// What a shot did.
@@ -144,6 +193,7 @@ pub struct Hint {
 #[derive(Clone, Debug)]
 pub struct Game {
     level: u8,
+    endless: bool,
     seed: u64,
     start: State,
     state: State,
@@ -165,6 +215,12 @@ impl Game {
         }
     }
 
+    /// Rows never stop coming, so it's never cleared.
+    pub fn endless(level: u8, seed: u64) -> Self {
+        let level = level.min(LEVELS.len() as u8 - 1);
+        Game { endless: true, ..Self::deal(level, seed, &mut Rng::new(seed)) }
+    }
+
     /// Whether following rough hints clears the board.
     fn play_out(&mut self) -> bool {
         while let Some(hint) = self.best(ROUGH_SWEEP) {
@@ -177,17 +233,11 @@ impl Game {
     }
 
     fn deal(level: u8, seed: u64, rng: &mut Rng) -> Self {
-        let Level { rows, hidden, colors, clumps, powers, .. } = LEVELS[level as usize];
+        let kind = &LEVELS[level as usize];
+        let &Level { rows, hidden, powers, .. } = kind;
         let mut board = Board { cells: [0; CELLS], down: -(hidden as i8) };
         let dealt: Vec<usize> = (0..(hidden + rows) * WIDTH).filter(|&c| exists(c)).collect();
-        for &cell in &dealt {
-            let beside: Vec<u8> = neighbors(cell).map(|c| board.cells[c]).filter(|&k| k != 0).collect();
-            board.cells[cell] = if !beside.is_empty() && rng.below(100) < clumps {
-                beside[rng.below(beside.len())]
-            } else {
-                1 + rng.below(colors as usize) as u8
-            };
-        }
+        dealt.iter().for_each(|&cell| paint(&mut board, cell, kind, rng));
         // Spread out over all the rows, with one of each before any repeats.
         let mut held = [(0, 0); MOST];
         let share = dealt.len() / powers;
@@ -199,13 +249,21 @@ impl Game {
             let power = kinds.swap_remove(rng.below(kinds.len()));
             *place = (dealt[i * share + rng.below(share)] as u8, power.bubble());
         }
-        let mut start = State { board, held, stash: [0; MOST], loaded: 0, hand: [0; 2], dealt: 0, since: 0, points: 0 };
+        let mut start = State { board, held, stash: [0; MOST], loaded: 0, hand: [0; 2], dealt: 0, since: 0, points: 0, added: 0 };
         refill(&mut start, seed);
-        Game { level, seed, start, state: start, undo: Vec::new(), redo: Vec::new() }
+        Game { level, endless: false, seed, start, state: start, undo: Vec::new(), redo: Vec::new() }
     }
 
     pub fn level(&self) -> u8 {
         self.level
+    }
+    pub fn is_endless(&self) -> bool {
+        self.endless
+    }
+    /// How many rows have been put in above the first ones, which only an endless game does. It adds
+    /// that many to the row of every cell.
+    pub fn added(&self) -> u32 {
+        self.state.added
     }
     pub fn board(&self) -> &Board {
         &self.state.board
@@ -286,19 +344,22 @@ impl Game {
         next.points = next.points.saturating_add(points);
         let freed = next.free(cleared.popped.iter().chain(&cleared.dropped).copied());
 
-        let before = next.board.down;
-        let Level { keep, pace, .. } = LEVELS[self.level as usize];
+        let kind = &LEVELS[self.level as usize];
+        let &Level { keep, pace, .. } = kind;
+        let endless = self.endless.then_some((kind, self.seed));
+        let mut rows = 0;
         if pace > 0 {
             next.since += 1;
             if next.since == pace {
                 next.since = 0;
-                next.board.down += 1;
+                next.lower(endless);
+                rows += 1;
             }
         }
         while next.board.hidden() > 0 && next.board.depth() < keep {
-            next.board.down += 1;
+            next.lower(endless);
+            rows += 1;
         }
-        let rows = (next.board.down - before) as u8;
 
         refill(&mut next, self.seed);
         self.commit(next);
@@ -338,6 +399,9 @@ impl Game {
     fn commit(&mut self, next: State) {
         self.undo.push(std::mem::replace(&mut self.state, next));
         self.redo.clear();
+        if self.endless && self.undo.len() > ENDLESS_UNDO {
+            self.undo.remove(0);
+        }
     }
 
     /// Back to the board as it was dealt. Undoable like anything else.
@@ -430,8 +494,14 @@ impl Game {
 
     /// Compact binary snapshot, undo history included.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = vec![SAVE_VERSION, self.level];
+        let mut out = vec![SAVE_VERSION, self.level + if self.endless { ENDLESS } else { 0 }];
         out.extend(self.seed.to_le_bytes());
+        let write = |out: &mut Vec<u8>, s: &State| {
+            write(out, s);
+            if self.endless {
+                out.extend(s.added.to_le_bytes());
+            }
+        };
         write(&mut out, &self.start);
         write(&mut out, &self.state);
         for states in [&self.undo, &self.redo] {
@@ -443,8 +513,10 @@ impl Game {
 
     /// Restore from `save` output. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
-        let mut r = Reader { data, old: data.first() == Some(&OLD_VERSION) };
+        let mut r = Reader { data, old: data.first() == Some(&OLD_VERSION), endless: false };
         let &[version, level] = r.take(2)? else { return None };
+        r.endless = level >= ENDLESS && !r.old;
+        let level = if r.endless { level - ENDLESS } else { level };
         if version != SAVE_VERSION && !r.old || level as usize >= LEVELS.len() {
             return None;
         }
@@ -454,7 +526,7 @@ impl Game {
         let state = r.state(kind)?;
         let undo = r.states(kind)?;
         let redo = r.states(kind)?;
-        r.data.is_empty().then_some(Game { level, seed, start, state, undo, redo })
+        r.data.is_empty().then_some(Game { level, endless: r.endless, seed, start, state, undo, redo })
     }
 }
 
@@ -499,6 +571,7 @@ struct Reader<'a> {
     data: &'a [u8],
     /// It's from `OLD_VERSION`.
     old: bool,
+    endless: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -527,12 +600,16 @@ impl<'a> Reader<'a> {
         let loaded = self.take(1)?[0];
         let hand: [u8; 2] = self.take(2)?.try_into().ok()?;
         let (dealt, points) = (self.number()?, self.number()?);
+        let added = if self.endless { self.number()? } else { 0 };
 
         // Everything stops once a bubble is one row past the last.
-        let reaches = -(hidden as i8)..=if pace == 0 { 0 } else { ROWS as i8 };
+        let lowest = if self.endless { -2 } else if pace == 0 { 0 } else { ROWS as i8 };
+        let reaches = -(hidden as i8)..=lowest;
         let place = reaches.contains(&board.down) && board.depth() <= ROWS + 1 && since < pace.max(1);
         let is_power = |k: u8| Power::from_bubble(k).is_some();
         let sound = place
+            && added % 2 == 0
+            && !(self.endless && board.depth() == 0)
             && (0..CELLS).all(|c| cells[c] <= colors && (cells[c] == 0 || exists(c)))
             && (0..board.hidden() * WIDTH).all(|c| cells[c] != 0 || !exists(c))
             && board.loose().is_empty()
@@ -544,7 +621,7 @@ impl<'a> Reader<'a> {
             && stash.is_sorted_by_key(|&w| w == 0)
             && (loaded == 0 || stash.contains(&loaded))
             && hand.iter().all(|&k| if board.is_empty() { k == 0 } else { k != 0 && board.has(k) });
-        sound.then_some(State { board, held, stash, loaded, hand, dealt, since, points })
+        sound.then_some(State { board, held, stash, loaded, hand, dealt, since, points, added })
     }
     fn states(&mut self, level: &Level) -> Option<Vec<State>> {
         let n = u32::from_le_bytes(self.take(4)?.try_into().ok()?);

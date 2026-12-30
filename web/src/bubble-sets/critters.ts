@@ -1,12 +1,14 @@
 // Bubbles with faces: a set of six critters for each theme, and the crowd that brings a board of
 // them to life. Like the other sets, the page holds one at a time, as the symbols `critter-1` to
 // `critter-6`. A symbol has only the body. Its eyes are drawn here, one by one, because every
-// copy of a symbol moves in step, and no two of these should.
+// copy of a symbol moves in step, and no two of these should. For pictures that hold still,
+// `critter-still-1` to `critter-still-6` have the eyes too, so they change with the theme by themselves.
 //
 // In the .svg files, `data-eyes` lists each eye's middle and radius, and `data-lid` is the color
 // of the lids. Three more are optional: `data-pupil` is how big the pupils are, where 1 fills the eye,
 // `data-rest` is how far shut the eyes are at rest, and `data-tilt` slants the lids for a scowl, in
 // degrees. They're © We Deftly LLC, all rights reserved: see LICENSE in this folder.
+import "./critters.css";
 import { themedSymbols, type ThemeName } from "../theme";
 
 const files = import.meta.glob<string>("./critters-*.svg", { query: "?raw", import: "default", eager: true });
@@ -52,7 +54,10 @@ themedSymbols((theme) => {
       }),
     };
   }
-  return svg;
+  const drawn = Object.entries(faces).map(
+    ([color, face]) => `<symbol id="critter-still-${color}" viewBox="-50 -50 100 100" overflow="visible"><g class="critter" style="--lid:${face.lid}">${body(color, face)}</g></symbol>`,
+  );
+  return `${svg}<svg>${drawn.join("")}</svg>`;
 });
 
 /** What to call a critter's color out loud, from 1. */
@@ -61,18 +66,33 @@ export const critterColor = (color: number) => ["", "orange", "yellow", "blue", 
 /** How far a pupil can get from the middle of its eye. */
 const reach = (face: Face) => 0.9 - face.pupil;
 
+/** A critter calmly looking ahead, 100 across. */
+function body(color: number | string, face: Face) {
+  const eyes = face.eyes
+    .map(({ x, y, r }) => `<g transform="translate(${x} ${y}) scale(${r})"><g class="eye"><circle class="ball" r="1"/><g class="pupil"><g transform="scale(${face.pupil})"><circle r="1"/><circle class="glint" cx="-.33" cy="-.38" r=".31"/></g></g><path class="lid" d="${lidPath(face.rest)}" transform="${slant(face, x)}"/></g></g>`)
+    .join("");
+  return `<use href="#critter-${color}" x="-50" y="-50" width="100" height="100"/>${eyes}`;
+}
+
+/** A slant for the lid of the eye at `x`: down to the middle of the face. It eases as the eyes close. */
+function slant({ tilt }: Face, x: number, closing = 0) {
+  return `rotate(${(-Math.sign(x) * tilt * (1 - closing)).toFixed(1)})`;
+}
+
 /**
  * One critter, as SVG, `size` across, with the same groups as `bubble`. `who` tells it from the
- * rest, so it stays itself when it's drawn again. `above` is how far down whatever it's in has moved.
+ * rest, so it stays itself when it's drawn again. `at` is where it is on the board, if whatever it's
+ * drawn in has moved.
  */
-export function critter(color: number, x: number, y: number, size: number, who: string | number, above = 0) {
+export function critter(color: number, x: number, y: number, size: number, who: string | number, at: Point = { x, y }) {
   const face = faces[color];
   if (!face) return "";
-  const eyes = face.eyes
-    .map(({ x, y, r }) => `<g transform="translate(${x} ${y}) scale(${r})"><g class="eye"><circle class="ball" r="1"/><g class="pupil"><g transform="scale(${face.pupil})"><circle r="1"/><circle class="glint" cx="-.33" cy="-.38" r=".31"/></g></g><path class="lid"/></g></g>`)
-    .join("");
-  return `<g transform="translate(${x} ${y})"><g class="bubble"><g class="critter" style="--lid:${face.lid}" data-who="${who}" data-color="${color}" data-x="${x}" data-y="${y + above}" transform="scale(${size / 100})"><use href="#critter-${color}" x="-50" y="-50" width="100" height="100"/>${eyes}</g></g></g>`;
+  return `<g transform="translate(${x} ${y})"><g class="bubble"><g class="critter" style="--lid:${face.lid}" data-who="${who}" data-color="${color}" data-x="${at.x}" data-y="${at.y}" transform="scale(${size / 100})">${body(color, face)}</g></g></g>`;
 }
+
+/** One that never moves, drawn just as `bubble` would be. */
+export const stillCritter = (color: number, x: number, y: number, size = 1) =>
+  color ? `<use href="#critter-still-${color}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>` : "";
 
 /* ---------- The crowd ---------- */
 // Everything below is in seconds, and in bubbles on the board. Inside an eye, 1 is its radius.
@@ -409,7 +429,7 @@ export class Crowd {
 
   private draw(c: Critter, t: number) {
     const blink = t - c.shutting < BLINK ? Math.sin((Math.PI * (t - c.shutting)) / BLINK) * 1.3 : 0;
-    const { rest, tilt } = c.face;
+    const { rest } = c.face;
     const closing = still.matches ? 0 : Math.min(1, Math.max(c.lid, blink));
     const shut = Math.max(rest, closing) * (1 - c.fright);
     const wide = 1 + (c.wide - 1) * c.fright;
@@ -423,8 +443,7 @@ export class Crowd {
       eye.el.classList.toggle("shut", shut > 0.9);
       eye.pupil.setAttribute("transform", pupil);
       eye.lid.setAttribute("d", lidPath(shut));
-      // A scowl slants down to the middle of the face, and eases as the eyes close.
-      if (tilt) eye.lid.setAttribute("transform", `rotate(${(-Math.sign(c.face.eyes[i].x) * tilt * (1 - closing)).toFixed(1)})`);
+      if (c.face.tilt) eye.lid.setAttribute("transform", slant(c.face, c.face.eyes[i].x, closing));
     });
   }
 }
