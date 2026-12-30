@@ -221,7 +221,7 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 - **Rows come down.** Some rows start out of sight above the ceiling. The next one shows through it, so you can tell when more are coming. They count toward clearing the board, but can't be hit or popped until they're in view.
   - They come down by themselves when only the top few rows have any bubbles left.
   - On Medium and Hard, every few shots bring everything down a row too, whatever they pop. Marks on the ceiling fill with each shot, and turn red when one more would do it. Once every row is in view, the ceiling itself comes down.
-- **Power-ups.** Nothing shows which bubbles hold one, and hints don't give it away. Pop the bubble or bring it down, and the power-up moves off the board: above the touch area on a phone, and beside the board on a wide screen. Tap it to load it. It goes before the colors in hand, which stay as they are. Swap puts it back. They don't need a match, and never stick. Options lists them.
+- **Power-ups.** Nothing shows which bubbles hold one, and hints don't give it away. Pop the bubble or bring it down, and the power-up moves off the board: above the dial on a phone, and beside the board on a wide screen. Tap it to load it. It goes before the colors in hand, which stay as they are. Swap puts it back. They don't need a match, and never stick. Options lists them.
   - Bomb clears every bubble within two of where it lands.
   - Matches any color pops every group it touches, even a single bubble.
   - Clears a row takes the whole row of the bubble it hits.
@@ -241,7 +241,8 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
   - The bodies are SVG symbols like the other sets, and `web/src/bubble-sets/critters.ts` draws the eyes and moves them.
 - **Play.**
   - Press or drag on the board to aim, and let go to shoot. Drag back below the line to call it off. With a mouse, the line follows the pointer, and a click shoots.
-  - Phones have a touch area below the board, or beside it when held sideways, so your thumb stays off the board. Drag sideways to aim, and let go to shoot. The line starts from where you last aimed, and a slow drag turns it less, for an exact shot. Slide off its top or bottom to call it off, and tap to swap.
+  - Phones also have a dial and a Fire button below the board, or beside it when held sideways, so your thumb stays off the board. Drag the dial sideways to aim. Letting go doesn't shoot, so take as many drags as you need, then press Fire. A slow drag turns the line less, for an exact shot, and a fast one goes further. The arrow at each side goes away when the line can't turn any more that way. The line stays where it was for the next shot.
+  - Fire shoots along the line that's showing, including a hint's. While a shot is still moving, it only skips to the end, so a double tap doesn't take two.
   - The small bubble is the next one. Tap below the line, or Swap, to trade it for the one you're about to shoot.
   - On an upright phone, New board is in Options with Start over. Everywhere else, New is a button.
   - On Easy, a pale bubble shows where yours will land. On Medium and Hard there's only the line.
@@ -291,7 +292,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. It'
 - **Motion.** `crates/rubble/src/game.rs` moves the ball in steps of 1/240 of a second, so a slow screen plays the same game as a fast one. After every bounce, some of the ball's speed goes up or down, so it can't get stuck between the walls.
 - **Play.**
   - Each ball starts on the paddle, in the middle. Press or drag on the board to aim, and let go to launch. Let go below the ball to call it off. With a mouse, the line follows the pointer, and a click launches.
-  - Then a mouse takes the paddle with it. On a touch screen, drag anywhere on the board, and the paddle moves as far as your finger does.
+  - Then a mouse takes the paddle with it. On a touch screen, drag anywhere on the board, and the paddle moves 1.8 times as far as your finger does, so one swipe is enough to cross the board.
   - Phones have a touch area below the board, or beside it when held sideways, so your thumb stays off the board. It moves the paddle the same way. To launch from it, drag sideways to aim, and let go. Slide off its top or bottom to call it off.
   - On an upright phone, Pause is at the top, and Start over and New board are in Options. Everywhere else, they're buttons.
   - Where the ball lands on the paddle decides where it goes: the closer to an end, the wider the angle. The paddle slides partly past the walls, so that works beside them too.

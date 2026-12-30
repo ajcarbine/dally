@@ -67,13 +67,15 @@ const legend = `<ul class="wf-legend" role="list">${Object.entries(POWERS)
   .map(([k, { name }]) => `<li><svg viewBox="-.5 -.5 1 1" aria-hidden="true">${bubble(Number(k), 0, 0)}</svg>${name}</li>`)
   .join("")}</ul>`;
 
-/** Degrees that the line turns for each pixel across the pad: less for a slow drag, so it can be exact. */
+/** Degrees that the line turns for each pixel across the dial: less for a slow drag, so it can be exact. */
 const TURN_SLOW = 0.12;
 const TURN_FAST = 0.6;
 /** A drag this fast, in pixels a millisecond, turns it the most. */
 const FAST = 0.8;
-/** Pixels and milliseconds within which a press on the pad is a tap. */
-const TAP = { move: 6, time: 250 };
+/** Pixels that the dial's marks move for each degree. They stay under a slow finger, and spin ahead of a fast one. */
+const DIAL_SCALE = 1 / TURN_SLOW;
+/** Degrees between its longer marks, where they repeat. */
+const DIAL_REPEAT = 10;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clampAim = (degrees: number) => Math.max(-LIMIT, Math.min(LIMIT, degrees));
@@ -141,7 +143,11 @@ export function mountWindfall(root: HTMLElement): () => void {
             ${tool("hint", icons.hint + icons.play, "Hint", "H")}
             ${tool("new", icons.refresh, "New", "N")}
           </div>
-          <div class="pad" aria-hidden="true"></div>
+          <div class="pad wf-dial" aria-hidden="true"><div><i style="--repeat:${DIAL_REPEAT * DIAL_SCALE}px"></i></div>${icons.back}${icons.back}</div>
+          <div class="wf-fire">
+            ${tool("swap", icons.swap, "Swap", "S")}
+            <button class="btn primary" data-act="fire" title="Fire (Space)">Fire</button>
+          </div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
@@ -152,7 +158,8 @@ export function mountWindfall(root: HTMLElement): () => void {
   const screen = $<HTMLElement>(".windfall");
   const stage = $<HTMLElement>(".wf-stage");
   const boardEl = $<SVGSVGElement>(".wf-board");
-  const pad = $<HTMLElement>(".pad");
+  const dial = $<HTMLElement>(".wf-dial");
+  const marks = $<HTMLElement>(".wf-dial i");
   const coinsEl = $<HTMLElement>(".wf-coins");
   const [ceiling, hung, hintLine, aimLine, tray, moving, gains] = [
     ".wf-ceiling", ".wf-hung", ".wf-aim.hinted", ".wf-aim.live", ".wf-tray", ".wf-moving", ".wf-gains",
@@ -162,7 +169,9 @@ export function mountWindfall(root: HTMLElement): () => void {
   const announce = (text: string) => ($(".announce").textContent = text);
   const dialog = $<HTMLDialogElement>(".options");
   const button = (act: string) => $<HTMLButtonElement>(`[data-act="${act}"]`);
-  const [undoBtn, redoBtn, swapBtn, hintBtn] = ["undo", "redo", "swap", "hint"].map(button);
+  const [undoBtn, redoBtn, hintBtn, fireBtn] = ["undo", "redo", "hint", "fire"].map(button);
+  // Phones have their own, beside Fire.
+  const swapBtns = root.querySelectorAll<HTMLButtonElement>('[data-act="swap"]');
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
   if (!hasCritters) $("[data-option=critters]").closest("label")!.remove();
@@ -179,10 +188,10 @@ export function mountWindfall(root: HTMLElement): () => void {
   /** Where the bubble in the air is, for the critters to watch. */
   let flying: (() => Sight) | null = null;
   let game!: Windfall;
-  /** Where the aim line points, while there is one. */
+  /** Where the player is aiming, while they are. `line` is what shows. */
   let aim: number | null = null;
-  /** The last angle aimed at from the pad, which is where the next aim starts. */
-  let padAim = 0;
+  /** Where the dial is set. It stays there between shots. */
+  let dialed = 0;
   let hint: Hint | null = null;
   /** Skips to the end of the shot that's still moving. */
   let settle: (() => void) | null = null;
@@ -311,9 +320,17 @@ export function mountWindfall(root: HTMLElement): () => void {
   /** Where the hint's line ends. */
   let hinted: Sight | null = null;
 
+  /** Where the aim line points. With a dial, there's always one, unless a hint has its own. */
+  const line = () => aim ?? (dial.offsetWidth && !hint && !game.solved ? dialed : null);
+
   /** Only what aiming changes, so it keeps up with a finger. */
   function paintAim() {
-    const end = drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : aim, upNext()[0], game.level === GHOST_LEVEL);
+    const at = line();
+    const end = drawLine(aimLine, settle || boardEl.classList.contains("full") ? null : at, upNext()[0], game.level === GHOST_LEVEL);
+    const set = at ?? dialed;
+    marks.style.transform = `translateX(${(set % DIAL_REPEAT) * DIAL_SCALE}px)`;
+    dial.classList.toggle("least", set <= -LIMIT);
+    dial.classList.toggle("most", set >= LIMIT);
     crowd.watch(flying ?? end ?? hinted);
   }
 
@@ -322,7 +339,8 @@ export function mountWindfall(root: HTMLElement): () => void {
     const full = !settle && game.stuck;
     const [now, next] = full ? [0, 0] : upNext();
     boardEl.classList.toggle("full", full);
-    pad.classList.toggle("off", full || game.solved);
+    dial.classList.toggle("off", full || game.solved);
+    fireBtn.disabled = full || game.solved;
     drawCeiling(game.down, game.since);
     drawHung(game.board(), game.down);
     drawTray(now, next, game.points);
@@ -333,7 +351,7 @@ export function mountWindfall(root: HTMLElement): () => void {
     const solved = game.solved;
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
-    swapBtn.disabled = now === next;
+    swapBtns.forEach((b) => (b.disabled = now === next));
     hintBtn.disabled = solved || full;
     // A second press takes the shot.
     hintBtn.setAttribute("aria-label", hint ? "Shoot" : "Hint");
@@ -375,10 +393,10 @@ export function mountWindfall(root: HTMLElement): () => void {
     // The switch says what's being played, even after going back to the last board.
     setOption("endless", game.endless);
     aim = null;
-    padAim = 0;
+    dialed = 0;
     drag = null;
     press = null;
-    pad.classList.remove("on");
+    dial.classList.remove("on");
     quiet();
     report();
     paint();
@@ -612,6 +630,15 @@ export function mountWindfall(root: HTMLElement): () => void {
     });
   }
 
+  /** Shoot along the line that's showing. */
+  function fire() {
+    // Skip to the end of the last shot, so a double tap doesn't take two.
+    if (settle) return settle();
+    const at = line();
+    if (at !== null) shoot(at);
+    else if (hint) nextHint();
+  }
+
   function load(power: number) {
     settle?.();
     if (game.stuck || !game.loadPower(power)) return;
@@ -682,10 +709,10 @@ export function mountWindfall(root: HTMLElement): () => void {
   /* ---------- Pointer ---------- */
   // Press or drag on the board to aim, and let go to shoot. Letting go below the line
   // calls it off, and a press that starts and ends there swaps.
-  // The pad below a phone's board does the same. Dragging sideways turns the line from where
-  // it last was, sliding off the top or bottom calls it off, and a tap swaps.
+  // Phones have a dial below the board too. Dragging it turns the line from where it was, and
+  // letting go leaves it there, so it can take as many drags as it needs. Fire shoots.
   let drag: { id: number; swap: boolean } | null = null;
-  let press: { id: number; x: number; time: number; start: number; moved: number } | null = null;
+  let press: { id: number; x: number; time: number } | null = null;
 
   /** The angle from the shooter to the pointer, or null below the line. */
   function angleAt(e: PointerEvent): number | null {
@@ -721,7 +748,10 @@ export function mountWindfall(root: HTMLElement): () => void {
     const at = aim;
     // A mouse goes on aiming. A finger has left.
     if (e.pointerType !== "mouse") aim = null;
-    if (at !== null) shoot(at);
+    if (at !== null) {
+      dialed = at;
+      shoot(at);
+    }
     else if (toSwap) swap();
     paintAim();
   });
@@ -735,42 +765,31 @@ export function mountWindfall(root: HTMLElement): () => void {
     if (!drag && e.pointerType === "mouse") leave();
   });
 
-  pad.addEventListener("pointerdown", (e) => {
+  dial.addEventListener("pointerdown", (e) => {
     if (drag || press || e.button !== 0 || !e.isPrimary) return;
     settle?.();
-    if (pad.classList.contains("off")) return;
-    pad.setPointerCapture(e.pointerId);
-    pad.classList.add("on");
-    press = { id: e.pointerId, x: e.clientX, time: e.timeStamp, start: e.timeStamp, moved: 0 };
-    aim = padAim;
+    if (dial.classList.contains("off")) return;
+    dial.setPointerCapture(e.pointerId);
+    dial.classList.add("on");
+    press = { id: e.pointerId, x: e.clientX, time: e.timeStamp };
+    dialed = aim ??= dialed;
     paintAim();
   });
-  pad.addEventListener("pointermove", (e) => {
+  dial.addEventListener("pointermove", (e) => {
     if (press?.id !== e.pointerId) return;
     const by = e.clientX - press.x;
     const speed = Math.abs(by) / Math.max(1, e.timeStamp - press.time);
-    padAim = clampAim(padAim + by * (TURN_SLOW + (TURN_FAST - TURN_SLOW) * Math.min(1, speed / FAST)));
-    Object.assign(press, { x: e.clientX, time: e.timeStamp, moved: press.moved + Math.abs(by) });
-    const { top, bottom } = pad.getBoundingClientRect();
-    aim = e.clientY < top || e.clientY > bottom ? null : padAim;
+    Object.assign(press, { x: e.clientX, time: e.timeStamp });
+    aim = dialed = clampAim(dialed + by * (TURN_SLOW + (TURN_FAST - TURN_SLOW) * Math.min(1, speed / FAST)));
     paintAim();
   });
-  pad.addEventListener("pointerup", (e) => {
-    if (press?.id !== e.pointerId) return;
-    const tap = press.moved < TAP.move && e.timeStamp - press.start < TAP.time;
-    const at = aim;
-    lift();
-    if (at === null) return;
-    if (tap) swap();
-    else shoot(at);
-  });
-  function lift() {
-    press = null;
-    aim = null;
-    pad.classList.remove("on");
-    paintAim();
+  for (const event of ["pointerup", "pointercancel"] as const) {
+    dial.addEventListener(event, (e) => {
+      if (press?.id !== e.pointerId) return;
+      press = null;
+      dial.classList.remove("on");
+    });
   }
-  pad.addEventListener("pointercancel", (e) => press?.id === e.pointerId && lift());
 
   // Clicking controls shouldn't take focus: Space would then press the button again.
   for (const el of [$(".topbar"), $(".wf-panel")]) el.addEventListener("mousedown", (e) => e.preventDefault());
@@ -790,6 +809,7 @@ export function mountWindfall(root: HTMLElement): () => void {
       case "undo": undo(); break;
       case "redo": redo(); break;
       case "swap": swap(); break;
+      case "fire": fire(); break;
       case "hint": nextHint(); break;
       case "new":
         dialog.close();
@@ -822,7 +842,8 @@ export function mountWindfall(root: HTMLElement): () => void {
   function turn(by: number) {
     if (game.solved) return;
     // The first press only shows where it points.
-    aim = aim === null ? 0 : clampAim(aim + by);
+    const at = line();
+    aim = at === null ? 0 : clampAim(at + by);
     paintAim();
     const { cell, clears } = read(game.aim(aim));
     announce(cell < 0 ? "No room" : `Row ${rowName(cell)}, column ${(cell % WIDTH) + 1}${clears ? `, clears ${clears}` : ""}`);
@@ -847,8 +868,8 @@ export function mountWindfall(root: HTMLElement): () => void {
     switch (k) {
       case " ":
       case "Enter":
-        if (aim === null) turn(0);
-        else shoot(aim);
+        if (line() === null) turn(0);
+        else shoot(line()!);
         break;
       case "s": swap(); break;
       case "u": undo(); break;
