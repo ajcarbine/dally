@@ -202,7 +202,7 @@ export const GAMES: Game[] = [
   { id: "solitaire", name: "Solitaire", category: "table", art: cardsArt, mount: mountSolitaire },
   { id: "spades", name: "Spades", category: "table", art: () => trickArt([["A", 3], ["5", 3], ["9", 3], ["2", 0]]), mount: mountSpades },
   { id: "sudoku", name: "Sudoku", category: "puzzle", art: sudokuArt, mount: mountSudoku },
-  { id: "tumble", name: "Tumble", category: "puzzle", art: tumbleArt, mount: mountTumble },
+  { id: "tumble", name: "Tumble", category: "arcade", art: tumbleArt, mount: mountTumble },
   { id: "unequal", name: "Unequal", category: "puzzle", art: unequalArt, mount: mountUnequal },
   { id: "unruly", name: "Unruly", category: "puzzle", art: unrulyArt, mount: mountUnruly },
   { id: "whittle", name: "Whittle", category: "puzzle", art: whittleArt, mount: mountWhittle },

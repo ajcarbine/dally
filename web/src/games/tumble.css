@@ -26,7 +26,6 @@
 .tb-top p { margin: 0; }
 .tb-points { font-size: 18px; font-weight: 750; }
 .tb-points small { font-size: 14px; font-weight: 600; color: var(--ink-2); }
-.tb-count { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 /* How far there is to go. */
 .tb-bar { height: 8px; margin: 2px 0 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .tb-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: translateX(calc((var(--done, 0) - 1) * 100%)); transition: transform 0.3s ease-out; }

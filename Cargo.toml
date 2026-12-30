@@ -36,10 +36,6 @@ opt-level = 3
 [profile.release.package.dally-shimmy]
 opt-level = 3
 
-# Tumble looks for a way to clear a board, both to make one and to give a hint.
-[profile.release.package.dally-tumble]
-opt-level = 3
-
 # The generator tests are slow unoptimized. Debug assertions stay on.
 [profile.test]
 opt-level = 2

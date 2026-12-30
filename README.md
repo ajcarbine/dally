@@ -24,7 +24,7 @@ crates/
   galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
   shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
-  tumble/        Pure-Rust game core: matching, power-ups, boards and their goals, hints, game state, tests
+  tumble/        Pure-Rust game core: matching, power-ups, levels and their goals, hints, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -655,27 +655,25 @@ Card games for you and three computer players: West, North, and East. They share
 
 ## Tumble
 
-Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. Reach the goal before you run out of swaps.
+Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. New ones never stop coming. Reach the goal before there's nothing left to swap.
 
-- **Levels.** Harder levels have more colors, which means fewer swaps to pick from and shorter chain reactions. The goal is also higher for what the board is good for.
+- **Levels.** Harder levels have more colors, which means fewer swaps to pick from and shorter chain reactions. Each swap makes fewer points too, so the goals are lower but take longer to reach. These are for simulated players who take the best of 4 swaps:
 
-  | | Board | Colors | Tiles in all | Swaps, following hints |
-  |---|---|---|---|---|
-  | Easy | 6×7 | 4 | 168 | about 11 |
-  | Medium | 7×8 | 5 | 168 | about 16 |
-  | Hard | 7×8 | 6 | 168 | about 23 |
+  | | Board | Colors | Goal | Swaps to reach it | Reach it |
+  |---|---|---|---|---|---|
+  | Easy | 6×7 | 4 | 10,000 | about 27 | all |
+  | Medium | 7×8 | 5 | 7,500 | about 40 | nearly all |
+  | Hard | 7×8 | 6 | 5,000 | about 49 | 90% |
 
-- **Only so many tiles.** Some start on the board, and the rest wait above it, with a count of how many are still to come. The board stays full until they run out. After that it empties, and swaps get harder to find.
-- **Points.** Each tile is worth 10. A swap can set off a chain reaction, and tiles are worth 10 more at each step of it: 20 at the second, 30 at the third, and so on. They're only for the board you're on.
+- **Points.** Each tile is worth 10. A swap can set off a chain reaction, and tiles are worth 10 more at each step of it: 20 at the second, 30 at the third, and so on. Each power-up that goes off adds another 10 to every tile in its step. They're only for the board you're on.
 - **Power-ups.** A longer line leaves one behind, where you swapped or in the middle. It goes off when it's cleared, and can set off others. Options lists them.
   - 4 across clears its row, and 4 up clears its column. Both keep their color.
   - An L or a T clears every tile around it, and keeps its color too.
   - 5 in a line has no color. Swap it with any neighbor to clear every tile of that color. Swapping two of them clears the board. If another power-up clears it, it takes the most common color.
-- **Losing, and a way back.** A board is lost if you're short of the goal and no swap does anything. Go back undoes to about the latest point the goal can still be reached from. There's no limit on swaps or time.
-- **Every goal can be reached.** Before you see a board, the game plays it 40 times, looking at a few swaps for each move. The goal is what 80% of those games reach on Easy, half on Medium, and 25% on Hard. Then it makes sure it can find a way there itself. That takes about 10 ms.
-- **Endless.** A switch in Options takes away the goal, and tiles never stop dropping in. It ends when no swap is left. On Easy and Medium that hardly ever happens. On Hard, half of games end within about 300 swaps if you pick them at random. Hint shows the best swap on the board.
-- **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board, as long as it leaves the goal in reach. If it can't find a way, it says so, and offers to go back. Late in a Hard board, it can occasionally miss one.
-- **Balance.** The tests reach the goal on 100 boards at each level by following the hints. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
+- **Losing.** A board is lost if you're short of the goal and no swap does anything. That's rare except on Hard. Undo still works, so you can go back and try another way. There's no limit on swaps or time.
+- **Endless.** A switch in Options takes away the goal, so it ends only when no swap is left. On Easy and Medium that hardly ever happens. On Hard, half of games end within about 250 swaps if you pick them at random.
+- **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board.
+- **Balance.** The tests play 100 boards at each level by following the hints, and fail if more than a few are lost. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
 - **Tiles.** They're [Windfall](#windfall)'s bubbles, so they differ by shape or pattern as well as color, and change with the theme. A switch in Options, off at first, makes them its critters instead. They watch the tile you pick up or a hint, and their eyes go wide when they're about to clear. The two games share the marks for power-ups, in `web/src/marks.ts`.
 - **Controls.**
   - Drag a tile toward a neighbor, or tap one and then the other. A swap that lines nothing up slides back.
