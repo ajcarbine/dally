@@ -1,6 +1,7 @@
 import "./tumble.css";
 import { appearanceButton } from "../appearance";
 import { bubble, colorName } from "../bubble-sets";
+import { critter, critterColor, Crowd, hasCritters } from "../bubble-sets/critters";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
 import { blast, sideways, slices } from "../marks";
@@ -41,27 +42,20 @@ const [BURST, PRISMS] = [3, 4];
 const colorOf = (kind: number) => kind & 7;
 const powerOf = (kind: number) => kind >> 3;
 
-/** A tile: a bubble, with a mark on it if it's a power-up. A prism has no color, so it's all mark. */
-function draw(kind: number) {
-  const { mark } = POWERS[powerOf(kind)];
-  const prism = colorOf(kind) === PRISM;
-  const coin = mark && `<g class="tb-coin" transform="scale(${prism ? 0.0088 : 0.0052})"><circle class="disc" r="48"/>${prism ? '<circle class="rim" r="41"/>' : ""}${mark}</g>`;
-  return `<svg viewBox="-.5 -.5 1 1" aria-hidden="true">${prism ? "" : bubble(colorOf(kind), 0, 0, 0.88)}${coin}</svg>`;
-}
-
-const kindName = (kind: number) => {
-  if (!kind) return "Empty";
-  if (colorOf(kind) === PRISM) return "Prism";
-  return powerOf(kind) ? `${colorName(colorOf(kind))}, ${POWERS[powerOf(kind)].name.toLowerCase()}` : colorName(kind);
-};
+/** A power-up's mark, on a coin `size` across. */
+const coin = (power: number, size: number, x = 0, y = 0) =>
+  `<g class="tb-coin" transform="translate(${x} ${y}) scale(${size / 100})"><circle class="disc" r="48"/>${size > 0.7 ? '<circle class="rim" r="41"/>' : ""}${POWERS[power].mark}</g>`;
 
 const legend = `<ul class="tb-legend" role="list">${POWERS.slice(1)
-  .map(({ name, from }, i) => `<li>${draw(8 * (i + 1) + (i + 1 === PRISMS ? PRISM : i + 1))}<span><b>${from}</b>${name}</span></li>`)
+  .map(({ name, from }, i) => `<li><svg viewBox="-.5 -.5 1 1" aria-hidden="true">${coin(i + 1, 1)}</svg><span><b>${from}</b>${name}</span></li>`)
   .join("")}</ul>`;
 
 const OPTIONS = {
+  critters: { label: "Critters", on: false },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
+/** Whether the tiles are critters, for the home screen's picture to match. */
+export const tumbleCritters = () => hasCritters && loadOptions(OPTIONS_KEY, OPTIONS).critters;
 
 const KEYS = [
   ["Arrows", "Next tile, or swap the one picked up"],
@@ -141,6 +135,9 @@ export function mountTumble(root: HTMLElement): () => void {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
+  if (!hasCritters) $("[data-option=critters]").closest("label")!.remove();
+  const withCritters = () => options.critters && hasCritters;
+  const crowd = new Crowd(boardEl);
   let game!: Tumble;
   /** Squares are numbered up each column in turn, from the bottom left. */
   let [W, H] = [0, 0];
@@ -163,19 +160,47 @@ export function mountTumble(root: HTMLElement): () => void {
     return x >= 0 && x < W && y >= 0 && y < H ? x * H + y : -1;
   }
 
+  /** The middle of a square, the way the critters see it: in squares from the top left. */
+  const middle = (square: number, above = 0) => ({ x: column(square) + 0.5, y: H - row(square) - above - 0.5 });
+
+  function kindName(kind: number) {
+    if (!kind) return "Empty";
+    if (colorOf(kind) === PRISM) return "Prism";
+    const color = (withCritters() ? critterColor : colorName)(colorOf(kind));
+    return powerOf(kind) ? `${color}, ${POWERS[powerOf(kind)].name.toLowerCase()}` : color;
+  }
+
+  /** Draw a tile: a bubble or a critter, with a mark if it's a power-up. A prism has no color, so it's all mark. */
+  function draw(el: HTMLElement, kind: number, at: { x: number; y: number }) {
+    const [color, power] = [colorOf(kind), powerOf(kind)];
+    el.dataset.kind = String(kind);
+    let inside = "";
+    if (color === PRISM) inside = coin(power, 0.88);
+    // A critter wears it to one side, so that its eyes show.
+    else if (withCritters()) inside = critter(color, 0, 0, 0.92, el.dataset.who!, at) + (power ? coin(power, 0.44, 0.24, 0.25) : "");
+    else inside = bubble(color, 0, 0, 0.88) + (power ? coin(power, 0.52) : "");
+    el.innerHTML = `<svg viewBox="-.5 -.5 1 1" aria-hidden="true">${inside}</svg>`;
+  }
+
   /** Put a tile on a square, or that many rows above it. */
   function put(el: HTMLElement, square: number, time = 0, pace = "", above = 0) {
     el.style.setProperty("--time", `${still.matches ? 0 : time}ms`);
     el.style.setProperty("--pace", pace || "ease-in-out");
     el.style.setProperty("--x", String(column(square)));
     el.style.setProperty("--y", String(row(square) + above));
+    const face = el.querySelector<SVGGElement>(".critter");
+    if (!face) return;
+    const at = middle(square, above);
+    Object.assign(face.dataset, at); // for one the crowd hasn't met yet
+    crowd.move(el.dataset.who!, el.dataset.who!, at);
   }
 
+  let born = 0;
   function tile(kind: number, square: number, above = 0) {
     const el = document.createElement("div");
     el.className = "tb-tile";
-    el.dataset.color = String(colorOf(kind));
-    el.innerHTML = draw(kind);
+    el.dataset.who = String(born++); // so that a critter stays itself, wherever it goes
+    draw(el, kind, middle(square, above));
     put(el, square, 0, "", above);
     return el;
   }
@@ -190,10 +215,19 @@ export function mountTumble(root: HTMLElement): () => void {
     bar.classList.toggle("full", points >= game.goal);
   }
 
-  /** Draw the board as it is in the game, with nothing moving. */
-  function build() {
+  /** Draw the board as it is in the game, with nothing moving. Tiles already in place stay, unless `anew`. */
+  function build(anew = false) {
     kinds = game.board();
-    tiles = Array.from(kinds, (kind, square) => (kind ? tile(kind, square) : null));
+    crowd.calm(); // in case it was cut short
+    const before = tiles;
+    tiles = Array.from(kinds, (kind, square) => {
+      if (!kind) return null;
+      const el = before[square];
+      if (anew || el?.dataset.kind !== String(kind)) return tile(kind, square);
+      el.className = "tb-tile";
+      put(el, square);
+      return el;
+    });
     count(game.waiting);
     score(game.points);
     boardEl.replaceChildren(...tiles.filter((el) => el !== null));
@@ -214,6 +248,8 @@ export function mountTumble(root: HTMLElement): () => void {
     hintBtn.disabled = game.won;
     newBtn.classList.toggle("primary", game.won && !finish);
     screen.classList.toggle("left", options.left);
+    const watched = drag?.square ?? (picked >= 0 ? picked : (hint[0] ?? -1));
+    crowd.watch(watched < 0 ? null : middle(watched));
     root.querySelectorAll<HTMLElement>("[data-level]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.level) === game.level)));
   }
 
@@ -295,11 +331,22 @@ export function mountTumble(root: HTMLElement): () => void {
     flash(`tb-blast ${["", "across", "up", "burst", "prism"][power]}`, column(square) + 0.5, row(square) + 0.5);
   }
 
-  /** The points a step makes, rising from the middle of it. */
-  function gain({ gone, made, points }: Step) {
+  /** The middle of everything a step clears, in squares from the bottom left. */
+  function center({ gone, made }: Step) {
     const at = [...gone, ...made.map(([square]) => square)];
-    const middle = (of: (square: number) => number) => at.reduce((sum, square) => sum + of(square) + 0.5, 0) / at.length;
-    flash("tb-gain", Math.max(0.8, Math.min(W - 0.8, middle(column))), Math.min(H - 1, middle(row)), `+${points.toLocaleString()}`);
+    const mean = (of: (square: number) => number) => at.reduce((sum, square) => sum + of(square) + 0.5, 0) / at.length;
+    return { x: mean(column), y: mean(row) };
+  }
+
+  /** The points a step makes, rising from the middle of it. */
+  function gain(step: Step) {
+    const { x, y } = center(step);
+    flash("tb-gain", Math.max(0.8, Math.min(W - 0.8, x)), Math.min(H - 1, y), `+${step.points.toLocaleString()}`);
+  }
+
+  /** The critters a step clears see it coming, `wait` milliseconds from now. */
+  function alarm(step: Step | undefined, wait = 0) {
+    crowd.alarm((step?.gone ?? []).map((i) => Number(tiles[i]?.dataset.who ?? -1)), wait / 1000);
   }
 
   /** A win sends a hop through what's left, from the bottom left. */
@@ -352,6 +399,8 @@ export function mountTumble(root: HTMLElement): () => void {
     drag = null;
     game?.free();
     game = next;
+    tiles = [];
+    crowd.clear();
     [W, H] = [game.columns, game.rows];
     $(".tb-frame").style.cssText = `--columns:${W};--rows:${H};--gone:${GONE}ms`;
     cursor = Math.floor(W / 2) * H;
@@ -417,7 +466,8 @@ export function mountTumble(root: HTMLElement): () => void {
       return last();
     }
     trade(a, b);
-    const steps = chain.flatMap((step) => {
+    alarm(chain[0]);
+    const steps = chain.flatMap((step, n) => {
       const { gone, fired, made, added } = step;
       const taken = {
         wait: 0,
@@ -428,7 +478,7 @@ export function mountTumble(root: HTMLElement): () => void {
           for (const [i, power] of made) {
             const el = tiles[i];
             if (!el) continue;
-            el.innerHTML = draw(8 * power + (power === PRISMS ? PRISM : Number(el.dataset.color)));
+            draw(el, 8 * power + (power === PRISMS ? PRISM : colorOf(Number(el.dataset.kind))), middle(i));
             el.classList.add("made");
           }
           fired.forEach(([i, power]) => fire(i, power));
@@ -443,12 +493,20 @@ export function mountTumble(root: HTMLElement): () => void {
             tiles[i] = null;
           }
           count((waiting -= added.length));
-          next.wait = fall(added) + REST;
+          landed.wait = fall(added);
         },
       };
       // How long it falls for isn't known until it does.
-      const next = { wait: 0, run: () => {} };
-      return [taken, fell, next];
+      const landed = {
+        wait: 0,
+        run: () => {
+          const { x, y } = center(step);
+          crowd.bump(x, H - y);
+          crowd.calm();
+          alarm(chain[n + 1]);
+        },
+      };
+      return [taken, fell, landed, { wait: REST, run: () => {} }];
     });
     steps[0].wait = SWAP;
     inTurn(steps, last);
@@ -573,7 +631,19 @@ export function mountTumble(root: HTMLElement): () => void {
     }
   });
 
-  bindOptions(dialog, OPTIONS_KEY, options, paint);
+  /** Draw every tile again, since what they look like has changed. */
+  function redraw() {
+    finish?.();
+    build(true);
+    paint();
+  }
+  bindOptions(dialog, OPTIONS_KEY, options, redraw);
+
+  // Anything the player does keeps the critters up.
+  for (const event of ["pointermove", "pointerdown"]) screen.addEventListener(event, () => crowd.stir());
+  // Each theme's critters have their own eyes.
+  const themes = new MutationObserver(redraw);
+  themes.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
   /* ---------- Keyboard ---------- */
   const ARROWS: Record<string, [number, number]> = {
@@ -598,6 +668,7 @@ export function mountTumble(root: HTMLElement): () => void {
 
   function onKey(e: KeyboardEvent) {
     if (dialog.open || e.altKey || drag) return;
+    crowd.stir();
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.metaKey || e.ctrlKey) {
       if (k === "z") e.shiftKey ? redo() : undo();
@@ -643,6 +714,8 @@ export function mountTumble(root: HTMLElement): () => void {
 
   return () => {
     clearTimeout(timer);
+    crowd.stop();
+    themes.disconnect();
     document.removeEventListener("keydown", onKey);
     game.free();
   };

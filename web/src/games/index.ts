@@ -2,6 +2,7 @@
 // game needs only an entry here. The order doesn't matter: the home screen sorts by name.
 import { block, MAIN } from "../blocks";
 import { bubble } from "../bubble-sets";
+import { stillCritter } from "../bubble-sets/critters";
 import { cardElement } from "../cards";
 import { suits } from "../icons";
 import { light } from "../lights";
@@ -20,11 +21,11 @@ import { arrow, mountSignpost, star } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSpades } from "./spades";
 import { mountSudoku } from "./sudoku";
-import { mountTumble } from "./tumble";
+import { mountTumble, tumbleCritters } from "./tumble";
 import { chevron, mountUnequal } from "./unequal";
 import { mountUnruly } from "./unruly";
 import { mountWhittle } from "./whittle";
-import { mountWindfall } from "./windfall";
+import { mountWindfall, windfallCritters } from "./windfall";
 
 /** What the home screen can narrow the games down to, in this order. */
 export const CATEGORIES = { arcade: "Arcade", puzzle: "Puzzle", table: "Table" } as const;
@@ -149,8 +150,9 @@ const rubbleArt = () => {
 
 const tumbleArt = () => {
   // One swap from a line: the blue at the top goes down a square.
+  const piece = tumbleCritters() ? stillCritter : bubble;
   const columns = [[2, 3], [1, 2, 3], [4, 3], [1, 4]];
-  const tiles = columns.flatMap((column, x) => column.map((k, y) => bubble(k, x + 0.5, 2.5 - y, 0.9)));
+  const tiles = columns.flatMap((column, x) => column.map((k, y) => piece(k, x + 0.5, 2.5 - y, 0.9)));
   return `<svg class="art-tumble" viewBox="0 0 4 3" aria-hidden="true">${tiles.join("")}</svg>`;
 };
 
@@ -179,9 +181,10 @@ const whittleArt = () => {
 
 const windfallArt = () => {
   // Colors by row, hanging from the top, with one on its way up.
+  const piece = windfallCritters() ? stillCritter : bubble;
   const rows = [[1, 1, 3, 3, 2], [4, 1, 3, 2], [4, 4, 0, 2, 2]];
-  const hung = rows.flatMap((row, r) => row.map((k, c) => bubble(k, c + 0.5 + (r % 2) / 2, r * 0.866 + 0.5)));
-  return `<svg class="art-windfall" viewBox="0 0 5 4.4" aria-hidden="true">${hung.join("")}${bubble(3, 2.5, 3.8)}</svg>`;
+  const hung = rows.flatMap((row, r) => row.map((k, c) => piece(k, c + 0.5 + (r % 2) / 2, r * 0.866 + 0.5)));
+  return `<svg class="art-windfall" viewBox="0 0 5 4.4" aria-hidden="true">${hung.join("")}${piece(3, 2.5, 3.8)}</svg>`;
 };
 
 export const GAMES: Game[] = [

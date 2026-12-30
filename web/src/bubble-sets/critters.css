@@ -1,0 +1,7 @@
+/* Critters have eyes 2 across, whatever their size. Shut, an eye is all lid. */
+.critter .ball { fill: #fff; stroke: #2b2622; stroke-width: 0.17; }
+.critter .pupil { fill: #1c1816; }
+.critter .glint { fill: #fff; }
+.critter .lid { fill: var(--lid); stroke: #2b2622; stroke-width: 0.17; stroke-linejoin: round; }
+.critter .shut .ball { fill: var(--lid); }
+.critter .shut .pupil { display: none; }

@@ -110,6 +110,7 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 - Games are in alphabetical order. Pin a game to keep it at the top, in alphabetical order with any others you've pinned.
 - Show all the games, or only the Arcade, Puzzle, or Table ones. Table is for cards, tiles, and board games. Your choice lasts until Dally is closed or reloaded, then it starts at All again.
 - On phones, cards are two to a row.
+- Pictures change with the theme. Windfall's and Tumble's also show critters or bubbles, whichever is set in that game's options.
 - Only the pins are stored. Dally doesn't track what you play, so the order never changes on its own.
 
 ## Minesweeper
@@ -232,7 +233,7 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 - **Aiming.** `crates/windfall/src/board.rs` works out where a shot goes exactly, bounces included. The aim line and the shot use the same code, so a bubble lands where the line says.
 - **Gaps.** A bubble squishes smaller while it moves, so it can slip through a gap one bubble wide, if the angle is right. It's 70% of full width on Easy, 75% on Medium, and 80% on Hard, so harder levels take a more exact aim. The bubbles on the board stay full size.
 - **Bubbles.** Each theme has its own set: marbles for Dalliance, cut gems for Amethyst, paper lanterns for Ember, soap bubbles for Ocean, and blossoms for Sage. They're SVG symbols in `web/src/bubble-sets/`, and `index.ts` there swaps the set with the theme. In every set, the six colors also differ in shape or pattern, and the colors were adjusted to stay apart for the common kinds of color blindness. The drawings aren't covered by the MIT license: see [License](#license).
-- **Critters.** A switch in Options, off at first, trades the bubbles for critters with googly eyes. Each has its own outline as well as its color, and every theme has its own set: monsters for Dalliance, cave creatures for Amethyst, fire creatures for Ember, sea creatures for Ocean, and garden animals for Sage. One in each set is always grumpy.
+- **Critters.** The bubbles are critters with googly eyes, unless you turn them off in Options. The home screen's picture matches. Each has its own outline as well as its color, and every theme has its own set: monsters for Dalliance, cave creatures for Amethyst, fire creatures for Ember, sea creatures for Ocean, and garden animals for Sage. One in each set is always grumpy.
   - They blink, glance around, and watch where you're aiming, then the shot. Their pupils jiggle when a bubble lands nearby or rows come down, and their eyes go wide when they're about to pop or fall. Left alone for a while, they nod off.
   - No two act alike. Each has its own timing and habits, and stays the same one as it's shot, swapped, or moved down.
   - With reduced motion on, they hold still. Once they're all asleep, nothing is redrawn until you're back.
@@ -673,7 +674,7 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
 - **Every goal can be reached.** Before you see a board, the game plays it 40 times, looking at a few swaps for each move. The goal is what 80% of those games reach on Easy, half on Medium, and 25% on Hard. Then it makes sure it can find a way there itself. That takes about 10 ms.
 - **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board, as long as it leaves the goal in reach. If it can't find a way, it says so, and offers to go back. Late in a Hard board, it can occasionally miss one.
 - **Balance.** The tests reach the goal on 100 boards at each level by following the hints. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
-- **Tiles.** They're [Windfall](#windfall)'s bubbles, so they differ by shape or pattern as well as color, and change with the theme. The two games share the marks for power-ups, in `web/src/marks.ts`.
+- **Tiles.** They're [Windfall](#windfall)'s bubbles, so they differ by shape or pattern as well as color, and change with the theme. A switch in Options, off at first, makes them its critters instead. They watch the tile you pick up or a hint, and their eyes go wide when they're about to clear. The two games share the marks for power-ups, in `web/src/marks.ts`.
 - **Controls.**
   - Drag a tile toward a neighbor, or tap one and then the other. A swap that lines nothing up slides back.
   - Tap anywhere to skip to the end of a chain reaction.

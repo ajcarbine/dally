@@ -33,9 +33,11 @@ const SPEED = 28;
 const GHOST_LEVEL = 0;
 
 const OPTIONS = {
-  critters: { label: "Critters", on: false },
+  critters: { label: "Critters", on: true },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
+/** Whether there are critters on the board, for the home screen's picture to match. */
+export const windfallCritters = () => hasCritters && loadOptions(OPTIONS_KEY, OPTIONS).critters;
 
 const KEYS = [
   ["← / →", "Aim"],
@@ -167,10 +169,11 @@ export function mountWindfall(root: HTMLElement): () => void {
   const bubbleName = (k: number) => POWERS[k]?.name ?? (withCritters() ? critterColor(k) : colorName(k));
   /**
    * A bubble on the board, or a critter in its place. `who` keeps a critter itself from one drawing to
-   * the next: its cell, or "first", "second", "shot", "ghost", or "hint". `above` is as for `critter`.
+   * the next: its cell, or "first", "second", "shot", "ghost", or "hint". `above` is how far down
+   * whatever it's drawn in has moved.
    */
   const piece = (k: number, x: number, y: number, who: string | number, size = 1, above = 0) =>
-    withCritters() && k && !(k in POWERS) ? critter(k, x, y, size, who, above) : bubble(k, x, y, size);
+    withCritters() && k && !(k in POWERS) ? critter(k, x, y, size, who, { x, y: y + above }) : bubble(k, x, y, size);
   const crowd = new Crowd(boardEl);
   /** Where the bubble in the air is, for the critters to watch. */
   let flying: (() => Sight) | null = null;
