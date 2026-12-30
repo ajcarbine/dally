@@ -4,6 +4,7 @@ import { bubble, colorName } from "../bubble-sets";
 import { critter, critterColor, Crowd, hasCritters, type Sight } from "../bubble-sets/critters";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
+import { blast, sideways, slices } from "../marks";
 import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Windfall, type WindfallShot } from "../wasm";
@@ -48,15 +49,11 @@ const KEYS = [
   ["Esc", "Dismiss"],
 ];
 
-/** Pie slices, with gaps between them. */
-const slices = ["#ec7d38", "#f7e261", "#8ae8f0", "#7f97f0", "#c07ad0", "#5fb588"]
-  .map((fill, i) => `<path d="M0-5L-15.5-31A34 34 0 0115.5-31z" fill="${fill}" transform="rotate(${i * 60})"/>`)
-  .join("");
 /** Power-ups, by their numbers as bubbles in the Rust core. The marks are drawn from the middle. */
 const POWERS: Record<number, { name: string; mark: string }> = {
-  11: { name: "Bomb", mark: `<path class="mark" transform="scale(2.7) translate(-12 -12)" d="M12 0l2.700 7.200 7-3.200-3.200 7L24 12l-5.500 2.900 3.200 6.800-7-3.200L12 24l-2.700-5.500-7 3.200 3.200-6.800L0 12l5.500-1L2.300 4l7 3.200z"/>` },
+  11: { name: "Bomb", mark: blast },
   12: { name: "Matches any color", mark: slices },
-  13: { name: "Clears a row", mark: `<path class="mark" d="M-34 0L-14-19V-7H14V-19L34 0 14 19V7H-14V19z"/>` },
+  13: { name: "Clears a row", mark: sideways },
   14: { name: "Clears a color", mark: `<path class="mark" d="M0-34C9-18 22-6 22 9A22 22 0 01-22 9C-22-6-9-18 0-34z"/>` },
 };
 /** With these, `bubble` draws power-ups too. */

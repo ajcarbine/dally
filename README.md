@@ -24,6 +24,7 @@ crates/
   galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
   shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
+  tumble/        Pure-Rust game core: matching, power-ups, boards and their goals, hints, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -650,6 +651,37 @@ Card games for you and three computer players: West, North, and East. They share
 - **No record is kept.** The score lasts only as long as the game. Only the game you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space plays, picks, bids, or moves on, Enter presses the button under the table, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new game, Esc dismisses the hint. For screen readers, each card played is announced, and so is who took the trick.
 
+## Tumble
+
+Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. Reach the goal before you run out of swaps.
+
+- **Levels.** Harder levels have more colors, which means fewer swaps to pick from and shorter chain reactions. The goal is also higher for what the board is good for.
+
+  | | Board | Colors | Tiles in all | Swaps, following hints |
+  |---|---|---|---|---|
+  | Easy | 6×7 | 4 | 168 | about 11 |
+  | Medium | 7×8 | 5 | 168 | about 16 |
+  | Hard | 7×8 | 6 | 168 | about 23 |
+
+- **Only so many tiles.** Some start on the board, and the rest wait above it, with a count of how many are still to come. The board stays full until they run out. After that it empties, and swaps get harder to find.
+- **Points.** Each tile is worth 10. A swap can set off a chain reaction, and tiles are worth 10 more at each step of it: 20 at the second, 30 at the third, and so on. They're only for the board you're on.
+- **Power-ups.** A longer line leaves one behind, where you swapped or in the middle. It goes off when it's cleared, and can set off others. Options lists them.
+  - 4 across clears its row, and 4 up clears its column. Both keep their color.
+  - An L or a T clears every tile around it, and keeps its color too.
+  - 5 in a line has no color. Swap it with any neighbor to clear every tile of that color. Swapping two of them clears the board. If another power-up clears it, it takes the most common color.
+- **Losing, and a way back.** A board is lost if you're short of the goal and no swap does anything. Go back undoes to about the latest point the goal can still be reached from. There's no limit on swaps or time.
+- **Every goal can be reached.** Before you see a board, the game plays it 40 times, looking at a few swaps for each move. The goal is what 80% of those games reach on Easy, half on Medium, and 25% on Hard. Then it makes sure it can find a way there itself. That takes about 10 ms.
+- **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board, as long as it leaves the goal in reach. If it can't find a way, it says so, and offers to go back. Late in a Hard board, it can occasionally miss one.
+- **Balance.** The tests reach the goal on 100 boards at each level by following the hints. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
+- **Tiles.** They're [Windfall](#windfall)'s bubbles, so they differ by shape or pattern as well as color, and change with the theme. The two games share the marks for power-ups, in `web/src/marks.ts`.
+- **Controls.**
+  - Drag a tile toward a neighbor, or tap one and then the other. A swap that lines nothing up slides back.
+  - Tap anywhere to skip to the end of a chain reaction.
+  - Undo and redo are unlimited, cover Start over, and survive closing the app. The same swap always brings the same tiles.
+  - Press Hint again to make the swap it shows.
+  - With reduced motion on, a swap goes straight to how it ends.
+- **Keyboard.** Arrow keys move, Space picks a tile up, and then an arrow swaps it. U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, and Esc puts the tile down.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Look and sound, which opens from the ball in the theme's colors at the top right of the home screen and every game.
@@ -675,7 +707,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, and Spades share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, Spades, and Tumble share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 

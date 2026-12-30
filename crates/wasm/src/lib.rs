@@ -1672,7 +1672,7 @@ impl Mahjong {
     pub fn restart(&mut self) -> bool {
         self.game.restart()
     }
-    /// Go back to the latest point the board can be cleared from.
+    /// Go back to about the latest point the goal can be reached from.
     pub fn rewind(&mut self) -> bool {
         self.game.rewind()
     }
@@ -2293,5 +2293,136 @@ impl Shimmy {
     /// it's solved.
     pub fn hint(&self) -> Option<Vec<u8>> {
         self.game.hint().map(|(block, to)| vec![block as u8, to as u8])
+    }
+}
+
+use dally_tumble as tb;
+
+/// Squares are numbered up each column in turn, from the bottom left.
+#[wasm_bindgen]
+pub struct Tumble {
+    game: tb::Game,
+}
+
+impl Tumble {
+    fn spot(&self, square: u8) -> tb::Spot {
+        let rows = self.rows();
+        tb::Spot { x: square / rows, y: square % rows }
+    }
+    fn square(&self, at: tb::Spot) -> u8 {
+        at.x * self.rows() + at.y
+    }
+}
+
+#[wasm_bindgen]
+impl Tumble {
+    /// `level`: 0 easy, 1 medium, 2 hard.
+    #[wasm_bindgen(constructor)]
+    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Tumble {
+        let level = tb::Level::from_u8(level).unwrap_or(tb::Level::Easy);
+        Tumble { game: tb::Game::new(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Tumble> {
+        tb::Game::load(data).map(|game| Tumble { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level() as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn columns(&self) -> u8 {
+        self.game.level().size().0 as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn rows(&self) -> u8 {
+        self.game.level().size().1 as u8
+    }
+    #[wasm_bindgen(getter)]
+    pub fn won(&self) -> bool {
+        self.game.won()
+    }
+    /// It's short of the goal, and no swap does anything.
+    #[wasm_bindgen(getter)]
+    pub fn lost(&self) -> bool {
+        self.game.lost()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.game.board().points()
+    }
+    /// The points that finish it.
+    #[wasm_bindgen(getter)]
+    pub fn goal(&self) -> u32 {
+        self.game.goal()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// The tile on each square, or 0 for none: its color from 1, plus 8 times its power-up. Those are
+    /// 1 for a row, 2 for a column, 3 for a burst, and 4 for a prism, which has 7 for a color.
+    pub fn board(&self) -> Vec<u8> {
+        let board = self.game.board();
+        (0..self.columns() * self.rows())
+            .map(|i| board.color(self.spot(i)) + 8 * board.power(self.spot(i)).map_or(0, |p| p as u8))
+            .collect()
+    }
+    /// How many tiles are still to drop in.
+    #[wasm_bindgen(getter)]
+    pub fn waiting(&self) -> u32 {
+        self.game.waiting() as u32
+    }
+    /// Each step of a swap, as four lists and the points it makes. Each list starts with how many are
+    /// in it: squares that clear, power-ups that go off, power-ups made, and tiles that drop in once the
+    /// rest have fallen. The last three are pairs of a square and a power-up or color. Empty if the swap
+    /// isn't allowed.
+    pub fn chain(&self, a: u8, b: u8) -> Vec<u32> {
+        let mut out = Vec::new();
+        for step in self.game.chain(self.spot(a), self.spot(b)) {
+            let square = |at| self.square(at) as u32;
+            out.push(step.gone.len() as u32);
+            out.extend(step.gone.iter().map(|&at| square(at)));
+            for powers in [&step.fired, &step.made] {
+                out.push(powers.len() as u32);
+                out.extend(powers.iter().flat_map(|&(at, power)| [square(at), power as u32]));
+            }
+            out.push(step.new.len() as u32);
+            out.extend(step.new.iter().flat_map(|&(at, color)| [square(at), color as u32]));
+            out.push(step.points);
+        }
+        out
+    }
+
+    /// Trade two neighbors, if that does something.
+    pub fn swap(&mut self, a: u8, b: u8) -> bool {
+        self.game.swap(self.spot(a), self.spot(b))
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    /// Go back to about the latest point the goal can be reached from.
+    pub fn rewind(&mut self) -> bool {
+        self.game.rewind()
+    }
+    /// Two squares to trade that leave the goal in reach, or undefined if we can't find any.
+    pub fn hint(&mut self) -> Option<Vec<u8>> {
+        self.game.hint().map(|swap| vec![self.square(swap.at), self.square(swap.other())])
     }
 }

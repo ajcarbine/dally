@@ -20,6 +20,7 @@ import { arrow, mountSignpost, star } from "./signpost";
 import { mountSolitaire } from "./solitaire";
 import { mountSpades } from "./spades";
 import { mountSudoku } from "./sudoku";
+import { mountTumble } from "./tumble";
 import { chevron, mountUnequal } from "./unequal";
 import { mountUnruly } from "./unruly";
 import { mountWhittle } from "./whittle";
@@ -146,6 +147,13 @@ const rubbleArt = () => {
   return `<svg class="art-rubble" viewBox="0 0 5 4.4" aria-hidden="true">${bricks.join("")}<circle cx="2.1" cy="2.5" r=".22"/><rect x="1.9" y="3.9" width="1.7" height=".32" rx=".16"/></svg>`;
 };
 
+const tumbleArt = () => {
+  // One swap from a line: the blue at the top goes down a square.
+  const columns = [[2, 3], [1, 2, 3], [4, 3], [1, 4]];
+  const tiles = columns.flatMap((column, x) => column.map((k, y) => bubble(k, x + 0.5, 2.5 - y, 0.9)));
+  return `<svg class="art-tumble" viewBox="0 0 4 3" aria-hidden="true">${tiles.join("")}</svg>`;
+};
+
 const unequalArt = () => {
   // Two rows of three, with two squares still empty.
   const at = (v: number) => v * 1.4;
@@ -191,6 +199,7 @@ export const GAMES: Game[] = [
   { id: "solitaire", name: "Solitaire", category: "table", art: cardsArt, mount: mountSolitaire },
   { id: "spades", name: "Spades", category: "table", art: () => trickArt([["A", 3], ["5", 3], ["9", 3], ["2", 0]]), mount: mountSpades },
   { id: "sudoku", name: "Sudoku", category: "puzzle", art: sudokuArt, mount: mountSudoku },
+  { id: "tumble", name: "Tumble", category: "puzzle", art: tumbleArt, mount: mountTumble },
   { id: "unequal", name: "Unequal", category: "puzzle", art: unequalArt, mount: mountUnequal },
   { id: "unruly", name: "Unruly", category: "puzzle", art: unrulyArt, mount: mountUnruly },
   { id: "whittle", name: "Whittle", category: "puzzle", art: whittleArt, mount: mountWhittle },

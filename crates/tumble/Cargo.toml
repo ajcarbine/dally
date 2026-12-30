@@ -1,0 +1,10 @@
+[package]
+name = "dally-tumble"
+description = "Tumble core: a match-three board with power-ups, goals that can be reached, and hints"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }
