@@ -1,5 +1,5 @@
 //! Shows a board for each level, how long they take to make, and how often different ways of
-//! playing reach the goal. Pass the first seed.
+//! playing reach the goal. Then it plays some endless games at random. Pass the first seed.
 //!
 //!     cargo run --release -p dally-tumble --example tumble -- 1
 
@@ -15,6 +15,29 @@ fn main() {
     let first: u64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(1);
     // One at a time, so the times are fair.
     LEVELS.iter().for_each(|&level| println!("{}", page(level, first)));
+    LEVELS.iter().for_each(|&level| println!("{}", endless(level, first)));
+}
+
+/// How long endless games last.
+fn endless(level: Level, first: u64) -> String {
+    const MOST: usize = 3000;
+    let mut rng = Rng::new(first);
+    let mut lengths: Vec<usize> = (first..first + BOARDS)
+        .map(|seed| {
+            let mut game = Game::endless(level, seed);
+            let swaps = (0..MOST).take_while(|_| {
+                let swaps: Vec<_> = game.board().swaps().collect();
+                !swaps.is_empty() && {
+                    let swap = swaps[rng.below(swaps.len())];
+                    game.swap(swap.at, swap.other())
+                }
+            });
+            swaps.count()
+        })
+        .collect();
+    lengths.sort();
+    let ended = lengths.iter().filter(|&&n| n < MOST).count();
+    format!("{level:?}, endless: {ended} of {BOARDS} ended within {MOST} random swaps, half of all by {}", lengths[lengths.len() / 2])
 }
 
 fn page(level: Level, first: u64) -> String {

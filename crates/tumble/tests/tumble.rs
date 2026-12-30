@@ -1,6 +1,6 @@
 use dally_rng::Rng;
 use dally_tumble::board::{HIGH, POINTS, PRISM, WIDE};
-use dally_tumble::{solve, Board, Game, Level, Power, Setup, Spot, Step, Swap, LEVELS};
+use dally_tumble::{solve, Board, Endless, Game, Level, Power, Setup, Spot, Step, Swap, LEVELS};
 use std::collections::BTreeSet;
 
 type At = (usize, usize);
@@ -87,7 +87,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
         return None;
     }
     (now[a.0][a.1], now[b.0][b.1]) = (two, one);
-    let mut supply = setup.supply.iter();
+    let mut supply = (0..).map_while(|n| setup.next(n));
     let mut steps: Vec<Happened> = Vec::new();
     loop {
         let first = steps.is_empty();
@@ -138,7 +138,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
         let mut new = Vec::new();
         for (x, column) in now.iter_mut().enumerate().take(setup.columns) {
             while column.len() < setup.rows {
-                let Some(&color) = supply.next() else { break };
+                let Some(color) = supply.next() else { break };
                 new.push(((x, column.len()), color));
                 column.push((color, None));
             }
@@ -176,7 +176,9 @@ fn swaps_follow_the_rules() {
             }
         }
         let supply = (0..rng.below(30)).map(|_| 1 + rng.below(colors) as u8).collect();
-        let setup = Setup { columns: WIDE, rows: HIGH, supply };
+        // Every fourth one has no end to its tiles.
+        let endless = (boards % 4 == 0 && colors > 4).then_some(Endless { seed: boards, colors });
+        let setup = Setup { columns: WIDE, rows: HIGH, supply, endless };
         let before = plain(&board);
         let offered: Vec<Swap> = board.swaps().collect();
         for x in 0..WIDE {
@@ -194,7 +196,9 @@ fn swaps_follow_the_rules() {
                     assert_eq!(steps, wanted);
                     assert_eq!(plain(&after), left);
                     assert_eq!(after.points(), steps.iter().map(|s| s.points).sum::<u32>());
-                    assert_eq!(after.waiting(&setup), setup.supply.len() - steps.iter().map(|s| s.new.len()).sum::<usize>());
+                    let dropped = steps.iter().map(|s| s.new.len()).sum::<usize>();
+                    assert_eq!(after.waiting(&setup), setup.supply.len().saturating_sub(dropped));
+                    assert!(endless.is_none() || after.tiles() == WIDE * HIGH);
                     chains += (steps.len() > 1) as usize;
                     for step in &steps {
                         step.fired.iter().for_each(|f| fired[f.1 as usize] += 1);
@@ -406,4 +410,49 @@ fn damaged_saves_are_refused() {
             }
         }
     }
+}
+
+/// It ends when no swap is left, and only then. The board is full all along.
+#[test]
+fn endless_games_go_on_until_no_swap_is_left() {
+    let mut rng = Rng::new(9);
+    let mut ended = 0;
+    for seed in 0..24 {
+        let level = LEVELS[seed as usize % 3];
+        let (w, h) = level.size();
+        let mut game = Game::endless(level, seed);
+        assert_eq!((game.goal(), game.waiting(), game.is_endless()), (0, 0, true));
+        assert!(!game.board().has_line());
+        let start = game.save();
+        for _ in 0..600 {
+            assert!(!game.won() && game.board().tiles() == w * h);
+            if game.lost() {
+                break;
+            }
+            let hint = game.hint().expect("there's a swap");
+            let swaps: Vec<Swap> = game.board().swaps().collect();
+            assert!(swaps.contains(&hint));
+            let swap = if rng.below(2) == 0 { hint } else { swaps[rng.below(swaps.len())] };
+            let points = game.board().points();
+            assert!(game.swap(swap.at, swap.other()) && game.board().points() > points);
+        }
+        if game.lost() {
+            ended += 1;
+            assert_eq!(game.hint(), None);
+            assert!(!game.rewind() && game.undo() && !game.lost() && game.redo());
+        }
+        // The same tiles come each time, however it's reached.
+        (0..5).for_each(|_| assert!(game.undo()));
+        let data = game.save();
+        let mut back = Game::load(&data).expect("it was just saved");
+        assert_eq!((back.save(), back.board()), (data.clone(), game.board()));
+        while game.redo() {
+            assert!(back.redo());
+        }
+        assert_eq!(back.board(), game.board());
+        assert!((0..data.len()).step_by(7).all(|n| Game::load(&data[..n]).is_none()));
+        while game.undo() {}
+        assert_eq!(game.board(), Game::load(&start).unwrap().board());
+    }
+    assert!(ended > 0, "none ended");
 }

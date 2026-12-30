@@ -7,6 +7,8 @@
 //! More tiles wait above the board. After each line goes and what's above it falls, they drop into
 //! the gaps, column by column from the left. So the board stays full until they run out.
 
+use dally_rng::Rng;
+
 /// The most columns and rows a board can have, and the most colors.
 pub const WIDE: usize = 8;
 pub const HIGH: usize = 10;
@@ -84,6 +86,29 @@ pub struct Setup {
     pub columns: usize,
     pub rows: usize,
     pub supply: Vec<u8>,
+    /// After those, tiles keep coming.
+    pub endless: Option<Endless>,
+}
+
+/// What picks the tiles of a game with no end: the same ones each time, so undo doesn't change them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Endless {
+    pub seed: u64,
+    pub colors: usize,
+}
+
+impl Endless {
+    fn color(self, n: u32) -> u8 {
+        let mut rng = Rng::new(self.seed ^ (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        1 + rng.below(self.colors) as u8
+    }
+}
+
+impl Setup {
+    /// The color of the `n`th tile to drop in, from 0.
+    pub fn next(&self, n: u32) -> Option<u8> {
+        self.supply.get(n as usize).copied().or_else(|| Some(self.endless?.color(n)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -197,9 +222,9 @@ impl Board {
         (0..WIDE).map(|x| (there(self.powers[x]) | prisms(self.colors[x])).count_ones() as usize).sum()
     }
 
-    /// How many tiles are still waiting above.
+    /// How many tiles are still waiting above. 0 if there's no end to them.
     pub fn waiting(&self, setup: &Setup) -> usize {
-        setup.supply.len() - self.used as usize
+        setup.supply.len().saturating_sub(self.used as usize)
     }
 
     /// Trade places, whether or not it lines anything up.
@@ -384,7 +409,7 @@ impl Board {
         }
         for x in 0..setup.columns {
             for y in self.height(x)..setup.rows {
-                let Some(&color) = setup.supply.get(self.used as usize) else { return true };
+                let Some(color) = setup.next(self.used) else { return true };
                 self.colors[x] |= (color as u32) << (BITS * y);
                 self.used += 1;
                 if let Some(step) = step.as_deref_mut() {

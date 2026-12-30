@@ -2,7 +2,7 @@
 //! be reached. The points belong to the board, so undo takes them back too, and nothing keeps them.
 
 use crate::board::{Board, Setup, Spot, Step, Swap};
-use crate::deal::{deal, Level};
+use crate::deal::{deal, deal_endless, Level};
 use crate::solver::solve;
 use dally_rng::Rng;
 
@@ -40,10 +40,19 @@ impl Game {
         }
     }
 
+    /// No goal, and no end to the tiles.
+    pub fn endless(level: Level, seed: u64) -> Self {
+        let (board, setup) = deal_endless(level, seed);
+        Game { level, goal: 0, setup, board, undo: Vec::new(), redo: Vec::new(), known: 0, plan: Vec::new() }
+    }
+
+    pub fn is_endless(&self) -> bool {
+        self.setup.endless.is_some()
+    }
     pub fn level(&self) -> Level {
         self.level
     }
-    /// The points that finish it.
+    /// The points that finish it. 0 if it's endless.
     pub fn goal(&self) -> u32 {
         self.goal
     }
@@ -58,9 +67,9 @@ impl Game {
         self.board.waiting(&self.setup)
     }
     pub fn won(&self) -> bool {
-        self.board.points() >= self.goal
+        !self.is_endless() && self.board.points() >= self.goal
     }
-    /// It's short of the goal, and no swap does anything.
+    /// It's short of the goal, and no swap does anything. That's how an endless game ends.
     pub fn lost(&self) -> bool {
         !self.won() && self.board.swaps().next().is_none()
     }
@@ -130,10 +139,13 @@ impl Game {
     /// The best swap that leaves the goal in reach, or `None` if we can't find one from here.
     ///
     /// It goes by what the player can see. What's waiting above decides how long a chain reaction
-    /// lasts, and a hint that picked the luckiest would only give that away.
+    /// lasts, and a hint that picked the luckiest would only give that away. With no goal, any will do.
     pub fn hint(&mut self) -> Option<Swap> {
         if self.won() {
             return None;
+        }
+        if self.is_endless() {
+            return self.board.swaps().max_by_key(|&swap| self.board.value(swap, &self.setup));
         }
         let mut swaps: Vec<(u32, Swap, Board)> =
             self.board.moves(&self.setup).map(|(swap, after)| (self.board.value(swap, &self.setup), swap, after)).collect();
@@ -155,6 +167,9 @@ impl Game {
     /// Go back to about the latest point the goal can be reached from. Once it can't be, it stays
     /// that way, so halving the gap finds the turning point.
     pub fn rewind(&mut self) -> bool {
+        if self.is_endless() {
+            return false; // there's no goal to have in reach
+        }
         let mut lost = self.undo.len();
         while self.known + 1 < lost {
             let middle = (self.known + lost) / 2;
@@ -168,16 +183,21 @@ impl Game {
 
     /// Compact binary snapshot, undo history included.
     pub fn save(&self) -> Vec<u8> {
-        let start = self.undo.first().map_or(&self.board, |(board, _)| board);
-        let (w, h) = self.level.size();
-        let mut out = vec![SAVE_VERSION, self.level as u8];
-        out.extend(self.goal.to_le_bytes());
-        out.extend((0..w * h).map(|i| start.color(Spot { x: (i / h) as u8, y: (i % h) as u8 })));
-        out.extend(&self.setup.supply);
-        out.push(self.known as u8);
+        let mut out = vec![SAVE_VERSION, self.level as u8, self.is_endless() as u8];
+        if let Some(endless) = self.setup.endless {
+            // It all follows from the seed.
+            out.extend(endless.seed.to_le_bytes());
+        } else {
+            let start = self.undo.first().map_or(&self.board, |(board, _)| board);
+            let (w, h) = self.level.size();
+            out.extend(self.goal.to_le_bytes());
+            out.extend((0..w * h).map(|i| start.color(Spot { x: (i / h) as u8, y: (i % h) as u8 })));
+            out.extend(&self.setup.supply);
+        }
+        out.extend((self.known as u32).to_le_bytes());
         let done: Vec<Swap> = self.undo.iter().map(|&(_, swap)| swap).collect();
         for swaps in [&done, &self.redo, &self.plan] {
-            out.push(swaps.len() as u8);
+            out.extend((swaps.len() as u32).to_le_bytes());
             out.extend(swaps.iter().map(|&swap| pack(swap)));
         }
         out
@@ -190,15 +210,22 @@ impl Game {
             return None;
         }
         let level = Level::from_u8(r.byte()?)?;
-        let goal = u32::from_le_bytes(r.take(4)?.try_into().ok()?);
-        let (board, setup) = level.lay_out(r.take(level.tiles())?)?;
-        let known = r.byte()? as usize;
+        let mut game = match r.byte()? {
+            0 => {
+                let goal = r.number()?;
+                let (board, setup) = level.lay_out(r.take(level.tiles())?)?;
+                (goal > 0).then_some(Game { level, goal, setup, board, undo: Vec::new(), redo: Vec::new(), known: 0, plan: Vec::new() })?
+            }
+            1 => Game::endless(level, u64::from_le_bytes(r.take(8)?.try_into().ok()?)),
+            _ => return None,
+        };
+        let known = r.number()? as usize;
         let (done, redo, plan) = (r.swaps()?, r.swaps()?, r.swaps()?);
-        if goal == 0 || !r.0.is_empty() || known > done.len() {
+        if !r.0.is_empty() || known > done.len() || game.is_endless() && (known > 0 || !plan.is_empty()) {
             return None;
         }
 
-        let mut game = Game { level, goal, setup, board, undo: Vec::new(), redo: Vec::new(), known: 0, plan: Vec::new() };
+        // Only a goal needs a way to it. An endless game can be long, so it isn't copied more than it has to be.
         let mut anchor = game.clone();
         for (i, &swap) in done.iter().enumerate() {
             if !game.step(swap) {
@@ -209,7 +236,8 @@ impl Game {
             }
         }
         let mut ahead = game.clone();
-        let sound = plan.iter().all(|&s| anchor.step(s)) && anchor.won() && redo.iter().rev().all(|&s| ahead.step(s));
+        let reached = game.is_endless() || plan.iter().all(|&s| anchor.step(s)) && anchor.won();
+        let sound = reached && redo.iter().rev().all(|&s| ahead.step(s));
         sound.then_some(Game { redo, known, plan, ..game })
     }
 }
@@ -233,8 +261,11 @@ impl<'a> Reader<'a> {
     fn byte(&mut self) -> Option<u8> {
         Some(self.take(1)?[0])
     }
+    fn number(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
     fn swaps(&mut self) -> Option<Vec<Swap>> {
-        let n = self.byte()? as usize;
+        let n = self.number()? as usize;
         Some(self.take(n)?.iter().map(|&b| unpack(b)).collect())
     }
 }

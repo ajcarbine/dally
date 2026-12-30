@@ -769,10 +769,21 @@ impl WindfallShot {
 
 #[wasm_bindgen]
 impl Windfall {
-    /// `level` is 0 to 2, easiest first.
+    /// `level` is 0 to 2, easiest first. If it's `endless`, rows never stop coming.
     #[wasm_bindgen(constructor)]
-    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Windfall {
-        Windfall { game: wf::Game::new(level, seed(seed_hi, seed_lo)) }
+    pub fn new(level: u8, endless: bool, seed_hi: u32, seed_lo: u32) -> Windfall {
+        let make = if endless { wf::Game::endless } else { wf::Game::new };
+        Windfall { game: make(level, seed(seed_hi, seed_lo)) }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn endless(&self) -> bool {
+        self.game.is_endless()
+    }
+    /// How many rows have been put in above the first ones, which only an endless game does. Each one
+    /// adds a row to the number of every cell, and takes one from `down`.
+    #[wasm_bindgen(getter)]
+    pub fn added(&self) -> u32 {
+        self.game.added()
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -2316,11 +2327,16 @@ impl Tumble {
 
 #[wasm_bindgen]
 impl Tumble {
-    /// `level`: 0 easy, 1 medium, 2 hard.
+    /// `level`: 0 easy, 1 medium, 2 hard. If it's `endless`, there's no goal, and tiles never stop coming.
     #[wasm_bindgen(constructor)]
-    pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Tumble {
+    pub fn new(level: u8, endless: bool, seed_hi: u32, seed_lo: u32) -> Tumble {
         let level = tb::Level::from_u8(level).unwrap_or(tb::Level::Easy);
-        Tumble { game: tb::Game::new(level, seed(seed_hi, seed_lo)) }
+        let make = if endless { tb::Game::endless } else { tb::Game::new };
+        Tumble { game: make(level, seed(seed_hi, seed_lo)) }
+    }
+    #[wasm_bindgen(getter)]
+    pub fn endless(&self) -> bool {
+        self.game.is_endless()
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -2347,7 +2363,7 @@ impl Tumble {
     pub fn won(&self) -> bool {
         self.game.won()
     }
-    /// It's short of the goal, and no swap does anything.
+    /// It's short of the goal, or has none, and no swap does anything.
     #[wasm_bindgen(getter)]
     pub fn lost(&self) -> bool {
         self.game.lost()
@@ -2356,7 +2372,7 @@ impl Tumble {
     pub fn points(&self) -> u32 {
         self.game.board().points()
     }
-    /// The points that finish it.
+    /// The points that finish it. 0 if it's endless.
     #[wasm_bindgen(getter)]
     pub fn goal(&self) -> u32 {
         self.game.goal()
@@ -2378,7 +2394,7 @@ impl Tumble {
             .map(|i| board.color(self.spot(i)) + 8 * board.power(self.spot(i)).map_or(0, |p| p as u8))
             .collect()
     }
-    /// How many tiles are still to drop in.
+    /// How many tiles are still to drop in. 0 if there's no end to them.
     #[wasm_bindgen(getter)]
     pub fn waiting(&self) -> u32 {
         self.game.waiting() as u32

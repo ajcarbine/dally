@@ -51,6 +51,7 @@ const legend = `<ul class="tb-legend" role="list">${POWERS.slice(1)
   .join("")}</ul>`;
 
 const OPTIONS = {
+  endless: { label: "Endless", on: false },
   critters: { label: "Critters", on: false },
   left: { label: "Buttons on the left (wide screens)", on: false },
 };
@@ -206,11 +207,13 @@ export function mountTumble(root: HTMLElement): () => void {
   }
 
   /** How many are still to drop in. */
-  const count = (waiting: number) => (countEl.textContent = waiting ? `${waiting} ${waiting === 1 ? "tile" : "tiles"} to come` : "");
+  const count = (waiting: number) => (countEl.textContent = waiting > 0 ? `${waiting} ${waiting === 1 ? "tile" : "tiles"} to come` : "");
 
   function score(points: number) {
-    pointsEl.innerHTML = `${points.toLocaleString()} <small>of ${game.goal.toLocaleString()}</small>`;
+    pointsEl.innerHTML = `${points.toLocaleString()} <small>${game.endless ? "points" : `of ${game.goal.toLocaleString()}`}</small>`;
     const bar = $(".tb-bar");
+    bar.hidden = game.endless;
+    if (game.endless) return;
     bar.style.setProperty("--done", String(Math.min(1, points / game.goal)));
     bar.classList.toggle("full", points >= game.goal);
   }
@@ -245,8 +248,8 @@ export function mountTumble(root: HTMLElement): () => void {
     });
     undoBtn.disabled = !game.canUndo;
     redoBtn.disabled = !game.canRedo;
-    hintBtn.disabled = game.won;
-    newBtn.classList.toggle("primary", game.won && !finish);
+    hintBtn.disabled = game.won || (game.endless && game.lost);
+    newBtn.classList.toggle("primary", (game.won || (game.endless && game.lost)) && !finish);
     screen.classList.toggle("left", options.left);
     const watched = drag?.square ?? (picked >= 0 ? picked : (hint[0] ?? -1));
     crowd.watch(watched < 0 ? null : middle(watched));
@@ -402,6 +405,8 @@ export function mountTumble(root: HTMLElement): () => void {
     tiles = [];
     crowd.clear();
     [W, H] = [game.columns, game.rows];
+    // The switch says what's being played, even after going back to the last board.
+    setOption("endless", game.endless);
     $(".tb-frame").style.cssText = `--columns:${W};--rows:${H};--gone:${GONE}ms`;
     cursor = Math.floor(W / 2) * H;
     refresh();
@@ -411,7 +416,7 @@ export function mountTumble(root: HTMLElement): () => void {
     finish?.();
     // Never ask "are you sure?"; just make it easy to go back.
     const previous = game.canUndo && !game.won ? game.save() : null;
-    open(new Tumble(level, ...randomSeed()));
+    open(new Tumble(level, options.endless, ...randomSeed()));
     if (!previous) return;
     announce("New board");
     say("", {
@@ -427,6 +432,7 @@ export function mountTumble(root: HTMLElement): () => void {
   /** What there is to say about the board as it stands. */
   function comment() {
     if (game.won) say("Goal!");
+    else if (game.lost && game.endless) say("No moves left", { label: "Undo", run: undo });
     else if (game.lost) say("No moves left", { label: "Go back", run: rewind });
     else say("");
   }
@@ -457,6 +463,7 @@ export function mountTumble(root: HTMLElement): () => void {
       build();
       comment();
       paint();
+      if (game.lost) play("lost");
       if (!game.won) return;
       play("win");
       cheer();
@@ -637,7 +644,11 @@ export function mountTumble(root: HTMLElement): () => void {
     build(true);
     paint();
   }
-  bindOptions(dialog, OPTIONS_KEY, options, redraw);
+  const setOption = bindOptions(dialog, OPTIONS_KEY, options, (name) => {
+    if (name !== "endless") return redraw();
+    dialog.close();
+    newGame();
+  });
 
   // Anything the player does keeps the critters up.
   for (const event of ["pointermove", "pointerdown"]) screen.addEventListener(event, () => crowd.stir());
@@ -710,7 +721,7 @@ export function mountTumble(root: HTMLElement): () => void {
 
   /* ---------- Start ---------- */
   const saved = load();
-  open(saved && !saved.won ? saved : new Tumble(saved?.level ?? 0, ...randomSeed()));
+  open(saved && !saved.won ? saved : new Tumble(saved?.level ?? 0, options.endless, ...randomSeed()));
 
   return () => {
     clearTimeout(timer);

@@ -5,7 +5,7 @@
 //! number of times first, looking at a few swaps each time, and its goal comes from how that went.
 //! That makes every board about as hard as the others at its level, and shows its goal can be reached.
 
-use crate::board::{Board, Setup};
+use crate::board::{Board, Endless, Setup};
 use crate::solver::play;
 use dally_rng::Rng;
 
@@ -76,7 +76,21 @@ impl Level {
         (known && tiles.len() == self.tiles()).then_some(())?;
         let (first, supply) = tiles.split_at(columns * rows);
         let board = Board::new(first.chunks(rows))?;
-        (!board.has_line()).then(|| (board, Setup { columns, rows, supply: supply.to_vec() }))
+        (!board.has_line()).then(|| (board, Setup { columns, rows, supply: supply.to_vec(), endless: None }))
+    }
+}
+
+/// A board with no end to the tiles above it, and no goal.
+pub fn deal_endless(level: Level, seed: u64) -> (Board, Setup) {
+    let mut rng = Rng::new(seed);
+    let (columns, rows) = level.size();
+    let setup = Setup { columns, rows, supply: Vec::new(), endless: Some(Endless { seed, colors: level.colors() }) };
+    loop {
+        let tiles: Vec<u8> = (0..columns * rows).map(|_| 1 + rng.below(level.colors()) as u8).collect();
+        let board = Board::new(tiles.chunks(rows)).expect("it fits");
+        if !board.has_line() && board.swaps().next().is_some() {
+            return (board, setup);
+        }
     }
 }
 
