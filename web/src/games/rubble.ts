@@ -93,6 +93,9 @@ const KEY_SPEED_FINE = 4;
 /** The same for aiming, in degrees. */
 const KEY_TURN = 80;
 const KEY_TURN_FINE = 20;
+/** How far a finger moves the paddle, for each bit it moves itself. One swipe has to be enough to
+    cross the board. It's the same at any speed, so it can be relied on in a hurry. */
+const REACH = 1.8;
 /** Of the usual speed, with the option on. */
 const SLOW = 0.65;
 /** The most seconds a frame can count for, so a hitch slows the ball rather than losing it. */
@@ -547,7 +550,7 @@ export function mountRubble(root: HTMLElement): () => void {
   /* ---------- Pointer ---------- */
   // To launch, press or drag to aim, and let go. Letting go below the ball calls it off.
   // After that a mouse takes the paddle with it, and a finger can press anywhere on the
-  // board, out of the way of the ball: the paddle moves as far as it does.
+  // board, out of the way of the ball: the paddle moves the way it does, and further.
   // The pad below a phone's board moves the paddle just the same. It's all below the ball,
   // so there, dragging sideways turns the aim, and sliding off its top or bottom calls it off.
   let press: { id: number; x: number; onPad: boolean; aim: number } | null = null;
@@ -565,7 +568,7 @@ export function mountRubble(root: HTMLElement): () => void {
       if (y < 0) turn((Math.atan2(x, -y) * 180) / Math.PI);
       else aim = null;
     } else if (e.pointerType === "mouse" && !press?.onPad) game.steer(((e.clientX - r.left) / r.width) * WIDTH);
-    else if (press) game.steer(game.paddle + ((e.clientX - press.x) / r.width) * WIDTH);
+    else if (press) game.steer(game.paddle + ((e.clientX - press.x) / r.width) * WIDTH * REACH);
     if (press) press.x = e.clientX;
     if (!frameId) place();
   }
