@@ -43,12 +43,24 @@
 /* The forge's are part of its floor. */
 .forge .pb-table .sling { fill: none; }
 .pb-table .gate { stroke-width: 0.07; }
-/* What stands up from the table has a shadow all around it. A gate only has one on its low side. */
-.pb-shades { inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--pb-shadow); stroke-linecap: round; stroke-linejoin: round; }
+/* The light is to the upper left, so every shadow falls to the lower right, and the edges that face the
+   light are brighter. A gate is a step down, so its low side is dark whichever way it faces. */
+.pb-shades { inset: 0; width: 100%; height: 100%; }
+.pb-shades .lamp { fill: url(#pb-lamp); }
+.pb-shades .near { stop-color: var(--pb-near); }
+.pb-shades .mid { stop-color: var(--pb-near); stop-opacity: 0; }
+.pb-shades .far { stop-color: var(--pb-far); }
+.pb-shades .cast { opacity: var(--pb-dark); fill: none; stroke: var(--pb-cast); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-table .edge { stroke: var(--pb-edge); stroke-width: 0.04; }
 .pb-table .drop { stroke: none; }
 .pb-table stop { stop-color: var(--pb-low); }
-.pb-flipper .shade { fill: none; stroke: var(--pb-shadow); stroke-width: 0.14; stroke-linejoin: round; }
-.pb-kicker i, .pb-target i, .pb-spinner i, .pb-plunger::before, .pb-ball { box-shadow: 0 0.2cqw 1.1cqw var(--pb-low); }
+/* Under the walls, so what's fixed to one doesn't darken it. */
+.pb-cast { height: 0; transform-origin: 0 0; }
+.pb-cast::before { content: ""; position: absolute; inset: -1cqw 0 auto; height: 2cqw; border-radius: 1cqw; background: var(--pb-shade); translate: var(--x) var(--y); transition: opacity 0.12s; }
+.pb-cast.down::before { opacity: 0; }
+.pb-plunger::before { box-shadow: 0.5cqw 1.5cqw 0.2cqw var(--pb-shade); }
+.pb-bumper > div > i { box-shadow: 1.2cqw 2cqw 0.2cqw var(--pb-shade); }
+.pb-ball { box-shadow: 0.9cqw 1.5cqw 0.6cqw var(--pb-shade); }
 .pb-heat { opacity: 0; transition: opacity 0.6s; }
 .pb-board.hot .pb-heat { opacity: 1; }
 
@@ -131,8 +143,9 @@
 .pb-bag i { position: absolute; inset: 20% 0 10%; background: repeating-linear-gradient(var(--pb-live) 0 1.4cqw, color-mix(in srgb, var(--pb-live) 60%, var(--pb-floor)) 0 2.8cqw); }
 .pb-bag:has(.pb-art) i { display: none; }
 
-.pb-flipper, .pb-ball, .pb-below i, .pb-plunger, .pb-spinner i { will-change: transform; }
-.pb-flipper { width: 10cqw; height: 10cqw; overflow: visible; transform-origin: 0 0; fill: var(--pb-live); }
+.pb-flipper, .pb-flipper-cast, .pb-ball, .pb-below i, .pb-plunger, .pb-spinner i { will-change: transform; }
+.pb-flipper, .pb-flipper-cast { width: 10cqw; height: 10cqw; overflow: visible; transform-origin: 0 0; fill: var(--pb-live); }
+.pb-flipper-cast { fill: var(--pb-shade); }
 .pb-flipper circle { fill: var(--pb-floor); }
 .pb-ball, .pb-below i { position: absolute; left: 0; top: 0; width: 4.8cqw; height: 4.8cqw; margin: -2.4cqw; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--pb-ink) 45%, var(--pb-floor)), var(--pb-ink) 55%); }
 
@@ -144,11 +157,11 @@
 .pb-below { clip-path: url(#pb-openings); }
 .pb-rims { fill: none; stroke: var(--pb-rail); stroke-width: 0.08; stroke-linecap: round; }
 
-.pb-ball.high { z-index: 2; box-shadow: 1.4cqw 2cqw 1.6cqw rgb(0 0 0 / 0.35); }
+.pb-ball.high { z-index: 2; box-shadow: 2.4cqw 4cqw 1.2cqw var(--pb-shade); }
 
 /* Over everything on the table, and see-through, so a ball underneath still shows. */
 .pb-ramps { z-index: 1; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
-.pb-ramps .shadow { fill: rgb(0 0 0 / 0.1); transform: translate(0.1px, 0.18px); }
+.pb-ramps .shadow { fill: var(--pb-shade); opacity: 0.6; transform: translate(0.24px, 0.4px); }
 .pb-ramps .rail { stroke: var(--pb-rail); stroke-width: 0.1; stroke-linejoin: round; stroke-linecap: round; }
 .pb-ramps .tie { stroke: var(--pb-rail); stroke-width: 0.045; }
 .pb-ramps stop { stop-color: color-mix(in srgb, var(--pb-rail) 45%, var(--pb-floor)); }
