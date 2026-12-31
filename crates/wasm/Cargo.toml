@@ -18,6 +18,7 @@ dally-lightup = { path = "../lightup" }
 dally-loopy = { path = "../loopy" }
 dally-mahjong = { path = "../mahjong" }
 dally-minesweeper = { path = "../minesweeper" }
+dally-pinball = { path = "../pinball" }
 dally-rubble = { path = "../rubble" }
 dally-shimmy = { path = "../shimmy" }
 dally-signpost = { path = "../signpost" }

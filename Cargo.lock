@@ -519,6 +519,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dally-pinball"
+version = "0.1.0"
+dependencies = [
+ "dally-rng",
+]
+
+[[package]]
 name = "dally-rng"
 version = "0.1.0"
 
@@ -596,6 +603,7 @@ dependencies = [
  "dally-loopy",
  "dally-mahjong",
  "dally-minesweeper",
+ "dally-pinball",
  "dally-rubble",
  "dally-shimmy",
  "dally-signpost",

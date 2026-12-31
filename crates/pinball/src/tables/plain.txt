@@ -1,0 +1,37 @@
+// The table everything else starts from, to get the feel of the ball and the flippers right.
+//
+// It's 10 across and 18 down, from the top left. Angles are in degrees, clockwise from the right.
+//
+//   middle x               what `both` mirrors around
+//   both ...               this, and the same thing mirrored
+//   wall x y x y ...       a line from point to point
+//   arc x y r from to      part of a circle, clockwise
+//   gate x y x y           a ball only goes through to the left, facing from the first point to the second
+//   bumper x y r
+//   sling x y x y x y      a triangle, and the side between the first two points kicks
+//   flipper x y            where it turns, for the one on the left
+//   launch x y             where a ball waits
+
+middle 4.6
+
+// Around the outside, and the lane on the right that a ball is launched up.
+wall 0 18 0 5
+arc 5 5 5 180 360
+wall 10 5 10 18
+wall 9.2 18 9.2 5
+arc 5 5 4.2 320 360
+gate 8.217 2.3 8.83 1.786
+launch 9.6 15.6
+
+// Stops a long launch, so it drops in among the bumpers. A ball on its way up the left goes through.
+gate 1.464 1.464 2.24 2.24
+
+bumper 4.6 4.3 .62
+both bumper 3 6.7 .62
+
+// These lean a ball back toward the middle.
+both wall 0 9 .8 10.1 0 11.4
+
+both wall .8 12.5 .8 14.27 2.5 15.174
+both sling 1.75 12.2 2.95 14.2 1.75 13.55
+both flipper 2.65 15.5

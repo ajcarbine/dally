@@ -1,0 +1,50 @@
+/* What does something is in the theme's accent: flippers, bumpers, and the sides of the slings that
+   kick. Walls are gray, and the ball is darkest. Each has its own shape too, so nothing depends on
+   color. */
+.pinball { --pb-wall: color-mix(in srgb, var(--ink) 58%, var(--open)); }
+
+/* ---------- Layout ---------- */
+/* The whole table fits on any screen. All the space around it works the flippers too. */
+.pb-play { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; touch-action: none; }
+.pinball .topbar h1 { display: block; visibility: visible; }
+@media (max-width: 520px) { .pb-play { margin-inline: -8px; } }
+
+/* ---------- Table ---------- */
+/* 10cqw is a tenth of the table's width. What moves is only ever transformed, so nothing is laid
+   out or painted again while the ball is in motion. */
+.pb-board {
+  position: relative; container-type: inline-size; overflow: hidden;
+  width: min(100cqw, 100cqh * 10 / 18); aspect-ratio: 10 / 18;
+  border-radius: 50cqw 50cqw 12px 12px; background: var(--open);
+}
+.pb-board:focus-visible { outline-offset: -2px; }
+.pb-board > * { position: absolute; }
+.pb-table { inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--pb-wall); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-table .sling { fill: color-mix(in srgb, var(--ink) 16%, var(--open)); }
+.pb-table .gate { stroke-width: 0.07; stroke-dasharray: 0.02 0.14; }
+
+.pb-kicker { height: 0; transform-origin: 0 0; }
+.pb-kicker i { position: absolute; left: 6%; right: 6%; top: -0.7cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--accent); }
+.pb-bumper { aspect-ratio: 1; }
+.pb-bumper i { display: block; height: 100%; border-radius: 50%; border: 2.2cqw solid var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--open)); }
+
+.pb-flipper, .pb-ball, .pb-plunger { will-change: transform; }
+.pb-flipper { width: 10cqw; height: 10cqw; overflow: visible; transform-origin: 0 0; fill: var(--accent); }
+.pb-ball { left: 0; top: 0; width: 4.8cqw; height: 4.8cqw; margin: -2.4cqw; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--ink) 45%, var(--open)), var(--ink) 55%); }
+
+/* It sits under the waiting ball, in the lane. */
+.pb-plunger { left: 93.2cqw; top: 158.6cqw; width: 5.6cqw; height: 24cqw; }
+.pb-plunger::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.4cqw; border-radius: 0.8cqw; background: var(--accent); }
+.pb-plunger i { position: absolute; inset: 2.4cqw 1.9cqw 0; background: var(--pb-wall); }
+.pb-hint { left: 82cqw; top: 164cqw; width: 6cqw; visibility: hidden; }
+.pb-hint svg { display: block; fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.pb-board.ready .pb-hint { visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .pb-board.ready .pb-hint { animation: pb-pull 1.4s ease-in-out infinite; }
+}
+@keyframes pb-pull { 0%, 20% { transform: translateY(-1.5cqw); } 70%, 100% { transform: translateY(3cqw); } }
+
+.pb-board > .pb-veil { inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--open) 55%, transparent); }
+.pb-board.paused > .pb-veil { display: grid; }
+.pb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--ink); color: var(--open); }
+.pb-veil svg { width: 55%; height: 55%; }

@@ -15,6 +15,7 @@ import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
 import { mountMahjong } from "./mahjong";
 import { mountMinesweeper } from "./minesweeper";
+import { flipperPath, mountPinball } from "./pinball";
 import { mountRubble } from "./rubble";
 import { mountShimmy } from "./shimmy";
 import { arrow, mountSignpost, star } from "./signpost";
@@ -139,6 +140,12 @@ const signpostArt = () => {
     .join("")}</div>`;
 };
 
+const pinballArt = () => {
+  // The bottom of the table, with the left flipper up and the ball on its way.
+  const flipper = (x: number, turn: number, way: number) => `<path class="live" transform="translate(${x} 15.5) scale(${way} 1) rotate(${turn})" d="${flipperPath}"/>`;
+  return `<svg class="art-pinball" viewBox=".5 11.5 8.2 5.2" aria-hidden="true"><path class="wall" d="M.8 12.5V14.27L2.5 15.174M8.4 12.5V14.27L6.7 15.174"/><path class="sling" d="M1.75 12.2L2.95 14.2L1.75 13.55zM7.45 12.2L6.25 14.2L7.45 13.55z"/>${flipper(2.65, -27, 1)}${flipper(6.65, 28, -1)}<circle cx="4.75" cy="12.7" r=".3"/></svg>`;
+};
+
 const rubbleArt = () => {
   // Colors by row, with a few bricks already gone and the ball on its way back.
   const rows = ["11111", "66666", "7..77"];
@@ -196,6 +203,7 @@ export const GAMES: Game[] = [
   { id: "loopy", name: "Loopy", category: "puzzle", art: loopyArt, mount: mountLoopy },
   { id: "mahjong", name: "Mahjong Solitaire", category: "table", art: mahjongArt, mount: mountMahjong },
   { id: "minesweeper", name: "Minesweeper", category: "puzzle", art: minesArt, mount: mountMinesweeper },
+  { id: "pinball", name: "Pinball", category: "arcade", art: pinballArt, mount: mountPinball, beta: true },
   { id: "rubble", name: "Rubble", category: "arcade", art: rubbleArt, mount: mountRubble },
   { id: "shimmy", name: "Shimmy", category: "puzzle", art: shimmyArt, mount: mountShimmy },
   { id: "signpost", name: "Signpost", category: "puzzle", art: signpostArt, mount: mountSignpost },
