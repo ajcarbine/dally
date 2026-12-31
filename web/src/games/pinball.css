@@ -1,7 +1,6 @@
-/* What does something is in the theme's accent: flippers, bumpers, and the sides of the slings that
-   kick. Walls are gray, and the ball is darkest. Each has its own shape too, so nothing depends on
-   color. */
-.pinball { --pb-wall: color-mix(in srgb, var(--ink) 58%, var(--open)); }
+/* What does something is in the table's live color: flippers, bumpers, targets, and the sides of the
+   slings that kick. Walls are duller, and the ball stands out most. Each has its own shape too, so
+   nothing depends on color. The colors are in tables/tables.css. */
 
 /* ---------- Layout ---------- */
 /* The whole table fits on any screen. All the space around it works the flippers too. */
@@ -9,42 +8,202 @@
 .pinball .topbar h1 { display: block; visibility: visible; }
 @media (max-width: 520px) { .pb-play { margin-inline: -8px; } }
 
+/* The points and the balls are in the corners that the round top of the table leaves. */
+.pb-cabinet { position: relative; --status: 32px; width: min(100cqw, (100cqh - var(--status)) * 10 / 18); padding-top: var(--status); container-type: inline-size; }
+.pb-status { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: start; justify-content: space-between; }
+.pb-status p { margin: 0; }
+.pb-points { flex: 1; font-size: 24px; line-height: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pb-times { --left: 0; position: relative; padding: 0 2px; font-size: 20px; line-height: 24px; font-weight: 800; color: var(--accent); visibility: hidden; }
+.pb-times.on { visibility: visible; }
+/* How much of it is left. */
+.pb-times::before, .pb-times::after { content: ""; position: absolute; left: -16px; right: -16px; bottom: -3px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.pb-times::after { opacity: 1; transform: scaleX(var(--left)); }
+.pb-balls { flex: 1; display: flex; justify-content: end; gap: 6px; padding-top: 7px; }
+.pb-balls i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--ink) 45%, var(--card)), var(--ink) 55%); }
+.pb-status .btn { flex: none; height: 32px; padding: 0 14px; font-size: 14px; }
+.pb-status .btn:not([hidden]) + .pb-balls { min-width: 0; }
+
+.pinball .options .segmented button { flex: 1; }
+
 /* ---------- Table ---------- */
 /* 10cqw is a tenth of the table's width. What moves is only ever transformed, so nothing is laid
    out or painted again while the ball is in motion. */
 .pb-board {
   position: relative; container-type: inline-size; overflow: hidden;
-  width: min(100cqw, 100cqh * 10 / 18); aspect-ratio: 10 / 18;
-  border-radius: 50cqw 50cqw 12px 12px; background: var(--open);
+  width: 100%; aspect-ratio: 10 / 18;
+  border-radius: 50cqw 50cqw 12px 12px; background: var(--pb-floor); color: var(--pb-ink);
 }
 .pb-board:focus-visible { outline-offset: -2px; }
 .pb-board > * { position: absolute; }
-.pb-table { inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--pb-wall); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
-.pb-table .sling { fill: color-mix(in srgb, var(--ink) 16%, var(--open)); }
-.pb-table .gate { stroke-width: 0.07; stroke-dasharray: 0.02 0.14; }
+.pb-symbols { width: 0; height: 0; overflow: hidden; }
+.pb-art { display: block; width: 100%; height: 100%; overflow: visible; }
+.pb-table, .pb-art.floor, .pb-heat { inset: 0; width: 100%; height: 100%; }
+.pb-table { fill: none; stroke: var(--pb-wall); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-table .sling { fill: color-mix(in srgb, var(--pb-ink) 16%, var(--pb-floor)); }
+/* The forge's are part of its floor. */
+.forge .pb-table .sling { fill: none; }
+.pb-table .gate { stroke-width: 0.07; }
+/* The light is to the upper left, so every shadow falls to the lower right, and the edges that face the
+   light are brighter. A gate is a step down, so its low side is dark whichever way it faces. */
+.pb-shades { inset: 0; width: 100%; height: 100%; }
+.pb-shades .lamp { fill: url(#pb-lamp); }
+.pb-shades .near { stop-color: var(--pb-near); }
+.pb-shades .mid { stop-color: var(--pb-near); stop-opacity: 0; }
+.pb-shades .far { stop-color: var(--pb-far); }
+.pb-shades .cast { opacity: var(--pb-dark); fill: none; stroke: var(--pb-cast); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-table .edge { stroke: var(--pb-edge); stroke-width: 0.04; }
+.pb-table .drop { stroke: none; }
+.pb-table stop { stop-color: var(--pb-low); }
+/* Under the walls, so what's fixed to one doesn't darken it. */
+.pb-cast { height: 0; transform-origin: 0 0; }
+.pb-cast::before { content: ""; position: absolute; inset: -1cqw 0 auto; height: 2cqw; border-radius: 1cqw; background: var(--pb-shade); translate: var(--x) var(--y); transition: opacity 0.12s; }
+.pb-cast.down::before { opacity: 0; }
+.pb-plunger::before { box-shadow: 0.5cqw 1.5cqw 0.2cqw var(--pb-shade); }
+.pb-bumper > div > i { box-shadow: 1.2cqw 2cqw 0.2cqw var(--pb-shade); }
+.pb-ball { box-shadow: 0.9cqw 1.5cqw 0.6cqw var(--pb-shade); }
+.pb-heat { opacity: 0; transition: opacity 0.6s; }
+.pb-board.hot .pb-heat { opacity: 1; }
 
-.pb-kicker { height: 0; transform-origin: 0 0; }
-.pb-kicker i { position: absolute; left: 6%; right: 6%; top: -0.7cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--accent); }
-.pb-bumper { aspect-ratio: 1; }
-.pb-bumper i { display: block; height: 100%; border-radius: 50%; border: 2.2cqw solid var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--open)); }
+.pb-kicker, .pb-target, .pb-spinner, .pb-lane { height: 0; transform-origin: 0 0; }
+.pb-kicker i { position: absolute; left: 6%; right: 6%; top: -0.7cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--pb-live); }
+.pb-target i { position: absolute; inset: -1cqw 0 auto; height: 2cqw; border-radius: 1cqw; background: var(--pb-live); }
+/* Down, there's only the slot it went into. */
+.pb-target i { transition: transform 0.12s, opacity 0.12s; }
+.pb-target.down i { transform: scaleY(0.3); opacity: 0.4; }
+.pb-spinner i { position: absolute; inset: -1.5cqw 8% auto; height: 3cqw; border-radius: 0.6cqw; background: var(--pb-live); }
+.pb-spinner::before { content: ""; position: absolute; inset: -0.3cqw 0 auto; height: 0.6cqw; background: var(--pb-wall); }
+.pb-lane svg { position: absolute; left: 50%; top: -3cqw; width: 5cqw; margin-left: -2.5cqw; }
+.pb-lane svg, .pb-air svg { fill: none; stroke: var(--pb-live); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.pb-flipper, .pb-ball, .pb-plunger { will-change: transform; }
-.pb-flipper { width: 10cqw; height: 10cqw; overflow: visible; transform-origin: 0 0; fill: var(--accent); }
-.pb-ball { left: 0; top: 0; width: 4.8cqw; height: 4.8cqw; margin: -2.4cqw; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--ink) 45%, var(--open)), var(--ink) 55%); }
+.pb-bumper, .pb-light { aspect-ratio: 1; }
+.pb-bumper > div, .pb-light > div { height: 100%; position: relative; }
+.pb-bumper i { display: block; height: 100%; border-radius: 50%; border: 2.2cqw solid var(--pb-live); background: color-mix(in srgb, var(--pb-live) 24%, var(--pb-floor)); }
+
+/* One dot, and another each time they're worth more. */
+.pb-bumper span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.8cqw; }
+.pb-bumper b { width: 1.7cqw; height: 1.7cqw; border-radius: 50%; background: var(--pb-live); display: none; }
+.pb-bumper b:first-child, .pb-board[data-level="1"] .pb-bumper b:nth-child(2), .pb-board[data-level="2"] .pb-bumper b { display: block; }
+
+/* With a tool drawn on it, the dots are along the bottom of the rim. */
+.pb-bumper .pb-art + span { align-items: end; padding-bottom: 0.75cqw; gap: 0.6cqw; }
+.pb-bumper .pb-art + span b { width: 1.5cqw; height: 1.5cqw; background: #ffe6b8; }
+
+/* What the job needs next: the arrow to it is filled, or there's a ring around every bumper. */
+.pb-goal svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--pb-wall); stroke-width: 1.2; stroke-linejoin: round; }
+/* In the forge's paper, so they're part of the floor until they're wanted. */
+.forge .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
+.pb-board .pb-goal.on svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
+.pb-board.hammer .pb-bumper > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
+@media (prefers-reduced-motion: no-preference) {
+  .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
+}
+@keyframes pb-wanted { to { opacity: 0.45; } }
+
+.pb-roll { aspect-ratio: 1; }
+.pb-roll i { display: block; height: 100%; border-radius: 50%; border: 0.6cqw solid var(--pb-wall); }
+/* A dot in a ring, so it's never taken for the ball. */
+.pb-roll.on i { background: radial-gradient(var(--pb-lit) 42%, transparent 46%); border-color: var(--pb-lit); scale: 1.2; }
+
+.pb-hole { aspect-ratio: 1; }
+.pb-hole > div { height: 100%; }
+.pb-hole i { display: block; height: 100%; border-radius: 50%; border: 0.7cqw solid var(--pb-wall); background: color-mix(in srgb, #000 55%, var(--pb-floor)); }
+
+.pb-job { left: 34cqw; width: 24cqw; top: 99cqw; text-align: center; color: var(--pb-wall); }
+.pb-job svg { width: 14cqw; height: auto; margin: 0 auto; }
+.pb-job svg, .pb-made svg { display: block; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; fill-rule: evenodd; }
+/* It's in the fire, or just out of it. */
+.pb-job.worked { color: var(--pb-live); }
+.pb-job.worked svg { fill: currentColor; stroke-width: 1; }
+.pb-job p { margin: 0 0 0.8cqw; font-size: 4.8cqw; line-height: 1.2; font-weight: 750; white-space: nowrap; color: var(--pb-ink); }
+.pb-job [hidden], .pb-job[hidden] { display: none; }
+/* The pieces, filled in once they're made, and what the lights multiply points by. */
+.pb-made { left: 29.5cqw; width: 33cqw; top: 132.5cqw; display: flex; justify-content: space-between; color: var(--pb-wall); }
+.pb-made svg { width: 5.2cqw; height: auto; stroke-width: 3; }
+.pb-made .on { color: var(--pb-lit); fill: currentColor; stroke-width: 1; }
+.pb-next { left: 33cqw; width: 26cqw; top: 138.5cqw; display: flex; justify-content: space-between; font-size: 4cqw; line-height: 1.4; color: var(--pb-wall); }
+.pb-next .on { color: var(--pb-lit); text-decoration: underline; }
+
+/* A light fills from the bottom as it's hit, and has a ring around it once it's lit. */
+.pb-light i { display: block; height: 100%; border-radius: 50%; border: 0.8cqw solid var(--pb-wall); background: var(--pb-floor); }
+.pb-light span { position: absolute; inset: 0; clip-path: inset(calc(100% - 100% * var(--lit, 0)) -40% -40%); }
+.pb-light b { position: absolute; inset: 0.8cqw; border-radius: 50%; background: var(--pb-lit); }
+/* A drawn one has a flame in it instead. */
+.pb-light .on:not(:has(.pb-art))::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.7cqw dotted var(--pb-lit); }
+
+/* At the bottom of a lane on the outside, blowing up it. The bag stands open while it's full, and marks
+   above it say a ball will come back. */
+.pb-bellows { width: 0; height: 0; }
+.pb-air { position: absolute; left: -2.2cqw; top: -8cqw; width: 4.4cqw; opacity: 0; }
+.pb-bellows.full .pb-air { opacity: 1; }
+.pb-bellows > .pb-art, .pb-bag { position: absolute; left: -3.3cqw; top: 3.4cqw; width: 6.6cqw; height: 12cqw; transition: transform 0.35s var(--ease); }
+.pb-bag { transform: scaleY(0.2); transform-origin: 0 90%; }
+.pb-bellows > .cap { transform: translateY(6.9cqw); }
+.pb-bellows.full > :is(.pb-bag, .cap) { transform: none; }
+.pb-bellows.blowing > * { transition-duration: 0.12s; }
+.pb-bag i { position: absolute; inset: 20% 0 10%; background: repeating-linear-gradient(var(--pb-live) 0 1.4cqw, color-mix(in srgb, var(--pb-live) 60%, var(--pb-floor)) 0 2.8cqw); }
+.pb-bag:has(.pb-art) i { display: none; }
+
+.pb-flipper, .pb-flipper-cast, .pb-ball, .pb-below i, .pb-plunger, .pb-spinner i { will-change: transform; }
+.pb-flipper, .pb-flipper-cast { width: 10cqw; height: 10cqw; overflow: visible; transform-origin: 0 0; fill: var(--pb-live); }
+.pb-flipper-cast { fill: var(--pb-shade); }
+.pb-flipper circle { fill: var(--pb-floor); }
+.pb-ball, .pb-below i { position: absolute; left: 0; top: 0; width: 4.8cqw; height: 4.8cqw; margin: -2.4cqw; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--pb-ink) 45%, var(--pb-floor)), var(--pb-ink) 55%); }
+
+/* In a tunnel, it only shows through the openings. */
+.pb-ball.gone, .pb-below i:not(.on) { visibility: hidden; }
+.pb-slots, .pb-rims, .pb-below { inset: 0; width: 100%; height: 100%; }
+.pb-slots { color: var(--pb-pit); fill: currentColor; }
+.pb-slots stop { stop-color: currentColor; }
+.pb-below { clip-path: url(#pb-openings); }
+.pb-rims { fill: none; stroke: var(--pb-rail); stroke-width: 0.08; stroke-linecap: round; }
+
+.pb-ball.high { z-index: 2; box-shadow: 2.4cqw 4cqw 1.2cqw var(--pb-shade); }
+
+/* Over everything on the table, and see-through, so a ball underneath still shows. */
+.pb-ramps { z-index: 1; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
+.pb-ramps .shadow { fill: var(--pb-shade); opacity: 0.6; transform: translate(0.24px, 0.4px); }
+.pb-ramps .rail { stroke: var(--pb-rail); stroke-width: 0.1; stroke-linejoin: round; stroke-linecap: round; }
+.pb-ramps .tie { stroke: var(--pb-rail); stroke-width: 0.045; }
+.pb-ramps stop { stop-color: color-mix(in srgb, var(--pb-rail) 45%, var(--pb-floor)); }
+.pb-gains, .pb-board > .pb-veil, .pb-over { z-index: 3; }
 
 /* It sits under the waiting ball, in the lane. */
 .pb-plunger { left: 93.2cqw; top: 158.6cqw; width: 5.6cqw; height: 24cqw; }
-.pb-plunger::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.4cqw; border-radius: 0.8cqw; background: var(--accent); }
+.pb-plunger::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.4cqw; border-radius: 0.8cqw; background: var(--pb-live); }
 .pb-plunger i { position: absolute; inset: 2.4cqw 1.9cqw 0; background: var(--pb-wall); }
-.pb-hint { left: 82cqw; top: 164cqw; width: 6cqw; visibility: hidden; }
-.pb-hint svg { display: block; fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+/* In the lane, above the ball. */
+.pb-hint { left: 93.4cqw; top: 141cqw; width: 5.2cqw; visibility: hidden; }
+.pb-hint svg { display: block; fill: none; stroke: var(--pb-live); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .pb-board.ready .pb-hint { visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
   .pb-board.ready .pb-hint { animation: pb-pull 1.4s ease-in-out infinite; }
 }
 @keyframes pb-pull { 0%, 20% { transform: translateY(-1.5cqw); } 70%, 100% { transform: translateY(3cqw); } }
 
-.pb-board > .pb-veil { inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--open) 55%, transparent); }
+/* Under the flippers: the nudges that are ready, once one has been used, and whether a lost ball would
+   come back. */
+.pb-board:not(.nudged) .pb-nudges { visibility: hidden; }
+.pb-nudges { left: 34cqw; right: 42cqw; top: 173.5cqw; display: flex; justify-content: space-between; }
+.pb-nudges i { width: 2.2cqw; height: 2.2cqw; border-radius: 50%; box-shadow: inset 0 0 0 0.5cqw var(--pb-wall); }
+.pb-nudges i.on { background: var(--pb-wall); }
+.pb-grace { left: 43.5cqw; top: 171.5cqw; width: 5cqw; color: var(--pb-live); visibility: hidden; }
+.pb-grace svg { display: block; transform: rotate(90deg); stroke-width: 2.8; }
+.pb-board.grace .pb-grace { visibility: visible; }
+
+.pb-gains { inset: 0; pointer-events: none; }
+.pb-gains p { position: absolute; margin: -4cqw 0 0; translate: -50% -50%; font-size: 5cqw; font-weight: 800; paint-order: stroke; -webkit-text-stroke: 1.4cqw var(--pb-floor); }
+
+.pb-board > .pb-veil { inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--pb-floor) 55%, transparent); }
 .pb-board.paused > .pb-veil { display: grid; }
-.pb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--ink); color: var(--open); }
+.pb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--pb-ink); color: var(--pb-floor); }
 .pb-veil svg { width: 55%; height: 55%; }
+
+.pb-over { display: none; left: 12cqw; right: 20cqw; top: 52cqw; padding: 5cqw; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); text-align: center; }
+.pb-board.over .pb-over { display: block; }
+.pb-board.over > .pb-ball { visibility: hidden; }
+.pb-over p { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pb-over small { font-size: 15px; font-weight: 650; letter-spacing: 0; color: var(--ink-2); }
+.pb-over dl { display: grid; grid-template-columns: auto auto; gap: 6px 12px; margin: 14px 0 18px; font-size: 15px; }
+.pb-over dt { text-align: left; color: var(--ink-2); }
+.pb-over dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pb-over .btn { width: 100%; background: var(--accent); color: var(--accent-ink); box-shadow: none; }

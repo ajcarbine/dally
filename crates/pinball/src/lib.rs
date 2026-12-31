@@ -7,5 +7,5 @@
 pub mod game;
 pub mod table;
 
-pub use game::{Event, Game};
-pub use table::{Bumper, Flipper, Shape, Side, Sling, Table, HEIGHT, RADIUS, THICK, WIDTH};
+pub use game::{Event, Game, Task, What};
+pub use table::{Drop, Flipper, Goal, Hole, Job, Ramp, Roll, Round, Shape, Side, Sling, Table, FORGE, HEIGHT, PLAIN, RADIUS, THICK, WIDTH};

@@ -90,6 +90,7 @@ const out = [
   section("Dally's lights", read("web/src/lights/LICENSE")),
   section("Dally's blocks", read("web/src/blocks/LICENSE")),
   section("Dally's Mahjong tiles", read("web/src/tiles/LICENSE")),
+  section("Dally's pinball tables", read("web/src/tables/LICENSE")),
   section("Dally's icon", read("src-tauri/icons/LICENSE")),
   section("Card recordings", read("web/src/card-sounds/LICENSE")),
   section("Simon Tatham's Portable Puzzle Collection (Minesweeper's and Signpost's generators and solvers)", read("THIRD_PARTY_LICENSE-puzzles.txt")),

@@ -192,16 +192,16 @@ const wood = struck([[1, 0.55, 0.12], [3.93, 0.16, 0.05], [9.2, 0.06, 0.02]]);
 const string = struck([[1, 0.3, 0.4], [2, 0.16, 0.28], [3, 0.1, 0.2], [4, 0.05, 0.13], [5, 0.04, 0.09]]);
 const pluck = struck([[1, 0.4, 0.3], [2, 0.08, 0.12]]);
 // Overtones that don't line up, and a start hard enough to click, are what make it iron.
-const anvil = struck([[1, 0.2, 0.5], [1.47, 0.12, 0.38], [2.09, 0.13, 0.42], [2.56, 0.07, 0.25], [3.39, 0.06, 0.2], [4.97, 0.03, 0.1]], 0.001);
+export const anvil = struck([[1, 0.2, 0.5], [1.47, 0.12, 0.38], [2.09, 0.13, 0.42], [2.56, 0.07, 0.25], [3.39, 0.06, 0.2], [4.97, 0.03, 0.1]], 0.001);
 
 /** A hammer landing: the bite of it, and the weight behind it. */
-const hammer = (loud = 1, at = 0): Tone[] => [
+export const hammer = (loud = 1, at = 0): Tone[] => [
   { wave: "hiss", from: 4200, length: 0.014, loud: 0.3 * loud, at, rise: 0.0005 },
   { wave: "sine", from: 210, to: 150, length: 0.17, loud: 0.32 * loud, at, rise: 0.001, drive: 3 },
   { wave: "rumble", from: 1500, to: 280, length: 0.06, loud: 0.4 * loud, at, rise: 0.001, drive: 4 },
 ];
 /** Water on something hot. */
-const sizzle = (loud: number, at = 0, length = 0.28): Tone[] => [{ wave: "hiss", from: 3200, to: 6500, length, loud: 0.3 * loud, at, rise: 0.012, roil: 0.6 }];
+export const sizzle = (loud: number, at = 0, length = 0.28): Tone[] => [{ wave: "hiss", from: 3200, to: 6500, length, loud: 0.3 * loud, at, rise: 0.012, roil: 0.6 }];
 
 const bubble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "sine", from: pitch, to: pitch * 1.9, length: 0.085, loud: 0.42 * loud, at, rise: 0.006 }];
 

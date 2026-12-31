@@ -1,18 +1,35 @@
 //! Prints where a held ball goes when it's let roll and then flipped, how far each
-//! launch gets, and how long balls last, to judge the feel by numbers.
+//! launch gets, and how a few simulated players do, to judge the feel by numbers.
 //!
-//! `cargo run --release -p dally-pinball --example shots`
+//! `cargo run --release -p dally-pinball --example shots`, and then a table's number:
+//! 0 is the plain one, and 1 is the forge.
 
-use dally_pinball::{Event, Game, Side, HEIGHT};
+use dally_pinball::{Event, Game, Side, What, FORGE, HEIGHT};
 use dally_rng::Rng;
 use std::thread;
 
 const MS: f64 = 0.001;
 
+/// What the ball hits first, for `seconds` or until it's back at the flippers.
+fn first_hits(g: &mut Game, seconds: f64) -> (f64, String) {
+    let (mut top, mut hits) = (HEIGHT, String::new());
+    for _ in 0..(seconds / MS) as usize {
+        for e in g.advance(MS).iter().filter(|e| !matches!(e.what, What::Knock | What::Spin)) {
+            hits += &format!("{:?} {}  ", e.what, e.which);
+        }
+        top = top.min(g.ball().1);
+        if g.waiting() || g.in_hole().is_some() || (g.ball().1 > 14.5 && g.velocity().1 > 0.0) {
+            break;
+        }
+    }
+    (top, hits)
+}
+
 fn main() {
-    println!("wait ms | from x | angle from straight up | speed | gets up to y");
-    for wait in (200..860).step_by(30) {
-        let mut g = Game::new(1);
+    let table = std::env::args().nth(1).map_or(FORGE, |n| n.parse().expect("a table's number"));
+    println!("wait ms | from x | angle from straight up | speed | gets up to y | hits");
+    for wait in (470..800).step_by(10) {
+        let mut g = Game::new(table, 1);
         g.flip(Side::Left, true);
         g.advance(0.2);
         g.place((2.4, 14.3), (0.0, 0.0));
@@ -29,80 +46,96 @@ fn main() {
             g.advance(MS);
         }
         let (vx, vy) = g.velocity();
-        let mut top = HEIGHT;
-        for _ in 0..1500 {
-            g.advance(MS);
-            top = top.min(g.ball().1);
-        }
-        println!("{wait:7} | {x:6.2} | {:6.1} | {:5.1} | {top:5.1}", vx.atan2(-vy).to_degrees(), vx.hypot(vy));
+        let (top, hits) = first_hits(&mut g, 2.5);
+        println!("{wait:7} | {x:6.2} | {:6.1} | {:5.1} | {top:5.1} | {hits}", vx.atan2(-vy).to_degrees(), vx.hypot(vy));
     }
 
-    println!("\npull | gets up to y | first hit");
-    for pull in 0..=10 {
-        let mut g = Game::new(1);
-        g.launch(pull as f64 / 10.0);
-        let (mut top, mut first) = (HEIGHT, None);
-        for _ in 0..4000 {
-            let events = g.advance(MS);
-            top = top.min(g.ball().1);
-            first = first.or(events.into_iter().find(|e| !matches!(e, Event::Knock(_))));
-            if g.waiting() || first.is_some() {
-                break;
-            }
-        }
-        println!("{:4.1} | {top:5.1} | {first:?} at {:.1?}", pull as f64 / 10.0, g.ball());
+    println!("\npull | gets up to y | hits");
+    for pull in 0..=20 {
+        let mut g = Game::new(table, 1);
+        g.launch(f64::from(pull) / 20.0);
+        let (top, hits) = first_hits(&mut g, 4.0);
+        println!("{:4.2} | {top:5.1} | {hits}", f64::from(pull) / 20.0);
     }
 
-    let players = [("no flipping", 0), ("flips when it's close", 1), ("now and then late", 2)];
-    let runs: Vec<_> = players.into_iter().map(|p| (p.0, (0..WORKERS).map(|w| thread::spawn(move || play(p.1, w))).collect::<Vec<_>>())).collect();
+    let players = [("no flipping", 0), ("flips when it's close", 1), ("now and then late", 2), ("catches it, then shoots", 3)];
+    let runs: Vec<_> = players.into_iter().map(|p| (p.0, (0..WORKERS).map(|w| thread::spawn(move || play(table, p.1, w))).collect::<Vec<_>>())).collect();
     for (name, workers) in runs {
-        let mut balls: Vec<(f64, u32, u32)> = workers.into_iter().flat_map(|w| w.join().unwrap()).collect();
-        balls.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let n = balls.len();
-        let at = |share: usize| balls[n * share / 100].0;
-        let each = |count: fn(&(f64, u32, u32)) -> u32| balls.iter().map(count).sum::<u32>() as f64 / n as f64;
-        println!("\n{name}: seconds a ball lasts, at 10%, 50%, and 90%: {:.1} {:.1} {:.1}", at(10), at(50), at(90));
-        println!("  each ball hits {:.1} bumpers and {:.1} slings", each(|b| b.1), each(|b| b.2));
+        let mut games: Vec<Played> = workers.into_iter().flat_map(|w| w.join().unwrap()).collect();
+        let n = games.len();
+        let mut middle = |of: fn(&Played) -> f64| {
+            games.sort_by(|a, b| of(a).total_cmp(&of(b)));
+            [10, 50, 90].map(|share| of(&games[n * share / 100]))
+        };
+        let [a, b, c] = middle(|g| g.seconds);
+        println!("\n{name}: a game's seconds in play, at 10%, 50%, and 90%: {a:.0} {b:.0} {c:.0}");
+        let [a, b, c] = middle(|g| g.points);
+        println!("  points: {a:.0} {b:.0} {c:.0}");
+        let [a, b, c] = middle(|g| g.run);
+        println!("  longest run: {a} {b} {c}");
+        print!("  each game:");
+        for what in ALL {
+            let count: usize = games.iter().map(|g| g.events.iter().filter(|&&e| e == what).count()).sum();
+            print!(" {what:?} {:.1}", count as f64 / n as f64);
+        }
+        println!();
     }
 }
 
-const WORKERS: u64 = 4;
-const BALLS: u64 = 50;
+const ALL: [What; 20] = [
+    What::Bumper, What::Sling, What::Light, What::Hot, What::Drop, What::Bank, What::Spin, What::Lane, What::Roll, What::Set,
+    What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled,
+];
+const WORKERS: u64 = 3;
+const GAMES: u64 = 25;
 
-/// How long each ball lasted, and how many bumpers and slings it hit.
-fn play(skill: u8, worker: u64) -> Vec<(f64, u32, u32)> {
-    let mut rng = Rng::new(worker);
-    let ball = |seed| {
-        let mut g = Game::new(seed);
-        g.launch(rng.below(1001) as f64 / 1000.0);
-        let (mut time, mut bumps, mut slings, mut late) = (0.0, 0, 0, 0);
-        while time < 180.0 {
-            time += 0.01;
-            late -= 1;
-            if skill > 0 {
-                let (x, y) = g.ball();
-                let near = y > 14.9 && y < 16.6 && g.velocity().1 > -1.0;
-                if near && skill == 2 && late < -40 {
-                    late = rng.below(9) as i32;
+struct Played {
+    seconds: f64,
+    points: f64,
+    run: f64,
+    events: Vec<What>,
+}
+
+fn play(table: usize, skill: u8, worker: u64) -> Vec<Played> {
+    (worker * GAMES..(worker + 1) * GAMES).map(|seed| one(table, skill, seed)).collect()
+}
+
+fn one(table: usize, skill: u8, seed: u64) -> Played {
+    let mut rng = Rng::new(seed ^ 0x5eed);
+    let mut g = Game::new(table, seed);
+    let (mut time, mut events, mut late, mut held, mut roll) = (0.0, Vec::new(), 0, 0.0, 0.0);
+    while time < 1200.0 && !g.over() {
+        if g.waiting() {
+            g.launch(0.4 + rng.below(601) as f64 / 1000.0);
+            (held, roll) = (0.0, 0.0);
+        }
+        time += 0.01;
+        late -= 1;
+        let (x, y) = g.ball();
+        let near = y > 14.9 && y < 16.6 && g.velocity().1 > -1.0;
+        if near && skill == 2 && late < -40 {
+            late = rng.below(9) as i32;
+        }
+        let slow = g.velocity().0.hypot(g.velocity().1);
+        let side = if x < 4.6 { Side::Left } else { Side::Right };
+        let mut go = near && skill > 0 && (skill != 2 || late <= 0) && (2.9..6.3).contains(&x);
+        if skill == 3 {
+            // Hold a ball that's slow enough until it settles. Then let it roll for a while, and flip.
+            if roll > 0.0 {
+                roll -= 0.01;
+                go = roll <= 0.0;
+            } else if y > 13.5 && y < 16.0 && (1.6..7.6).contains(&x) && slow < 9.0 {
+                go = true;
+                held = if slow < 0.3 { held + 0.01 } else { 0.0 };
+                if held > 0.1 {
+                    (go, held) = (false, 0.0);
+                    roll = 0.56 + rng.below(17) as f64 / 100.0;
                 }
-                let go = near && (skill == 1 || late <= 0);
-                g.flip(Side::Left, go && (2.9..4.6).contains(&x));
-                g.flip(Side::Right, go && (4.6..6.3).contains(&x));
-            }
-            for e in g.advance(0.01) {
-                match e {
-                    Event::Lost => return (time, bumps, slings),
-                    Event::Bumper(_) => bumps += 1,
-                    Event::Sling(_) => slings += 1,
-                    Event::Knock(_) => {}
-                }
-            }
-            // It didn't make it out of the lane.
-            if g.waiting() {
-                g.launch(1.0);
             }
         }
-        (time, bumps, slings)
-    };
-    (worker * BALLS..(worker + 1) * BALLS).map(ball).collect()
+        g.flip(Side::Left, go && side == Side::Left);
+        g.flip(Side::Right, go && side == Side::Right);
+        events.extend(g.advance(0.01).iter().map(|e: &Event| e.what));
+    }
+    Played { seconds: time, points: g.tally().points.into(), run: g.tally().best_run.into(), events }
 }

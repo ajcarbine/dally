@@ -2,14 +2,17 @@ import "./pinball.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { play } from "../sound";
+import { drawing, TABLES } from "../tables";
+import { playHit, type Hit, type TableSound } from "../tables/sounds";
 import { bindOptions, loadOptions, optionsHtml, store } from "../ui";
 import { Pinball, randomSeed } from "../wasm";
 
-// The first step of issue 67: one plain table, to get the feel right. There are no points yet,
-// and a lost ball only goes back to the plunger.
+// No record of past games: only the one in play on each table is saved, with its points.
 
+/** The game that's open, whichever table it's on. The rest are under this and their table's number. */
 const SAVE_KEY = "dally.pinball.v1";
+/** The table to open with nothing saved. */
+const FIRST_TABLE = 1;
 const OPTIONS_KEY = "dally.pinball.options";
 
 // As in the Rust core. Lengths are in tenths of the table's width.
@@ -41,6 +44,46 @@ const EASE = 1000;
 const SAVE_EVERY = 2000;
 /** The slowest that running into a wall makes a sound. */
 const LOUD_KNOCK = 9;
+/** The speed of a hit that's as loud as they get. */
+const HARDEST = 24;
+/** For the first ramp, as in the Rust core. */
+const RAMP_POINTS = 1000;
+/** How often a spark is heard while everything scores more, on average, in seconds. */
+const SPARKS = 0.6;
+/** As a game starts. */
+const BALLS = 3;
+/** The least points that are shown where they're made. */
+const SHOWN_POINTS = 1000;
+/** How far apart they are, across and down. */
+const GAIN_SIZE = [2, 1.4];
+/** A finger that goes this far this soon nudges the table. In pixels and milliseconds. */
+const FLICK = { far: 36, soon: 130 };
+
+/** What can happen, in the Rust core's order. */
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra }
+/** What a job's step can ask for. Any past these are holes, in order. */
+const GOAL_BUMPER = 0;
+const GOAL_RAMP = 1;
+const GOAL_HOLE = 2;
+/** What points can be multiplied by. */
+const MULTIPLIERS = [2, 3, 4, 5];
+/** How far a ramp's rails are from its middle. */
+const RAIL = 0.31;
+/** How many of a ramp's points have a floor under them. */
+const RAMP_FLOOR = 34;
+/** Half the width of a tunnel's openings. */
+const SLOT = 0.29;
+const PORTHOLE = 0.35;
+/** How far the shadow of a gate goes. */
+const GATE_SHADE = 0.29;
+/** The way shadows fall. The light is to the upper left of every table, and the drawings in tables/ match. */
+const FALLS = [0.6, 1];
+/** How far a wall's shadow goes, and how many copies of the wall fill it in. */
+const WALL_HEIGHT = 0.24;
+const CAST_STEPS = 6;
+/** The same for a flipper, and for what's fixed to a wall. */
+const FLIPPER_HEIGHT = 0.24;
+const PART_HEIGHT = 0.17;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -51,6 +94,7 @@ const OPTIONS = {
 const KEYS = [
   ["← / →", "Flippers"],
   ["↓ or Space", "Hold to pull the plunger, let go to launch"],
+  ["↑, A, or D", "Nudge up, left, or right"],
   ["Esc or P", "Pause or resume"],
 ];
 
@@ -69,24 +113,186 @@ const groups = (numbers: Float64Array, size: number) => Array.from({ length: num
 /** A length, as CSS. */
 const u = (n: number) => `${n * 10}cqw`;
 
+const arc = ([x, y, r, from, to]: number[]) => {
+  const end = (degrees: number) => `${x + r * Math.cos((degrees * Math.PI) / 180)} ${y + r * Math.sin((degrees * Math.PI) / 180)}`;
+  return `M${end(from)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${end(to)}`;
+};
+const line = ([ax, ay, bx, by]: number[]) => `M${ax} ${ay}L${bx} ${by}`;
+/** Where the shadow of something this high goes. */
+const cast = (height: number) => FALLS.map((n) => (n * height).toFixed(3)).join(" ");
+/** The CSS for something laid along a line: `x`, `y`, how long, how far it's turned, and where its shadow goes. */
+const along = (ends: number[]) => {
+  // Always from left to right, so nothing is upside down.
+  const [ax, ay, bx, by] = ends[0] > ends[2] ? [ends[2], ends[3], ends[0], ends[1]] : ends;
+  const turn = Math.atan2(by - ay, bx - ax);
+  // Its shadow turns with it, so it's turned back.
+  const [x, y] = FALLS.map((n) => n * PART_HEIGHT);
+  const falls = `--x:${u(x * Math.cos(turn) + y * Math.sin(turn))};--y:${u(y * Math.cos(turn) - x * Math.sin(turn))}`;
+  return `left:${u(ax)};top:${u(ay)};width:${u(Math.hypot(bx - ax, by - ay))};transform:rotate(${(turn * 180) / Math.PI}deg);${falls}`;
+};
+const box = (x: number, y: number, r: number) => `left:${u(x - r)};top:${u(y - r)};width:${u(2 * r)}`;
+
+/** A gate: a step down, with its shadow on the low side. A ball goes over it, and can't get back up. Walls have a shadow on both sides. */
+function gateHtml([ax, ay, bx, by]: number[], which: number, arcs: number[][]) {
+  const length = Math.hypot(bx - ax, by - ay);
+  const [outX, outY] = [(by - ay) / length, -(bx - ax) / length];
+  // The shadow runs along the walls it's between. Those are round if the gate points at their middle, and
+  // straight up or across otherwise.
+  const round = arcs.some(([x, y]) => Math.abs((x - ax) * outX + (y - ay) * outY) < 0.1);
+  const way = round ? [outX, outY] : Math.abs(outX) > Math.abs(outY) ? [Math.sign(outX), 0] : [0, Math.sign(outY)];
+  const [x, y] = way.map((n) => n * GATE_SHADE);
+  const deep = x * outX + y * outY;
+  return `<linearGradient id="pb-gate-${which}" gradientUnits="userSpaceOnUse" x1="${ax}" y1="${ay}" x2="${ax + outX * deep}" y2="${ay + outY * deep}"><stop/><stop offset="1" stop-opacity="0"/></linearGradient>
+    <path class="drop" fill="url(#pb-gate-${which})" d="M${ax} ${ay}L${bx} ${by}l${x} ${y}L${ax + x} ${ay + y}z"/><path class="gate" d="${line([ax, ay, bx, by])}"/>`;
+}
+
+/** Two marks pointing up, for where a ball is worth sending, or will be sent. */
+const chevrons = `<svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 6.5L6 2.5l4 4M2 12L6 8l4 4"/></svg>`;
+
+/** A point `by` to the side of one on a path. */
+function beside(points: number[][], i: number, by: number) {
+  const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(dx, dy);
+  return `${(points[i][0] - (dy / length) * by).toFixed(3)} ${(points[i][1] + (dx / length) * by).toFixed(3)}`;
+}
+/** Both sides of a path, all the way around. */
+const strip = (points: number[][], by: number) =>
+  `M${points.map((_, i) => beside(points, i, by)).join("L")}L${points.map((_, i) => beside(points, i, -by)).reverse().join("L")}z`;
+
+/** A ramp: its two rails, the ties between them, and a floor that's solid at its mouth and fades as it rises. */
+function rampHtml(points: number[][], which: number) {
+  const rail = (by: number) => points.map((_, i) => beside(points, i, by)).join("L");
+  const ties = points.map((_, i) => i).filter((i) => i % 8 === 4);
+  const [[x1, y1], [x2, y2]] = [points[0], points[RAMP_FLOOR]];
+  return `<linearGradient id="pb-rise-${which}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset=".55"/><stop offset="1" stop-opacity="0"/></linearGradient>
+    <path class="shadow" d="${strip(points, RAIL)}"/>
+    <path class="floor" fill="url(#pb-rise-${which})" d="${strip(points.slice(0, RAMP_FLOOR + 1), RAIL)}"/>
+    <path class="tie" d="${ties.map((i) => `M${beside(points, i, RAIL)}L${beside(points, i, -RAIL)}`).join("")}"/>
+    <path class="rail" d="M${rail(RAIL)}M${rail(-RAIL)}"/>`;
+}
+
+/** The openings in the table that a tunnel's ball shows through. It's open at both ends. */
+function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] }[]) {
+  const slots = tunnels.flatMap(({ points, openings }) => {
+    const far = [0];
+    points.slice(1).forEach(([x, y], i) => far.push(far[i] + Math.hypot(x - points[i][0], y - points[i][1])));
+    return openings.map(([from, to]) => ({ points: from === to ? [points[far.findIndex((f) => f >= from)]] : points.filter((_, i) => far[i] >= from && far[i] <= to), start: from === 0, end: to >= far[far.length - 1] }));
+  });
+  const outline = (slot: (typeof slots)[0], past = 0) => {
+    const { points, start, end } = slot;
+    const last = points.length - 1;
+    if (!last) return `M${points[0][0] - PORTHOLE} ${points[0][1]}a${PORTHOLE} ${PORTHOLE} 0 0 0 ${2 * PORTHOLE} 0a${PORTHOLE} ${PORTHOLE} 0 0 0 ${-2 * PORTHOLE} 0z`;
+    const beyond = ([x, y]: number[], [px, py]: number[]) => [x + ((x - px) / Math.hypot(x - px, y - py)) * past, y + ((y - py) / Math.hypot(x - px, y - py)) * past];
+    const all = [...(start && past ? [beyond(points[0], points[3])] : []), ...points, ...(end && past ? [beyond(points[last], points[last - 3])] : [])];
+    const side = (by: number) => all.map((_, i) => beside(all, i, by));
+    const cap = (open: boolean) => (open ? "L" : `A${SLOT} ${SLOT} 0 0 0 `);
+    return `M${side(SLOT).join("L")}${cap(end)}${side(-SLOT).reverse().join("L")}${cap(start)}${side(SLOT)[0]}`;
+  };
+  const shades = slots.map((slot, i) => {
+    const [out, into] = slot.start ? [slot.points[0], slot.points[slot.points.length - 1]] : [slot.points[slot.points.length - 1], slot.points[0]];
+    return slot.start || slot.end
+      ? `<linearGradient id="pb-shade-${i}" gradientUnits="userSpaceOnUse" x1="${out[0]}" y1="${out[1]}" x2="${into[0]}" y2="${into[1]}"><stop stop-opacity="0"/><stop offset=".6"/></linearGradient>`
+      : "";
+  });
+  return `<svg class="pb-slots" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
+      <defs>${shades.join("")}<clipPath id="pb-openings" clipPathUnits="objectBoundingBox"><path transform="scale(${1 / WIDTH} ${1 / HEIGHT})" d="${slots.map((s) => outline(s, 0.4)).join("")}"/></clipPath></defs>
+      ${slots.map((s, i) => `<path d="${outline(s)}"${shades[i] && ` fill="url(#pb-shade-${i})"`}/>`).join("")}</svg>
+    <div class="pb-below"><i></i></div>
+    <svg class="pb-rims" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${slots
+      .map((s) => {
+        const d = outline(s);
+        // The side that a ball goes in or out of has no rim.
+        if (!s.start && !s.end) return `<path d="${d}"/>`;
+        const side = (by: number) => s.points.map((_, i) => beside(s.points, i, by));
+        const [near, off] = [side(SLOT), side(-SLOT)];
+        return s.start ? `<path d="M${near.join("L")}A${SLOT} ${SLOT} 0 0 0 ${off.reverse().join("L")}"/>` : `<path d="M${near.reverse().join("L")}A${SLOT} ${SLOT} 0 0 1 ${off.join("L")}"/>`;
+      })
+      .join("")}</svg>`;
+}
+
+/** Everything on the table, in the order it's stacked. */
+function boardHtml(game: Pinball) {
+  const slings = groups(game.slings(), 6);
+  const { id, arrows, jobs, tunnels } = TABLES[game.table];
+  const ramps = Array.from({ length: game.ramps }, (_, i) => groups(game.ramp(i), 2));
+  // Where to send the ball for a job: in front of each ramp, and wherever the table says for the holes.
+  const goals = [
+    ...ramps.map(([[x, y], [nx, ny]]) => {
+      const length = Math.hypot(nx - x, ny - y);
+      const way = [(nx - x) / length, (ny - y) / length];
+      return [GOAL_RAMP, x - way[0] * 0.75, y - way[1] * 0.75, (Math.atan2(way[0], -way[1]) * 180) / Math.PI];
+    }),
+    ...arrows.map(([x, y], i) => [GOAL_HOLE + i, x, y, 0]),
+  ];
+  const { symbols, art } = drawing(id);
+  const pieces = jobs.map((j, i) => art(`piece-${i}`, `<svg viewBox="0 0 48 48"><path d="${j.shape}"/></svg>`, "0 0 48 48"));
+  const lines = groups(game.lines(), 4).map(line).join("") + groups(game.arcs(), 5).map(arc).join("");
+  const edges = lines + slings.map(([ax, ay, bx, by, cx, cy]) => `M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z`).join("");
+  return `${symbols}
+    ${art("floor", "", `0 0 ${WIDTH} ${HEIGHT}`)}
+    <div class="pb-heat">${art("heat", "", `0 0 ${WIDTH} ${HEIGHT}`)}</div>
+    <svg class="pb-shades" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
+      <linearGradient id="pb-lamp" x1="0" y1="0" x2=".7" y2="1"><stop class="near"/><stop class="mid" offset=".45"/><stop class="far" offset="1"/></linearGradient>
+      <path class="lamp" d="M0 0H${WIDTH}V${HEIGHT}H0z"/>
+      <g class="cast">${Array.from({ length: CAST_STEPS }, (_, i) => `<path transform="translate(${cast((WALL_HEIGHT * (i + 1)) / CAST_STEPS)})" d="${edges}"/>`).join("")}</g>
+    </svg>
+    ${groups(game.drops(), 4).map((l) => `<div class="pb-cast target" style="${along(l)}"></div>`).join("")}
+    ${groups(game.spinners(), 4).map((l) => `<div class="pb-cast" style="${along(l)}"></div>`).join("")}
+    ${tunnelHtml(ramps.flatMap((points, i) => (tunnels[i] ? [{ points, openings: tunnels[i] }] : [])))}
+    ${groups(game.bellows(), 2)
+      .map(([x, y]) => `<div class="pb-bellows" style="left:${u(x)};top:${u(y)};--way:${x < WIDTH / 2 ? 1 : -1}">
+        <div class="pb-air">${chevrons}</div><div class="pb-bag"><i></i>${art("bag", "", "0 0 66 120")}</div>${art("cap", "", "0 0 66 120")}${art("base", "", "0 0 66 120")}</div>`)
+      .join("")}
+    <svg class="pb-table" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
+      ${groups(game.gates(), 4).map((gate, i) => gateHtml(gate, i, groups(game.arcs(), 5))).join("")}
+      ${slings.map(([ax, ay, bx, by, cx, cy]) => `<path class="sling" d="M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z"/>`).join("")}
+      <path class="wall" d="${lines}"/>
+      <path class="edge" transform="translate(-.027 -.035)" d="${edges}"/>
+    </svg>
+    ${groups(game.lanes(), 4).map((l) => `<div class="pb-lane" style="${along(l)}">${chevrons}</div>`).join("")}
+    ${goals.map(([goal, x, y, turn]) => `<div class="pb-goal" data-goal="${goal}" style="${box(x, y, 0.3)};rotate:${turn}deg"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2L11 10.6H1z"/></svg></div>`).join("")}
+    ${groups(game.rolls(), 3).map(([x, y]) => `<div class="pb-roll" style="${box(x, y, 0.2)}"><i></i></div>`).join("")}
+    ${groups(game.holes(), 2).map(([x, y], i) => `<div class="pb-hole" style="${box(x, y, 0.36)}"><div>${art(`hole-${i}`, "<i></i>")}</div></div>`).join("")}
+    <div class="pb-job" aria-hidden="true"><p></p>${pieces.map((p) => `<div>${p}</div>`).join("")}</div>
+    ${jobs.length ? `<div class="pb-made" aria-hidden="true">${pieces.join("")}</div>` : ""}
+    ${game.lights().length ? `<div class="pb-next" aria-hidden="true">${MULTIPLIERS.map((n) => `<b>×${n}</b>`).join("")}</div>` : ""}
+    ${groups(game.drops(), 4).map((l) => `<div class="pb-target" style="${along(l)}"><i></i></div>`).join("")}
+    ${slings.map((l) => `<div class="pb-kicker" style="${along(l)}"><i></i></div>`).join("")}
+    ${groups(game.bumpers(), 3)
+      .map(([x, y, r], i) => `<div class="pb-bumper" style="${box(x, y, r)}"><div>${art(`bumper-${i}`, "<i></i>")}<span><b></b><b></b><b></b></span></div></div>`)
+      .join("")}
+    ${groups(game.lights(), 3)
+      .map(([x, y, r], i) => `<div class="pb-light" style="${box(x, y, r)}"><div>${art(`light-${i}`, "<i></i>")}<span>${art(`lit-${i}`, "<b></b>")}</span></div></div>`)
+      .join("")}
+    ${groups(game.spinners(), 4).map((l) => `<div class="pb-spinner" style="${along(l)}"><i></i></div>`).join("")}
+    <div class="pb-plunger"><i></i></div>
+    <div class="pb-hint" aria-hidden="true"><svg viewBox="0 0 12 16"><path d="M6 1.5V14M1.5 9.5L6 14l4.5-4.5"/></svg></div>
+    <div class="pb-nudges" aria-hidden="true"><i></i><i></i></div>
+    <div class="pb-grace" aria-hidden="true">${icons.undo}</div>
+    ${groups(game.flippers(), 3)
+      .map(([x, y]) => `<svg class="pb-flipper-cast" style="left:${u(x)};top:${u(y)}" viewBox="0 0 1 1" aria-hidden="true"><path d="${flipperPath}"/></svg>`)
+      .join("")}
+    ${groups(game.flippers(), 3)
+      .map(([x, y]) => `<svg class="pb-flipper" style="left:${u(x)};top:${u(y)}" viewBox="0 0 1 1" aria-hidden="true"><path d="${flipperPath}"/><circle r="0.11"/></svg>`)
+      .join("")}
+    <div class="pb-ball"></div>
+    <svg class="pb-ramps" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${ramps.map((points, i) => (tunnels[i] ? "" : rampHtml(points, i))).join("")}</svg>
+    <div class="pb-gains" aria-hidden="true"></div>
+    <div class="pb-veil"><span>${icons.play}</span></div>
+    <div class="pb-over"></div>`;
+}
+
 export function mountPinball(root: HTMLElement): () => void {
-  const saved = (() => {
+  const load = (key: string, table?: number) => {
     try {
-      return Pinball.load(fromB64(localStorage.getItem(SAVE_KEY) ?? ""));
+      const saved = Pinball.load(fromB64(localStorage.getItem(key) ?? ""));
+      return table === undefined || saved?.table === table ? saved : undefined;
     } catch {
       return undefined;
     }
-  })();
-  const game = saved ?? new Pinball(...randomSeed());
-
-  /* ---------- Table ---------- */
-  const arc = ([x, y, r, from, to]: number[]) => {
-    const end = (degrees: number) => `${x + r * Math.cos((degrees * Math.PI) / 180)} ${y + r * Math.sin((degrees * Math.PI) / 180)}`;
-    return `M${end(from)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${end(to)}`;
   };
-  const line = ([ax, ay, bx, by]: number[]) => `M${ax} ${ay}L${bx} ${by}`;
-  const flippers = groups(game.flippers(), 3);
-  const slings = groups(game.slings(), 6);
+  let game = load(SAVE_KEY) ?? new Pinball(FIRST_TABLE, ...randomSeed());
 
   root.innerHTML = `
     <main class="screen game pinball">
@@ -98,30 +304,26 @@ export function mountPinball(root: HTMLElement): () => void {
         ${appearanceButton}
       </div>
       <div class="pb-play">
-        <div class="pb-board" role="application" tabindex="0" aria-label="Pinball table">
-          <svg class="pb-table" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
-            <path class="gate" d="${groups(game.gates(), 4).map(line).join("")}"/>
-            ${slings.map(([ax, ay, bx, by, cx, cy]) => `<path class="sling" d="M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z"/>`).join("")}
-            <path class="wall" d="${groups(game.lines(), 4).map(line).join("")}${groups(game.arcs(), 5).map(arc).join("")}"/>
-          </svg>
-          ${slings
-            .map(([ax, ay, bx, by]) => {
-              const turn = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
-              return `<div class="pb-kicker" style="left:${u(ax)};top:${u(ay)};width:${u(Math.hypot(bx - ax, by - ay))};transform:rotate(${turn}deg)"><i></i></div>`;
-            })
-            .join("")}
-          ${groups(game.bumpers(), 3)
-            .map(([x, y, r]) => `<div class="pb-bumper" style="left:${u(x - r)};top:${u(y - r)};width:${u(2 * r)}"><i></i></div>`)
-            .join("")}
-          <div class="pb-plunger"><i></i></div>
-          <div class="pb-hint" aria-hidden="true"><svg viewBox="0 0 12 16"><path d="M6 1.5V14M1.5 9.5L6 14l4.5-4.5"/></svg></div>
-          ${flippers.map(([x, y]) => `<svg class="pb-flipper" style="left:${u(x)};top:${u(y)}" viewBox="0 0 1 1" aria-hidden="true"><path d="${flipperPath}"/></svg>`).join("")}
-          <div class="pb-ball"></div>
-          <div class="pb-veil"><span>${icons.play}</span></div>
+        <div class="pb-cabinet">
+          <div class="pb-status">
+            <p class="pb-points"></p>
+            <p class="pb-times"></p>
+            <button class="btn" data-act="restore" hidden>Restore last game</button>
+            <p class="pb-balls" role="img"></p>
+          </div>
+          <div class="pb-board" role="application" tabindex="0" aria-label="Pinball table"></div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
-      ${optionsHtml(OPTIONS, "", KEYS)}
+      ${optionsHtml(
+        OPTIONS,
+        `<button class="btn" data-act="restart">Start over</button>
+        <div class="segmented" role="group" aria-label="Table">${TABLES.map((t, i) => ({ ...t, i }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(({ name, i }) => `<button data-table="${i}">${name}</button>`)
+          .join("")}</div>`,
+        KEYS,
+      )}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -129,41 +331,176 @@ export function mountPinball(root: HTMLElement): () => void {
   const screen = $(".pinball");
   const area = $(".pb-play");
   const board = $(".pb-board");
-  const ballEl = $(".pb-ball");
-  const plunger = $(".pb-plunger");
+  const cabinet = $(".pb-cabinet");
+  const pointsEl = $(".pb-points");
+  const timesEl = $(".pb-times");
+  const ballsEl = $(".pb-balls");
   const pauseBtn = $<HTMLButtonElement>(`[data-act="pause"]`);
+  const restartBtn = $<HTMLButtonElement>(`[data-act="restart"]`);
+  const restoreBtn = $<HTMLButtonElement>(`[data-act="restore"]`);
   const dialog = $<HTMLDialogElement>(".options");
-  const flipperEls = all(".pb-flipper");
-  const bumperEls = all(".pb-bumper i");
-  const kickerEls = all(".pb-kicker i");
   const announce = (text: string) => ($(".announce").textContent = text);
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
+
+  /** Everything on the table that changes. */
+  const find = () => ({
+    ball: $(".pb-ball"),
+    below: $(".pb-below i"),
+    plunger: $(".pb-plunger"),
+    heat: $(".pb-heat"),
+    gains: $(".pb-gains"),
+    flippers: all(".pb-flipper"),
+    casts: all(".pb-flipper-cast"),
+    targetCasts: all(".pb-cast.target"),
+    bumpers: all(".pb-bumper > div"),
+    kickers: all(".pb-kicker i"),
+    lights: all(".pb-light > div"),
+    targets: all(".pb-target"),
+    rolls: all(".pb-roll"),
+    holes: all(".pb-hole > div"),
+    goals: all(".pb-goal"),
+    job: $(".pb-job"),
+    pieces: all(".pb-job > div"),
+    made: all(".pb-made svg"),
+    next: all(".pb-next b"),
+    spinners: all(".pb-spinner i"),
+    lanes: all(".pb-lane svg"),
+    bellows: all(".pb-bellows"),
+    nudges: all(".pb-nudges i"),
+  });
+  let els: ReturnType<typeof find>;
+  /** Where each flipper turns, and 1 if it's on the right. */
+  let flippers: number[][] = [];
+  let lights: number[][] = [];
+  /** The last game, if it was left partway by starting over. */
+  let last: Uint8Array | undefined;
 
   /** Only while the ball is in motion: at rest, there's nothing to pause. */
   let paused = !game.waiting;
   /** How far back the plunger is, from 0 to 1. */
   let pull = 0;
 
+  /** Put a game's table on the screen. A ball in motion waits to be resumed. */
+  function show() {
+    board.innerHTML = boardHtml(game);
+    board.className = `pb-board ${TABLES[game.table].id}`;
+    els = find();
+    flippers = groups(game.flippers(), 3);
+    lights = groups(game.lights(), 3);
+    paused = !game.waiting;
+    pull = 0;
+    shown = -1;
+    asked = "";
+    paint();
+    persist();
+  }
+
+  /** The points last put on the screen. */
+  let shown = -1;
   /** Only what moves, so it can run every frame. */
   function place() {
     const [x, y] = game.ball();
-    ballEl.style.transform = `translate(${u(x)}, ${u(y)})`;
-    flipperEls.forEach((el, i) => {
+    const { riding, sunk } = game;
+    const below = riding !== undefined && riding in TABLES[game.table].tunnels;
+    const high = riding !== undefined && !below;
+    els.ball.style.transform = `translate(${u(x)}, ${u(y)}) scale(${high ? 1.12 : sunk ? 0.84 : 1})`;
+    els.ball.classList.toggle("high", high);
+    els.ball.classList.toggle("gone", below);
+    els.below.classList.toggle("on", below);
+    if (below) els.below.style.transform = `translate(${u(x)}, ${u(y)})`;
+    els.flippers.forEach((el, i) => {
       const right = flippers[i][2] === 1;
-      el.style.transform = `scaleX(${right ? -1 : 1}) rotate(${FLIPPER_REST - game.raised(right)}deg)`;
+      const turned = `scaleX(${right ? -1 : 1}) rotate(${FLIPPER_REST - game.raised(right)}deg)`;
+      el.style.transform = turned;
+      els.casts[i].style.transform = `translate(${FALLS.map((n) => u(n * FLIPPER_HEIGHT)).join()}) ${turned}`;
     });
-    plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
-    board.classList.toggle("ready", game.waiting && !pull);
+    if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = `scaleY(${reducedMotion() ? 1 : Math.cos(t * Math.PI).toFixed(3)})`));
+    els.plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
+    const { points, nudges, heat } = game;
+    if (heat) timesEl.style.setProperty("--left", heat.toFixed(3));
+    if (points !== shown) pointsEl.textContent = (shown = points).toLocaleString();
+    board.classList.toggle("nudged", nudges < els.nudges.length);
+    els.nudges.forEach((el, i) => el.classList.toggle("on", nudges >= i + 1));
+    board.classList.toggle("grace", game.grace && !game.waiting);
+    board.classList.toggle("ready", game.waiting && !game.over && !pull);
+  }
+
+  /** What only changes when something happens. */
+  function paintTable() {
+    const times = game.over ? 1 : game.times;
+    game.glow().forEach((lit, i) => {
+      els.lights[i].style.setProperty("--lit", String(lit));
+      els.lights[i].classList.toggle("on", lit === 1);
+    });
+    game.air().forEach((air, i) => {
+      els.bellows[i].classList.toggle("full", air === 1);
+      els.bellows[i].classList.toggle("blowing", air === 2);
+    });
+    const [down, rolled] = [game.down(), game.rolled()];
+    [els.targets, els.targetCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("down", down[i] === 1)));
+    els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
+    board.dataset.level = String(game.level);
+    paintJob();
+    board.classList.toggle("hot", times > 1);
+    els.next.forEach((el, i) => el.classList.toggle("on", times >= MULTIPLIERS[i]));
+    timesEl.textContent = times > 1 ? `×${times}` : "";
+    timesEl.classList.toggle("on", times > 1);
+  }
+
+  let asked = "";
+  /** What's being made, what to do to it next, and where. */
+  function paintJob() {
+    const task = game.over ? [] : [...game.task()];
+    const now = `${game.table} ${task}`;
+    if (now === asked) return;
+    asked = now;
+    const [job, step, , left, goal] = task;
+    const { steps } = TABLES[game.table];
+    els.goals.forEach((el) => el.classList.toggle("on", Number(el.dataset.goal) === goal));
+    board.classList.toggle("hammer", goal === GOAL_BUMPER);
+    els.job.hidden = !task.length;
+    if (!task.length) return;
+    // Once they've all been made, it's around again.
+    els.made.forEach((el, i) => {
+      el.classList.toggle("on", i < game.jobs);
+      el.classList.toggle("now", i === job);
+    });
+    els.job.classList.toggle("worked", step > 0);
+    els.pieces.forEach((el, i) => (el.hidden = i !== job));
+    els.job.querySelector("p")!.textContent = left > 1 ? `${steps[goal]} ${left}` : steps[goal];
   }
 
   function paint() {
+    const { over, balls, waiting } = game;
     board.classList.toggle("paused", paused);
+    board.classList.toggle("over", over);
     const [icon, label] = paused ? [icons.play, "Resume"] : [icons.pause, "Pause"];
-    pauseBtn.disabled = game.waiting;
+    pauseBtn.disabled = waiting;
     pauseBtn.innerHTML = icon;
     pauseBtn.title = `${label} (Esc)`;
     pauseBtn.setAttribute("aria-label", label);
+    const fresh = waiting && !game.points && balls === BALLS;
+    restartBtn.disabled = fresh;
+    restoreBtn.hidden = !(fresh && last);
+    ballsEl.innerHTML = "<i></i>".repeat(balls);
+    ballsEl.setAttribute("aria-label", `${balls} ${balls === 1 ? "ball" : "balls"}`);
+    all("[data-table]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.table) === game.table)));
+    if (over) summarize();
+    paintTable();
     place();
+  }
+
+  /** The game that's just been played. */
+  function summarize() {
+    const facts = [
+      ["Best ball", game.best_ball.toLocaleString()],
+      ["Longest run", `${game.best_run} ${game.best_run === 1 ? "hit" : "hits"}`],
+    ];
+    if (lights.length) facts.push([TABLES[game.table].lit, String(game.lit)]);
+    if (TABLES[game.table].jobs.length) facts.push([TABLES[game.table].made, String(game.jobs)]);
+    $(".pb-over").innerHTML = `<p>${game.points.toLocaleString()} <small>points</small></p>
+      <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      <button class="btn" data-act="again">Play again</button>`;
   }
 
   /** Something kicked the ball. It swells rather than lights up, so quick hits don't flash. */
@@ -171,33 +508,92 @@ export function mountPinball(root: HTMLElement): () => void {
     if (!reducedMotion()) el.animate([{ transform: to }, { transform: "none" }], { duration: 180, easing: "ease-out" });
   }
 
+  let gains: { el: HTMLElement; x: number; y: number }[] = [];
   let savedAt = 0;
   function persist() {
     savedAt = performance.now();
     store(SAVE_KEY, toB64(game.save()));
   }
 
+  /** The points something made, rising from where it is. They take the place of any that are in the way. */
+  function gain(points: number, x: number, y: number) {
+    if (!points) return;
+    gains = gains.filter((g) => {
+      const clear = Math.abs(g.x - x) > GAIN_SIZE[0] || Math.abs(g.y - y) > GAIN_SIZE[1];
+      if (!clear) g.el.remove();
+      return clear && g.el.isConnected;
+    });
+    const el = document.createElement("p");
+    el.textContent = `+${points.toLocaleString()}`;
+    el.style.left = u(Math.max(1.1, Math.min(8.1, x)));
+    el.style.top = u(y);
+    els.gains.append(el);
+    gains.push({ el, x, y });
+    const rise = reducedMotion() ? "none" : "translateY(-9cqw)";
+    el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0, transform: rise }], { duration: 900, easing: "ease-out" }).onfinish = () => el.remove();
+  }
+
+  /* ---------- Games ---------- */
+  function open(next: Pinball) {
+    game.free();
+    game = next;
+    show();
+    steer();
+  }
+  function restart() {
+    last = game.over ? undefined : game.save();
+    open(new Pinball(game.table, ...randomSeed()));
+    announce("Started over");
+  }
+  function restore() {
+    const old = last && Pinball.load(last);
+    last = undefined;
+    if (old) open(old);
+  }
+  /** Each table keeps its own game. */
+  function change(table: number) {
+    if (table === game.table) return;
+    store(`${SAVE_KEY}.${game.table}`, toB64(game.save()));
+    last = undefined;
+    open(load(`${SAVE_KEY}.${table}`, table) ?? new Pinball(table, ...randomSeed()));
+    announce(TABLES[table].name);
+  }
+
   /* ---------- Time ---------- */
   let frameId = 0;
-  let last = 0;
+  let lastFrame = 0;
   let resumedAt = -Infinity;
 
   /** Keep frames coming while something is in motion. */
   function wake() {
     if (!frameId && !paused && (!game.still || keyPull)) frameId = requestAnimationFrame(frame);
-    else if (!frameId) last = 0;
+    else if (!frameId) lastFrame = 0;
   }
 
   function frame(now: number) {
     frameId = 0;
-    const seconds = last ? Math.min((now - last) / 1000, LONGEST_FRAME) : 0;
-    last = now;
+    const seconds = lastFrame ? Math.min((now - lastFrame) / 1000, LONGEST_FRAME) : 0;
+    lastFrame = now;
     if (!paused) {
       if (keyPull && game.waiting) pull = Math.min(1, pull + seconds / KEY_PULL);
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const flying = !game.waiting;
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
-      for (let i = 0; i < events.length; i += 2) happened(events[i], events[i + 1]);
+      // One hit can score for several things. What the whole table made goes in the middle.
+      const made = [0, 0];
+      for (let i = 0; i < events.length; i += 4) {
+        const [what, which, hard, points] = events.subarray(i, i + 4);
+        happened(what, which, hard, points);
+        if (points >= SHOWN_POINTS) made[what === What.Hot || what === What.Job ? 1 : 0] += points;
+      }
+      const [x, y] = game.ball();
+      gain(made[0], x, y);
+      gain(made[1], 4.6, 12.7);
+      if (events.length || blowing) {
+        blowing = game.air().includes(2);
+        paintTable();
+      }
+      if (flying && game.heat && Math.random() < seconds / SPARKS) sound("burning");
       if (flying && game.waiting) returned();
       if (flying && now - savedAt > SAVE_EVERY) persist();
     }
@@ -205,18 +601,98 @@ export function mountPinball(root: HTMLElement): () => void {
     wake();
   }
 
-  function happened(what: number, which: number) {
-    if (what === 0) {
-      play("paddle", [1, 1.25, 1.5][which % 3]);
-      swell(bumperEls[which], "scale(1.22)");
-    } else if (what === 1) {
-      play("tap");
-      swell(kickerEls[which], "scaleY(2.6)");
-    } else if (what === 2) {
-      if (which > LOUD_KNOCK) play("note", 0.6);
-    } else {
-      play("lost");
-      announce("Ball lost");
+  /** The bellows are blowing, which ends without anything else happening. */
+  let blowing = false;
+
+  /** The two sounds a spinner makes in turn. */
+  let spins = 0;
+  const sound = (name: TableSound, hit?: Partial<Hit>) => playHit(TABLES[game.table].sounds, name, hit);
+
+  function happened(what: What, which: number, hard: number, points: number) {
+    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run };
+    switch (what) {
+      case What.Bumper:
+        sound("bumper", hit);
+        swell(els.bumpers[which], "scale(1.22)");
+        break;
+      case What.Sling:
+        sound("sling", hit);
+        swell(els.kickers[which], "scaleY(2.6)");
+        break;
+      case What.Knock:
+        if (hard > LOUD_KNOCK) sound("knock", hit);
+        break;
+      case What.Light:
+        sound("light", { ...hit, high: game.glow()[which] });
+        swell(els.lights[which], "scale(1.25)");
+        break;
+      case What.Drop:
+        sound("drop", hit);
+        break;
+      case What.Bank:
+        sound("bank", hit);
+        break;
+      case What.Roll:
+        sound("roll", hit);
+        break;
+      case What.Set:
+        sound("set", hit);
+        break;
+      case What.Caught:
+        sound("caught", hit);
+        swell(els.holes[which], "scale(1.3)");
+        break;
+      case What.Thrown:
+        sound("thrown", hit);
+        break;
+      case What.Climb:
+        sound("climb", hit);
+        break;
+      case What.Ramp:
+        sound("ramp", { ...hit, high: Math.round(points / (RAMP_POINTS * game.times)) });
+        break;
+      case What.Step: {
+        sound("step", hit);
+        const [, , , left, goal] = game.task();
+        announce(`${TABLES[game.table].steps[goal]}${left > 1 ? ` ${left}` : ""}`);
+        break;
+      }
+      case What.Job:
+        sound("job", hit);
+        swell(els.job, "scale(1.4)");
+        announce(`${TABLES[game.table].jobs[which].name} finished`);
+        break;
+      case What.Extra:
+        sound("extra");
+        paint();
+        announce(`Another ball. ${game.balls} left`);
+        break;
+      case What.Spin:
+        spins = 1 - spins;
+        sound("spin", { which: spins });
+        break;
+      case What.Lane:
+        sound("lane", hit);
+        swell(els.lanes[which], "translateY(-60%)");
+        break;
+      case What.Blown:
+        sound("blown", hit);
+        break;
+      case What.Hot:
+        sound("hot");
+        announce(`Everything scores ${game.times} times as much`);
+        break;
+      case What.Cooled:
+        sound("cooled");
+        break;
+      case What.Returned:
+        sound("returned");
+        announce("Ball returned");
+        break;
+      case What.Lost:
+        sound(game.over ? "over" : "lost");
+        announce(game.over ? `Game over. ${game.points.toLocaleString()} points` : `Ball lost. ${game.balls} left`);
+        break;
     }
   }
 
@@ -233,7 +709,8 @@ export function mountPinball(root: HTMLElement): () => void {
     const pulled = pull;
     pull = 0;
     if (pulled >= LEAST_PULL && game.launch(pulled)) {
-      play("shoot");
+      last = undefined;
+      sound("launch", { hard: pulled });
       paint();
     }
     place();
@@ -250,7 +727,7 @@ export function mountPinball(root: HTMLElement): () => void {
   function resume() {
     if (!paused) return;
     paused = false;
-    last = 0;
+    lastFrame = 0;
     resumedAt = performance.now();
     announce("Resumed");
     steer();
@@ -258,15 +735,25 @@ export function mountPinball(root: HTMLElement): () => void {
     wake();
   }
 
+  /** Push the table: -1 for left, 1 for right, and 0 for up. */
+  function nudge(way: number) {
+    if (paused || !game.nudge(way)) return;
+    sound("nudge");
+    const to = way ? `translateX(${1.6 * way}%)` : "translateY(-1%)";
+    if (!reducedMotion()) cabinet.animate([{ transform: "none" }, { transform: to, offset: 0.3 }, { transform: "none" }], { duration: 200, easing: "ease-out" });
+  }
+
   /* ---------- Flippers ---------- */
   // Each half of the screen is a flipper, with as many fingers as it takes. While the ball waits,
-  // dragging down pulls the plunger instead.
+  // dragging down pulls the plunger instead. While it's in motion, a flick nudges the table.
   interface Press {
     right: boolean;
     /** Where the pull is measured from. */
     from: number;
     y: number;
     pulling: boolean;
+    /** Where the finger was a moment ago, and when. None once it has flicked. */
+    lately?: { x: number; y: number; at: number };
   }
   const presses = new Map<number, Press>();
   const held = { ArrowLeft: false, ArrowRight: false };
@@ -277,7 +764,7 @@ export function mountPinball(root: HTMLElement): () => void {
   function steer() {
     [false, true].forEach((right, i) => {
       const now = held[right ? "ArrowRight" : "ArrowLeft"] || [...presses.values()].some((p) => p.right === right && !p.pulling);
-      if (now && !up[i]) play("stick");
+      if (now && !up[i]) sound("flip", { which: i });
       up[i] = now;
       game.flip(right, now);
     });
@@ -285,10 +772,10 @@ export function mountPinball(root: HTMLElement): () => void {
   }
 
   area.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || game.over || (e.target as Element).closest("button")) return;
     area.setPointerCapture(e.pointerId);
     const r = board.getBoundingClientRect();
-    presses.set(e.pointerId, { right: e.clientX > r.left + r.width / 2, from: e.clientY, y: e.clientY, pulling: false });
+    presses.set(e.pointerId, { right: e.clientX > r.left + r.width / 2, from: e.clientY, y: e.clientY, pulling: false, lately: { x: e.clientX, y: e.clientY, at: e.timeStamp } });
     if (paused) resume();
     else steer();
   });
@@ -296,7 +783,8 @@ export function mountPinball(root: HTMLElement): () => void {
     const press = presses.get(e.pointerId);
     if (!press) return;
     press.y = e.clientY;
-    if (!game.waiting || paused) return;
+    if (!game.waiting) return flick(press, e);
+    if (paused) return;
     const down = press.y - press.from - PULL_STARTS;
     if (!press.pulling && down > 0 && ![...presses.values()].some((p) => p.pulling)) {
       press.pulling = true;
@@ -306,6 +794,14 @@ export function mountPinball(root: HTMLElement): () => void {
     pull = Math.max(0, Math.min(1, down / ((PULL_LENGTH / WIDTH) * board.clientWidth)));
     if (!frameId) place();
   });
+  function flick(press: Press, e: PointerEvent) {
+    if (!press.lately) return;
+    if (e.timeStamp - press.lately.at > FLICK.soon) press.lately = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    const [x, y] = [e.clientX - press.lately.x, e.clientY - press.lately.y];
+    if (Math.hypot(x, y) < FLICK.far || y > Math.abs(x)) return;
+    press.lately = undefined;
+    nudge(Math.abs(x) > -y ? Math.sign(x) : 0);
+  }
   function release(e: PointerEvent) {
     const press = presses.get(e.pointerId);
     if (!presses.delete(e.pointerId) || paused) return;
@@ -324,6 +820,8 @@ export function mountPinball(root: HTMLElement): () => void {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
     if (target.closest("[data-appearance]")) return away();
+    const table = target.closest<HTMLElement>("[data-table]")?.dataset.table;
+    if (table) return change(Number(table));
     switch (target.closest<HTMLElement>("[data-act]")?.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options":
@@ -331,6 +829,12 @@ export function mountPinball(root: HTMLElement): () => void {
         dialog.showModal();
         break;
       case "close": dialog.close(); break;
+      case "restart":
+        dialog.close();
+        restart();
+        break;
+      case "again": restart(); break;
+      case "restore": restore(); break;
       case "pause": paused ? resume() : pause(); break;
     }
   });
@@ -342,15 +846,18 @@ export function mountPinball(root: HTMLElement): () => void {
     if (dialog.open || e.altKey || e.metaKey || e.ctrlKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === " " && (e.target as Element).closest?.("button")) return;
-    if (!["ArrowLeft", "ArrowRight", "ArrowDown", " ", "Escape", "p"].includes(k)) return;
+    if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "a", "d", " ", "Escape", "p"].includes(k)) return;
     e.preventDefault();
     if (e.repeat) return;
     if (k === "ArrowLeft" || k === "ArrowRight") {
       held[k] = true;
       if (paused) resume();
       else steer();
+    } else if (k === "ArrowUp" || k === "a" || k === "d") {
+      nudge(k === "a" ? -1 : k === "d" ? 1 : 0);
     } else if (k === "ArrowDown" || k === " ") {
       if (paused) return resume();
+      if (game.over) return restart();
       keyPull = game.waiting;
       wake();
     } else if (paused) resume();
@@ -384,7 +891,7 @@ export function mountPinball(root: HTMLElement): () => void {
   document.addEventListener("visibilitychange", onHidden);
 
   /* ---------- Start ---------- */
-  paint();
+  show();
   if (!paused) steer();
 
   return () => {

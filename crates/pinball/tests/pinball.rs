@@ -1,5 +1,6 @@
 use dally_pinball::game::{FLIPPER_LENGTH, FLIPPER_REST};
-use dally_pinball::{Event, Game, Side, Table, HEIGHT, RADIUS, THICK, WIDTH};
+use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES};
+use dally_pinball::{Event, Game, Goal, Side, Table, What, FORGE, HEIGHT, PLAIN, RADIUS, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -19,7 +20,7 @@ fn speed(g: &Game) -> f64 {
 
 /// A ball that has rolled down to a flipper that's held up.
 fn caught(side: Side) -> Game {
-    let mut g = Game::new(1);
+    let mut g = Game::new(PLAIN, 1);
     g.flip(side, true);
     wait(&mut g, 0.2);
     let x = if side == Side::Left { 1.2 } else { 8.0 };
@@ -30,15 +31,18 @@ fn caught(side: Side) -> Game {
 
 #[test]
 fn reads_tables() {
-    let t = Table::plain();
+    let t = &Table::all()[PLAIN];
     assert_eq!((t.bumpers.len(), t.slings.len(), t.gates.len()), (3, 2, 2));
     assert_eq!(t.flippers.iter().map(|f| f.side).collect::<Vec<_>>(), SIDES);
+    let t = &Table::all()[FORGE];
+    assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 7, 2));
+    assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
     let needed = "flipper 2 15\nlaunch 9 15\n";
     assert!(Table::parse(needed).is_some());
     for bad in ["", "flipper 2 15", "wall 1 2 3 4", "launch 9 15"] {
         assert!(Table::parse(bad).is_none(), "{bad:?}");
     }
-    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2", "gate a 2 3 4", "both", "both launch 9 15"] {
+    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1"] {
         assert!(Table::parse(&format!("{needed}{bad}")).is_none(), "{bad:?}");
     }
     let t = Table::parse(&format!("middle 4\n{needed}both arc 1 5 1 90 180")).unwrap();
@@ -51,7 +55,7 @@ fn reads_tables() {
 
 #[test]
 fn slow_screens_play_the_same_game() {
-    let mut fast = Game::new(5);
+    let mut fast = Game::new(PLAIN, 5);
     let mut slow = fast.clone();
     fast.launch(0.7);
     slow.launch(0.7);
@@ -69,7 +73,7 @@ fn slow_screens_play_the_same_game() {
 #[test]
 fn a_harder_pull_goes_further() {
     let top = |pull: f64| {
-        let mut g = Game::new(3);
+        let mut g = Game::new(PLAIN, 3);
         assert!(g.launch(pull));
         assert!(!g.launch(pull), "it's already gone");
         let mut top = HEIGHT;
@@ -88,13 +92,15 @@ fn a_harder_pull_goes_further() {
     // Any pull from a quarter up gets out.
     for pull in 5..=20 {
         for seed in 0..20 {
-            let mut g = Game::new(seed);
-            g.launch(pull as f64 / 20.0);
-            let out = (0..2000).any(|_| {
-                g.advance(MS);
-                g.ball().0 < 8.0
-            });
-            assert!(out, "{pull}");
+            for table in [PLAIN, FORGE] {
+                let mut g = Game::new(table, seed);
+                g.launch(pull as f64 / 20.0);
+                let out = (0..2000).any(|_| {
+                    g.advance(MS);
+                    g.ball().0 < 8.0
+                });
+                assert!(out, "{pull}");
+            }
         }
     }
 }
@@ -103,7 +109,7 @@ fn a_harder_pull_goes_further() {
 fn gates_go_one_way() {
     // Hard at the one over the lane, from the table's side of it.
     for step in 0..20 {
-        let mut g = Game::new(1);
+        let mut g = Game::new(PLAIN, 1);
         g.place((7.0, 1.0 + step as f64 * 0.05), (30.0, 12.0));
         for _ in 0..1500 {
             g.advance(MS);
@@ -165,13 +171,13 @@ fn the_fastest_ball_never_goes_through_a_flipper() {
     // Resting, held, and on its way up from every moment.
     for flip_at in (0..100).chain([10_000]) {
         for i in 0..20 {
-            let mut g = Game::new(1);
+            let mut g = Game::new(PLAIN, 1);
             g.place((2.9 + i as f64 * 0.05, 13.0), (0.0, 46.0));
             for ms in 0..120 {
                 if ms == flip_at {
                     g.flip(Side::Left, true);
                 }
-                let knocked = g.advance(MS).iter().any(|e| matches!(e, Event::Knock(_)));
+                let knocked = g.advance(MS).iter().any(|e| e.what == What::Knock);
                 met += u32::from(knocked);
                 // Until it's past the end, it can only be above.
                 let Some(under) = under(&g) else { break };
@@ -182,14 +188,18 @@ fn the_fastest_ball_never_goes_through_a_flipper() {
     assert!(met > 1000, "{met}");
 }
 
-/// Plays at random for a while: some of it careful, some of it only mashing.
-fn soak(seed: u64) {
+/// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
+fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
-    let mut g = Game::new(seed);
+    let mut g = Game::new(table, seed);
     let mashing = seed % 2 == 1;
     let (mut anchor, mut idle, mut out) = ((0.0, 0.0), 0.0, false);
-    let mut bumped = 0;
+    let mut all = Vec::new();
+    let mut riding = 0.0;
     for ms in 0..240_000 {
+        if g.over() {
+            g = Game::new(table, seed + ms);
+        }
         if g.waiting() {
             g.launch(rng.below(1001) as f64 / 1000.0);
             out = false;
@@ -205,10 +215,20 @@ fn soak(seed: u64) {
                     g.flip(side, y > 14.7 && y < 16.7 && near.contains(&x) && rng.below(5) > 0);
                 }
             }
+            if rng.below(100) == 0 {
+                g.nudge(rng.below(3) as i8 - 1);
+            }
         }
         let was = g.ball();
+        let (before, balls) = (g.tally(), g.balls());
         let events = g.advance(MS);
-        bumped += events.iter().filter(|e| matches!(e, Event::Bumper(_))).count();
+        let made: u32 = events.iter().map(|e| e.points).sum();
+        assert_eq!(g.tally().points, before.points + made, "every point is for something");
+        let lost = events.iter().filter(|e| e.what == What::Lost).count();
+        let extra = events.iter().filter(|e| e.what == What::Extra).count();
+        assert_eq!(usize::from(balls) + extra, usize::from(g.balls()) + lost);
+        assert!(g.balls() <= MOST_BALLS);
+        all.extend(events);
         if g.waiting() {
             continue;
         }
@@ -216,8 +236,11 @@ fn soak(seed: u64) {
         assert!((x - was.0).hypot(y - was.1) < 0.3, "jumped from {was:?} to {:?}", (x, y));
         assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
         assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
-        assert!(g.buried() < 0.08, "{} deep at {x} {y}", g.buried());
+        assert!(g.on_ramp().is_some() || g.buried() < 0.08, "{} deep at {x} {y}", g.buried());
         assert!(speed(&g) < 60.0);
+        // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
+        riding = if g.on_ramp().is_some() || g.in_hole().is_some() { riding + MS } else { 0.0 };
+        assert!(riding < 4.0, "held at {x} {y}");
         out |= x < 8.0;
         assert!(!out || x < 9.2 || y < 2.5, "back in the lane at {x} {y}");
 
@@ -228,26 +251,343 @@ fn soak(seed: u64) {
         idle += MS;
         assert!(idle < 5.0, "stuck at {x} {y}");
     }
-    assert!(bumped > 0);
+    all
 }
 
-/// Several tests, so they run side by side.
-fn soak_all(seeds: std::ops::Range<u64>) {
-    let games: Vec<_> = seeds.map(|s| thread::spawn(move || soak(s))).collect();
-    games.into_iter().for_each(|g| g.join().unwrap());
+/// Several tests, so they run side by side. Between them, everything on the table gets hit.
+fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
+    let games: Vec<_> = seeds.map(|s| thread::spawn(move || soak(table, s))).collect();
+    let all: Vec<Event> = games.into_iter().flat_map(|g| g.join().unwrap()).collect();
+    let t = &Table::all()[table];
+    let parts = [
+        (What::Bumper, t.bumpers.len()),
+        (What::Sling, t.slings.len()),
+        (What::Light, t.lights.len()),
+        (What::Roll, t.rolls.len()),
+        (What::Set, if t.rolls.is_empty() { 0 } else { 2 }),
+        (What::Caught, t.holes.len()),
+        (What::Thrown, t.holes.len()),
+        (What::Climb, t.ramps.len()),
+        (What::Ramp, t.ramps.len()),
+        (What::Step, t.jobs.len().min(1)),
+        (What::Spin, t.spinners.len()),
+        (What::Lane, t.lanes.len()),
+        (What::Blown, t.bellows.len()),
+    ];
+    // Whichever of a bank goes down last counts for the bank instead.
+    for which in 0..t.drops.len() {
+        assert!(all.iter().any(|e| matches!(e.what, What::Drop | What::Bank) && e.which == which), "drop {which}");
+    }
+    for (what, count) in parts {
+        for which in 0..count {
+            assert!(all.iter().any(|e| e.what == what && e.which == which), "{what:?} {which}");
+        }
+    }
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck() {
-    soak_all(0..8);
+    soak_all(PLAIN, 0..8);
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck_in_more_games() {
-    soak_all(8..16);
+    soak_all(PLAIN, 8..16);
+}
+#[test]
+fn nothing_goes_through_or_gets_stuck_in_the_forge() {
+    soak_all(FORGE, 0..8);
+}
+#[test]
+fn nothing_goes_through_or_gets_stuck_in_the_forge_in_more_games() {
+    soak_all(FORGE, 8..20);
+}
+
+/// Bounce the ball straight into a light until it counts.
+fn hit(g: &mut Game, light: usize) -> Vec<Event> {
+    let light_at = g.table().lights[light];
+    // They hang down, so from below.
+    g.place((light_at.at.0, light_at.at.1 + light_at.r + RADIUS + 0.05), (0.0, -8.0));
+    for _ in 0..50 {
+        let events = g.advance(MS);
+        if events.iter().any(|e| e.what == What::Light) {
+            return events;
+        }
+    }
+    panic!("missed light {light}");
+}
+
+fn has(events: &[Event], what: What) -> bool {
+    events.iter().any(|e| e.what == what)
+}
+
+#[test]
+fn lighting_them_all_makes_everything_score_more_for_a_while() {
+    let mut g = Game::new(FORGE, 1);
+    for round in 1..=5 {
+        // It takes one more hit each time, up to three.
+        for turn in 1..=round.min(3) {
+            assert_eq!(g.times(), 1);
+            for light in 0..5 {
+                let events = hit(&mut g, light);
+                assert_eq!(events.iter().find(|e| e.what == What::Light).unwrap().points, 500);
+                let lit = g.lights().nth(light).unwrap();
+                assert_eq!(lit == 1.0, turn == round.min(3), "{lit}");
+                assert_eq!(has(&events, What::Hot), light == 4 && turn == round.min(3));
+            }
+        }
+        assert_eq!(g.times(), (round + 1).min(5));
+        assert_eq!((g.tally().hot, g.heat() > 0.99), (round, true));
+        assert!(g.lights().all(|l| l == 1.0));
+        assert_eq!(hit(&mut g, 0)[0].points, 100 * g.times(), "it's lit already");
+        // The time only passes while the ball is in play.
+        for _ in 0..(HOT / MS) as usize {
+            g.place((4.6, 12.0), (0.0, 0.0));
+            if has(&g.advance(MS), What::Cooled) {
+                break;
+            }
+        }
+        assert_eq!((g.times(), g.lights().sum::<f64>()), (1, 0.0));
+    }
+}
+
+/// Let the ball fall into the bellows on the left, and see how high it gets.
+fn fall(g: &mut Game) -> (f64, bool) {
+    g.place((0.4, 13.0), (0.0, 4.0));
+    let (mut top, mut blown) = (HEIGHT, false);
+    for _ in 0..3000 {
+        blown |= has(&g.advance(MS), What::Blown);
+        if g.waiting() {
+            break;
+        }
+        if blown {
+            top = top.min(g.ball().1);
+        }
+    }
+    (top, blown)
+}
+
+#[test]
+fn full_bellows_blow_a_ball_back_up() {
+    let mut g = Game::new(FORGE, 1);
+    let (top, blown) = fall(&mut g);
+    assert!(blown && top < 1.0 && !g.waiting(), "over the top of the table: {top}");
+    assert_eq!(g.bellows().next(), Some((false, false)));
+    assert!(!fall(&mut g).1 && g.balls() == BALLS - 1, "they're empty now");
+    assert!(g.bellows().all(|b| b.0), "each ball starts with them full");
+    fall(&mut g);
+    // Knocking down a bank fills the ones on its side.
+    assert!(!g.bellows().next().unwrap().0);
+    for i in [0, 2, 4] {
+        assert_eq!(g.bellows().next(), Some((false, false)));
+        shoot_drop(&mut g, i);
+    }
+    assert_eq!(g.bellows().next(), Some((true, false)));
+}
+
+/// Send the ball straight into a target on the left.
+fn shoot_drop(g: &mut Game, i: usize) -> Vec<Event> {
+    let (a, b) = g.table().drops[i].line;
+    g.place((a.0 + 0.4, (a.1 + b.1) / 2.0), (-8.0, 0.0));
+    (0..60).flat_map(|_| g.advance(MS)).filter(|e| matches!(e.what, What::Drop | What::Bank)).collect()
+}
+
+#[test]
+fn targets_go_down_and_come_back_up() {
+    let mut g = Game::new(FORGE, 1);
+    let left: Vec<usize> = (0..6).filter(|&i| g.table().drops[i].bank == 0).collect();
+    for (n, &i) in left.iter().enumerate() {
+        let events = shoot_drop(&mut g, i);
+        assert_eq!(events.iter().map(|e| (e.what, e.which)).collect::<Vec<_>>(), [(if n == 2 { What::Bank } else { What::Drop }, i)]);
+        assert!(g.down()[i]);
+        assert!(shoot_drop(&mut g, i).is_empty(), "it's down already");
+    }
+    // Not while the ball is where they'd be.
+    for _ in 0..3000 {
+        g.place((1.4, 11.0), (0.0, 0.0));
+        g.advance(MS);
+    }
+    assert!(left.iter().all(|&i| g.down()[i]));
+    g.place((4.6, 11.0), (0.0, 0.0));
+    g.advance(MS * 2.0);
+    assert!(g.down().iter().all(|d| !d));
+}
+
+/// Straight into a ramp's mouth, and what happens until it's back on the table.
+fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
+    let (mouth, way) = g.table().ramps[ramp].at(0.0);
+    g.place((mouth.0 - way.0 * 0.1, mouth.1 - way.1 * 0.1), (way.0 * speed, way.1 * speed));
+    let mut all = Vec::new();
+    for _ in 0..5000 {
+        let was = g.on_ramp();
+        all.extend(g.advance(MS));
+        if was.is_some() && g.on_ramp().is_none() {
+            return all;
+        }
+    }
+    panic!("still on it");
+}
+
+#[test]
+fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
+    for ramp in 0..2 {
+        let mut g = Game::new(FORGE, 1);
+        let events = ride(&mut g, ramp, 8.0);
+        assert!(has(&events, What::Climb) && !has(&events, What::Ramp));
+        assert!(g.ball().1 > 8.0 && g.velocity().1 > 0.0, "back out of its mouth");
+        // Each one soon after the last is worth more.
+        for n in [1, 2, 3, 4, 5, 5] {
+            let events = ride(&mut g, ramp, 16.0);
+            assert_eq!(events.iter().find(|e| e.what == What::Ramp).unwrap().points, 1000 * n);
+            let end = *g.table().ramps[ramp].path.last().unwrap();
+            assert!((g.ball().0 - end.0).hypot(g.ball().1 - end.1) < 0.1);
+            assert!(g.buried() < 0.01, "it's let down where there's room");
+        }
+    }
+}
+
+/// Into a hole, and out again.
+fn drop_in(g: &mut Game, hole: usize) -> Vec<Event> {
+    let at = g.table().holes[hole].at;
+    g.place((at.0, at.1 + 0.3), (0.0, -3.0));
+    let mut all = Vec::new();
+    for _ in 0..1500 {
+        all.extend(g.advance(MS));
+        assert!(g.in_hole().is_none() || !g.nudge(0), "it can't be nudged there");
+        if has(&all, What::Thrown) {
+            return all;
+        }
+    }
+    panic!("it never came out");
+}
+
+#[test]
+fn holes_hold_the_ball_and_throw_it_out() {
+    for hole in 0..2 {
+        let mut g = Game::new(FORGE, 1);
+        let events = drop_in(&mut g, hole);
+        assert_eq!(events.iter().filter(|e| e.what == What::Caught).count(), 1);
+        let from = g.ball();
+        wait(&mut g, 0.3);
+        assert!(g.in_hole().is_none() && g.ball().1 > from.1 + 0.5, "it doesn't fall back in");
+    }
+}
+
+#[test]
+fn flippers_move_the_lights_in_lanes() {
+    let mut g = Game::new(FORGE, 1);
+    let roll = |g: &mut Game, i: usize| {
+        let (x, y) = g.table().rolls[i].at;
+        g.place((x, y - 0.4), (0.0, 5.0));
+        (0..60).flat_map(|_| g.advance(MS)).filter(|e| matches!(e.what, What::Roll | What::Set)).collect::<Vec<_>>()
+    };
+    for level in 1..=MOST_LEVEL + 1 {
+        roll(&mut g, 0);
+        assert_eq!(g.rolled()[..3], [true, false, false]);
+        g.flip(Side::Right, true);
+        assert_eq!(g.rolled()[..3], [false, true, false]);
+        g.flip(Side::Left, true);
+        g.flip(Side::Left, false);
+        g.flip(Side::Left, true);
+        assert_eq!(g.rolled()[..3], [false, false, true], "around the end");
+        g.flip(Side::Left, false);
+        g.flip(Side::Right, false);
+        roll(&mut g, 0);
+        assert_eq!(roll(&mut g, 1)[0].what, What::Set);
+        assert_eq!((g.level(), g.rolled()[..3].contains(&true)), (level.min(MOST_LEVEL), false));
+    }
+    // All of the ones at the bottom bring back the time in which a lost ball comes back.
+    assert!(!g.grace());
+    for i in 3..7 {
+        assert!(!g.grace());
+        roll(&mut g, i);
+    }
+    assert!(g.grace());
+}
+
+#[test]
+fn jobs_go_step_by_step() {
+    let mut g = Game::new(FORGE, 1);
+    let jobs = &g.table().jobs;
+    for n in 0..jobs.len() * 2 {
+        let job = &jobs[n % jobs.len()];
+        for (step, &(goal, times)) in job.iter().enumerate() {
+            // The second time around, there's twice the hammering.
+            let times = if goal == Goal::Bumper && n >= jobs.len() { times * 2 } else { times };
+            for left in (1..=times).rev() {
+                let task = g.task().unwrap();
+                assert_eq!((task.job, task.step, task.goal, task.times, task.left), (n % jobs.len(), step, goal, times, left));
+                assert_eq!(Game::load(&g.save()).as_ref(), Some(&g));
+                let balls = g.balls();
+                let events = match goal {
+                    Goal::Hole(hole) => drop_in(&mut g, hole),
+                    Goal::Ramp => ride(&mut g, 1, 16.0),
+                    Goal::Bumper => {
+                        g.place((4.6, 4.0 - 0.55 - RADIUS + 0.01), (0.0, 1.0));
+                        g.advance(MS)
+                    }
+                };
+                let last = left == 1;
+                assert_eq!(has(&events, What::Step), last && step + 1 < job.len());
+                assert_eq!(has(&events, What::Job), last && step + 1 == job.len());
+                assert_eq!(g.balls() > balls, has(&events, What::Extra));
+            }
+        }
+        assert_eq!(g.tally().jobs as usize, n + 1);
+    }
+    assert_eq!(g.balls(), MOST_BALLS);
+}
+
+#[test]
+fn a_game_ends_with_the_last_ball() {
+    for table in [PLAIN, FORGE] {
+        let mut g = Game::new(table, 1);
+        let drain = |g: &mut Game| {
+            g.place((4.6, 16.8), (0.0, 5.0));
+            (0..1000).flat_map(|_| if g.waiting() { Vec::new() } else { g.advance(MS) }).collect::<Vec<_>>()
+        };
+        // Too soon after a launch, it comes back.
+        g.launch(1.0);
+        assert!(g.grace() && has(&drain(&mut g), What::Returned));
+        assert_eq!(g.balls(), BALLS);
+        // But only once.
+        assert!(g.launch(1.0) && !g.grace());
+        for left in (0..BALLS).rev() {
+            assert!(!g.over());
+            assert!(has(&drain(&mut g), What::Lost));
+            assert_eq!(g.balls(), left);
+            assert_eq!(g.launch(1.0), left > 0);
+            assert_eq!(g.grace(), left > 0);
+            while g.grace() {
+                g.place((4.6, 12.0), (0.0, 0.0));
+                g.advance(MS);
+            }
+        }
+        assert!(g.over() && g.waiting() && !g.launch(1.0) && !g.nudge(0));
+        assert_eq!(Game::load(&g.save()), Some(g));
+    }
+}
+
+#[test]
+fn nudges_run_out_and_come_back() {
+    let mut g = Game::new(FORGE, 1);
+    assert!(!g.nudge(0), "there's nothing to nudge yet");
+    g.place((4.6, 12.0), (0.0, 0.0));
+    for way in [-1, 1] {
+        let before = g.velocity().0;
+        assert!(g.nudge(way));
+        assert!((g.velocity().0 - before) * f64::from(way) > 1.0);
+    }
+    assert!(!g.nudge(0));
+    for _ in 0..8010 {
+        g.place((4.6, 12.0), (0.0, 0.0));
+        g.advance(MS);
+    }
+    assert!(g.nudges() > 1.0 && g.nudges() < NUDGES);
+    assert!(g.nudge(0) && g.velocity().1 < -4.0);
 }
 
 #[test]
 fn a_stuck_ball_gets_free() {
-    let mut g = Game::new(2);
+    let mut g = Game::new(PLAIN, 2);
     // Balanced on the very tip of a sling.
     let (x, y) = g.table().slings[0].0[0];
     g.place((x, y - RADIUS - THICK), (0.0, 0.0));
@@ -259,17 +599,37 @@ fn a_stuck_ball_gets_free() {
 
 #[test]
 fn saves_everything_in_motion() {
-    let mut g = Game::new(9);
+    for table in [PLAIN, FORGE] {
+        saves_all_of(Game::new(table, 9));
+    }
+}
+fn saves_all_of(mut g: Game) {
     g.launch(0.6);
     let mut rng = Rng::new(4);
+    let mut held = [false; 2];
     for _ in 0..200 {
         for side in SIDES {
             g.flip(side, rng.below(2) == 0);
         }
         wait(&mut g, rng.below(200) as f64 * MS);
+        if g.over() {
+            g = Game::new(g.table_number(), 10);
+        }
         if g.waiting() {
             g.launch(0.8);
         }
+        // On ramps and in holes too.
+        if !g.table().ramps.is_empty() && rng.below(4) == 0 {
+            let (at, way) = g.table().ramps[usize::from(rng.below(2) == 1)].at(0.0);
+            g.place((at.0 - way.0 * 0.05, at.1 - way.1 * 0.05), (way.0 * 16.0, way.1 * 16.0));
+            wait(&mut g, rng.below(1500) as f64 * MS);
+        } else if !g.table().holes.is_empty() && rng.below(4) == 0 {
+            let at = g.table().holes[usize::from(rng.below(2) == 1)].at;
+            g.place((at.0, at.1 + 0.3), (0.0, -3.0));
+            wait(&mut g, rng.below(1000) as f64 * MS);
+        }
+        held[0] |= g.on_ramp().is_some();
+        held[1] |= g.in_hole().is_some();
         let mut copy = Game::load(&g.save()).unwrap();
         assert_eq!(copy, g);
         let mut original = g.clone();
@@ -277,11 +637,24 @@ fn saves_everything_in_motion() {
         wait(&mut original, 1.0);
         assert_eq!(copy, original, "it goes on the same way");
     }
+    assert!(g.table().ramps.is_empty() || held == [true; 2]);
+}
+
+#[test]
+fn reads_saves_from_before_there_were_points() {
+    // Made by version 1, with the ball in the air and the left flipper on its way up.
+    let old = include_bytes!("v1.save");
+    let g = Game::load(old).unwrap();
+    assert_eq!((g.table_number(), g.balls(), g.tally().points), (PLAIN, BALLS, 0));
+    assert!(!g.waiting() && g.raised(Side::Left) > 0.0);
+    let at = (1.958784089409412, 1.4494973285535069);
+    assert!((g.ball().0 - at.0).hypot(g.ball().1 - at.1) < 1e-9);
+    assert!(Game::load(&old[..old.len() - 1]).is_none());
 }
 
 #[test]
 fn rejects_damaged_saves() {
-    let mut g = Game::new(9);
+    let mut g = Game::new(FORGE, 9);
     g.launch(0.6);
     wait(&mut g, 0.8);
     let good = g.save();
