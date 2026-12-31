@@ -2394,17 +2394,17 @@ impl Tumble {
             .map(|i| board.color(self.spot(i)) + 8 * board.power(self.spot(i)).map_or(0, |p| p as u8))
             .collect()
     }
-    /// Each step of a swap, as four lists and the points it makes. Each list starts with how many are
-    /// in it: squares that clear, power-ups that go off, power-ups made, and tiles that drop in once the
-    /// rest have fallen. The last three are pairs of a square and a power-up or color. Empty if the swap
-    /// isn't allowed.
+    /// Each step of a swap, as five lists and the points it makes. Each list starts with how many are
+    /// in it: squares that clear, tiles a prism turns into power-ups first, power-ups that go off,
+    /// power-ups made, and tiles that drop in once the rest have fallen. All but the first are pairs of a
+    /// square and a power-up or color. Empty if the swap isn't allowed.
     pub fn chain(&self, a: u8, b: u8) -> Vec<u32> {
         let mut out = Vec::new();
         for step in self.game.chain(self.spot(a), self.spot(b)) {
             let square = |at| self.square(at) as u32;
             out.push(step.gone.len() as u32);
             out.extend(step.gone.iter().map(|&at| square(at)));
-            for powers in [&step.fired, &step.made] {
+            for powers in [&step.turned, &step.fired, &step.made] {
                 out.push(powers.len() as u32);
                 out.extend(powers.iter().flat_map(|&(at, power)| [square(at), power as u32]));
             }

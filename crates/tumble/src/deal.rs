@@ -24,8 +24,8 @@ impl Level {
     /// Columns and rows.
     pub const fn size(self) -> (usize, usize) {
         match self {
-            Level::Easy => (6, 7),
-            Level::Medium | Level::Hard => (7, 8),
+            Level::Easy => (7, 9),
+            Level::Medium | Level::Hard => (8, 10),
         }
     }
 
@@ -40,9 +40,9 @@ impl Level {
     /// The points that finish a board.
     pub const fn goal(self) -> u32 {
         match self {
-            Level::Easy => 10_000,
-            Level::Medium => 7_500,
-            Level::Hard => 5_000,
+            Level::Easy => 20_000,
+            Level::Medium => 11_000,
+            Level::Hard => 6_500,
         }
     }
 }

@@ -22,6 +22,8 @@ const DRAG = 0.35;
 /** In milliseconds. A chain reaction has to be slow enough to follow. */
 const SWAP = 170;
 const GONE = 330;
+/** How long the tiles a prism turns into power-ups show their marks before they go off. */
+const TURN = 380;
 /** Falling one square, which is quicker for each one after that. */
 const FALL = 150;
 /** How long everything holds still before a chain reaction goes on. */
@@ -32,8 +34,8 @@ const PRISM = 7;
 /** Power-ups, by their numbers in the Rust core. */
 const POWERS: { name: string; from: string; mark: string }[] = [
   { name: "", from: "", mark: "" },
-  { name: "Clears its row", from: "4 across", mark: sideways },
-  { name: "Clears its column", from: "4 up", mark: `<g transform="rotate(90)">${sideways}</g>` },
+  { name: "Clears its row", from: "4 up", mark: sideways },
+  { name: "Clears its column", from: "4 across", mark: `<g transform="rotate(90)">${sideways}</g>` },
   { name: "Clears all around it", from: "L or T", mark: blast },
   { name: "Clears the color it's swapped with", from: "5 in a line", mark: slices },
 ];
@@ -69,6 +71,8 @@ const KEYS = [
 /** One step of a swap. The pairs are a square, and a power-up or color. */
 interface Step {
   gone: number[];
+  /** Those a prism turns into power-ups first. */
+  turned: [number, number][];
   fired: [number, number][];
   made: [number, number][];
   added: [number, number][];
@@ -81,7 +85,7 @@ function readChain(flat: number[]): Step[] {
   const list = <T,>(read: () => T) => Array.from({ length: flat[at++] }, read);
   const pair = (): [number, number] => [flat[at++], flat[at++]];
   while (at < flat.length) {
-    steps.push({ gone: list(() => flat[at++]), fired: list(pair), made: list(pair), added: list(pair), points: flat[at++] });
+    steps.push({ gone: list(() => flat[at++]), turned: list(pair), fired: list(pair), made: list(pair), added: list(pair), points: flat[at++] });
   }
   return steps;
 }
@@ -324,9 +328,17 @@ export function mountTumble(root: HTMLElement): () => void {
     $(".tb-lights").append(el);
   }
 
-  /** What a power-up does, as light. */
-  function fire(square: number, power: number) {
-    flash(`tb-blast ${["", "across", "up", "burst", "prism"][power]}`, column(square) + 0.5, row(square) + 0.5);
+  /** What a power-up does, as light. Two bursts swapped with each other are `big`. */
+  function fire(square: number, power: number, big = false) {
+    flash(`tb-blast ${["", "across", "up", "burst", "prism"][power]}${big ? " big" : ""}`, column(square) + 0.5, row(square) + 0.5);
+  }
+
+  /** A tile turns into a power-up. */
+  function become(square: number, power: number) {
+    const el = tiles[square];
+    if (!el) return;
+    draw(el, 8 * power + (power === PRISMS ? PRISM : colorOf(Number(el.dataset.kind))), middle(square));
+    el.classList.add("made");
   }
 
   /** The middle of everything a step clears, in squares from the bottom left. */
@@ -445,6 +457,7 @@ export function mountTumble(root: HTMLElement): () => void {
       return bounce(a, b);
     }
     let { points } = game;
+    const bursts = [a, b].every((i) => powerOf(kinds[i]) === BURST);
     const names = [a, b].map((i) => kindName(kinds[i])).join(" and ");
     game.swap(a, b);
     persist();
@@ -452,7 +465,7 @@ export function mountTumble(root: HTMLElement): () => void {
     const made = chain.flatMap((step) => step.made).map(([, power]) => `, made a tile that ${POWERS[power].name.toLowerCase()}`);
     announce(`Swapped ${names}. Cleared ${cleared}${chain.length > 1 ? ` in ${chain.length} steps` : ""}, ${game.points - points} points${made.join("")}`);
     kinds = game.board();
-    const sound = ({ gone, fired }: Step) => play(fired.some(([, power]) => power >= BURST) ? "burst" : gone.length < 5 ? "pop" : "pops");
+    const sound = ({ gone, fired }: Step) => play(fired.length > 1 || fired.some(([, power]) => power >= BURST) ? "burst" : gone.length < 5 ? "pop" : "pops");
     const last = () => {
       build();
       comment();
@@ -469,20 +482,22 @@ export function mountTumble(root: HTMLElement): () => void {
     trade(a, b);
     alarm(chain[0]);
     const steps = chain.flatMap((step, n) => {
-      const { gone, fired, made, added } = step;
-      const taken = {
+      const { gone, turned, fired, made, added } = step;
+      const turn = {
         wait: 0,
+        run: () => turned.forEach(([i, power]) => become(i, power)),
+      };
+      const taken = {
+        wait: turned.length ? TURN : 0,
         run: () => {
           sound(step);
           score((points += step.points));
-          gone.forEach((i) => tiles[i]?.classList.add("gone"));
-          for (const [i, power] of made) {
-            const el = tiles[i];
-            if (!el) continue;
-            draw(el, 8 * power + (power === PRISMS ? PRISM : colorOf(Number(el.dataset.kind))), middle(i));
-            el.classList.add("made");
+          for (const i of gone) {
+            tiles[i]?.classList.remove("made");
+            tiles[i]?.classList.add("gone");
           }
-          fired.forEach(([i, power]) => fire(i, power));
+          made.forEach(([i, power]) => become(i, power));
+          fired.forEach(([i, power]) => fire(i, power, bursts && !n && (i === a || i === b)));
           gain(step);
         },
       };
@@ -506,7 +521,7 @@ export function mountTumble(root: HTMLElement): () => void {
           alarm(chain[n + 1]);
         },
       };
-      return [taken, fell, landed, { wait: REST, run: () => {} }];
+      return [...(turned.length ? [turn] : []), taken, fell, landed, { wait: REST, run: () => {} }];
     });
     steps[0].wait = SWAP;
     inTurn(steps, last);
