@@ -4,9 +4,9 @@
 use crate::board::{Board, Setup, Spot, Step, Swap};
 use crate::deal::{deal, Level};
 
-const SAVE_VERSION: u8 = 2;
-/// Its endless games can still be opened. Its others only had so many tiles.
-const OLD_VERSION: u8 = 1;
+/// A game is saved as its swaps, so any change to the rules or the size of a board needs a new number.
+/// Older ones can't be played through again.
+const SAVE_VERSION: u8 = 3;
 
 #[derive(Clone, Debug)]
 pub struct Game {
@@ -131,19 +131,14 @@ impl Game {
     /// Restore from `save` output by playing it through. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
         let mut r = Reader(data);
-        let version = r.byte()?;
-        let level = Level::from_u8(r.byte()?)?;
-        let old = version == OLD_VERSION && r.byte()? == 1;
-        if version != SAVE_VERSION && !old {
+        if r.byte()? != SAVE_VERSION {
             return None;
         }
-        let goal = if old { 0 } else { r.number()? };
+        let level = Level::from_u8(r.byte()?)?;
+        let goal = r.number()?;
         let mut game = Game::start(level, goal, u64::from_le_bytes(r.take(8)?.try_into().ok()?));
-        // The old ones also had a way to the goal, which was empty if there wasn't one.
-        let none = |r: &mut Reader| !old || r.number() == Some(0);
-        let sound = none(&mut r);
         let (done, redo) = (r.swaps()?, r.swaps()?);
-        if !sound || !none(&mut r) || !r.0.is_empty() || !done.into_iter().all(|swap| game.step(swap)) {
+        if !r.0.is_empty() || !done.into_iter().all(|swap| game.step(swap)) {
             return None;
         }
         let mut ahead = game.clone();

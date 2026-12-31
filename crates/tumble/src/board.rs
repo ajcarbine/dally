@@ -32,14 +32,15 @@ type Marks = [u32; WIDE];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Power {
-    /// Clears its row. From four side by side.
+    /// Clears its row. From four stacked up.
     Row = 1,
-    /// Clears its column. From four stacked up.
+    /// Clears its column. From four side by side.
     Column = 2,
     /// Clears every tile around it. From a line across meeting one going up.
     Burst = 3,
     /// Clears every tile of the color it's swapped with, or of the most common one if something else
-    /// clears it. Swapping two clears the board. From five in a line.
+    /// clears it. If it's swapped with another power-up, that whole color turns into those and goes off.
+    /// Swapping two clears the board. From five in a line.
     Prism = 4,
 }
 
@@ -112,7 +113,10 @@ pub struct Board {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Step {
     pub gone: Vec<Spot>,
-    /// Those of them that were power-ups, in the order they went off.
+    /// Those a prism turned into power-ups first, to match the one it was swapped with.
+    pub turned: Vec<(Spot, Power)>,
+    /// What went off, in order, and from where. Two power-ups swapped with each other can go off as
+    /// something else: see `Board::combine`.
     pub fired: Vec<(Spot, Power)>,
     pub made: Vec<(Spot, Power)>,
     /// With their colors, and where they end up.
@@ -281,10 +285,48 @@ impl Board {
             // A tile only turns into one thing, so a prism there comes first.
             let at = turning(line);
             if line.2 == 4 && !used[i] && made.iter().all(|m| m.0 != at) {
-                made.push((at, if line.3 { Power::Column } else { Power::Row }));
+                made.push((at, if line.3 { Power::Row } else { Power::Column }));
             }
         }
         made
+    }
+
+    /// What two power-ups do when they're swapped with each other, and all that it clears. `None` if
+    /// they aren't both power-ups, or if one is a prism.
+    ///
+    /// - Two that clear lines clear a row and a column, which cross.
+    /// - A burst makes one of those three lines wide. By an edge, it's the three nearest.
+    /// - Two bursts each reach twice as far.
+    fn combine(&self, swap: Swap, setup: &Setup) -> Option<(Vec<(Spot, Power)>, Marks)> {
+        use Power::*;
+        let (a, b) = (swap.at, swap.other());
+        let wide = |line: Power, at: Spot| {
+            let three = |n: u8, size: usize| (n.min((size as u8).saturating_sub(2)).max(1) - 1..).take(3);
+            if line == Row {
+                three(at.y, setup.rows).map(|y| (Spot { x: at.x, y }, Row)).collect()
+            } else {
+                three(at.x, setup.columns).map(|x| (Spot { x, y: at.y }, Column)).collect()
+            }
+        };
+        let fired: Vec<(Spot, Power)> = match (self.power(a)?, self.power(b)?) {
+            (Prism, _) | (_, Prism) => return None,
+            (Burst, Burst) => vec![(a, Burst), (b, Burst)],
+            (Burst, line) => wide(line, a),
+            (line, Burst) => wide(line, b),
+            (Column, _) => vec![(a, Column), (b, Row)],
+            (Row, _) => vec![(a, Row), (b, Column)],
+        };
+        let hit = std::array::from_fn(|x| {
+            let rows = (0..HIGH).filter(|&y| {
+                fired.iter().any(|&(at, power)| match power {
+                    Row => at.y as usize == y,
+                    Column => at.x as usize == x,
+                    _ => x.abs_diff(at.x as usize) <= 2 && y.abs_diff(at.y as usize) <= 2,
+                })
+            });
+            rows.fold(0, |all, y| all | bit(y)) & there(self.colors[x])
+        });
+        Some((fired, hit))
     }
 
     /// Set off every power-up that's going, and any they reach. `gone` grows to match.
@@ -330,6 +372,20 @@ impl Board {
         let lined = count(&gone);
         let mut before = *self;
         let mut powers = 0;
+        // Those a prism turned. However many there are, they're worth no more than the one they match.
+        let mut turned = [0; WIDE];
+        if let Some((fired, hit)) = swap.and_then(|swap| self.combine(swap, setup)) {
+            powers += 2;
+            (0..WIDE).for_each(|x| gone[x] |= hit[x]);
+            for at in swap.into_iter().flat_map(|s| [s.at, s.other()]) {
+                gone[at.x as usize] |= bit(at.y as usize);
+                // It has already gone off.
+                before.powers[at.x as usize] &= !(7 << (BITS * at.y as usize));
+            }
+            if let Some(step) = step.as_deref_mut() {
+                step.fired = fired;
+            }
+        }
         // A prism goes with whatever it was swapped with.
         if let Some(swap) = swap {
             let (a, b) = (self.color(swap.at), self.color(swap.other()));
@@ -337,6 +393,17 @@ impl Board {
                 let mark = |at: Spot, gone: &mut Marks| gone[at.x as usize] |= bit(at.y as usize);
                 let all = if a == b { self.colors.map(there) } else { self.all_of(if a == PRISM { b } else { a }) };
                 (0..WIDE).for_each(|x| gone[x] |= all[x]);
+                // Next to another power-up, it first makes that whole color match.
+                let match_to = self.power(if a == PRISM { swap.other() } else { swap.at }).filter(|_| a != b);
+                if let Some(power) = match_to {
+                    for x in 0..WIDE {
+                        turned[x] = all[x] & !there(self.powers[x]);
+                        before.powers[x] |= turned[x] * power as u32;
+                        if let Some(step) = step.as_deref_mut() {
+                            step.turned.extend((0..HIGH).filter(|&y| turned[x] & bit(y) != 0).map(|y| (spot(x, y), power)));
+                        }
+                    }
+                }
                 for (at, color) in [(swap.at, a), (swap.other(), b)] {
                     mark(at, &mut gone);
                     if color == PRISM {
@@ -358,7 +425,7 @@ impl Board {
         let mut kept = [0; WIDE];
         made.iter().for_each(|(at, _)| kept[at.x as usize] |= bit(at.y as usize));
         before.set_off(&mut gone, &kept, |at, power| {
-            powers += 1;
+            powers += (turned[at.x as usize] & bit(at.y as usize) == 0) as u32;
             if let Some(step) = step.as_deref_mut() {
                 step.fired.push((at, power));
             }
@@ -399,10 +466,14 @@ impl Board {
         true
     }
 
-    /// Whether two tiles of different colors are there to trade, or two prisms.
+    /// Whether two tiles of different colors are there to trade, or two power-ups.
     fn can_trade(&self, swap: Swap) -> bool {
         let (a, b) = (self.color(swap.at), self.color(swap.other()));
-        a != 0 && b != 0 && (a != b || a == PRISM)
+        a != 0 && b != 0 && (a != b || self.both_powers(swap))
+    }
+
+    fn both_powers(&self, swap: Swap) -> bool {
+        self.power(swap.at).is_some() && self.power(swap.other()).is_some()
     }
 
     /// Every swap that does something.
@@ -411,14 +482,14 @@ impl Board {
         spots.flat_map(|at| [false, true].map(|up| Swap { at, up })).filter(|&swap| self.works(swap))
     }
 
-    /// Whether a swap puts either tile in a line, or has a prism. Only the squares near the two of them
-    /// matter.
+    /// Whether a swap puts either tile in a line, or has a prism or two power-ups. Only the squares near
+    /// the two of them matter.
     fn works(&self, swap: Swap) -> bool {
         if !self.can_trade(swap) {
             return false;
         }
         let ends = [swap.at, swap.other()];
-        if ends.iter().any(|&at| self.color(at) == PRISM) {
+        if ends.iter().any(|&at| self.color(at) == PRISM) || self.both_powers(swap) {
             return true;
         }
         let mut next = *self;

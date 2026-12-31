@@ -53,7 +53,7 @@ fn makes(lines: &[Vec<At>], swapped: &[At]) -> Vec<(At, Power)> {
     }
     for line in left {
         if line.len() == 4 && made.iter().all(|m| m.0 != turning(line)) {
-            made.push((turning(line), if goes_up(line) { Power::Column } else { Power::Row }));
+            made.push((turning(line), if goes_up(line) { Power::Row } else { Power::Column }));
         }
     }
     made
@@ -62,6 +62,7 @@ fn makes(lines: &[Vec<At>], swapped: &[At]) -> Vec<(At, Power)> {
 #[derive(Debug, PartialEq)]
 struct Happened {
     gone: BTreeSet<At>,
+    turned: Vec<(At, Power)>,
     fired: Vec<(At, Power)>,
     made: Vec<(At, Power)>,
     new: Vec<(At, u8)>,
@@ -71,6 +72,7 @@ struct Happened {
 fn happened(step: &Step) -> Happened {
     Happened {
         gone: step.gone.iter().map(|&s| at(s)).collect(),
+        turned: step.turned.iter().map(|&(s, p)| (at(s), p)).collect(),
         fired: step.fired.iter().map(|&(s, p)| (at(s), p)).collect(),
         made: step.made.iter().map(|&(s, p)| (at(s), p)).collect(),
         new: step.new.iter().map(|&(s, c)| (at(s), c)).collect(),
@@ -83,7 +85,8 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
     let mut now = board.clone();
     let (one, two) = (*now.get(a.0)?.get(a.1)?, *now.get(b.0)?.get(b.1)?);
     let prism = one.0 == PRISM || two.0 == PRISM;
-    if one.0 == two.0 && !prism {
+    let both = one.1.is_some() && two.1.is_some();
+    if one.0 == two.0 && !both {
         return None;
     }
     (now[a.0][a.1], now[b.0][b.1]) = (two, one);
@@ -97,15 +100,59 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
         let mut gone: BTreeSet<At> = lines.iter().flatten().copied().collect();
         let everything: Vec<At> = (0..WIDE).flat_map(|x| (0..now[x].len()).map(move |y| (x, y))).collect();
         let mut fired = Vec::new();
+        let mut turned: Vec<(At, Power)> = Vec::new();
         let mut done = BTreeSet::new();
-        if first && prism {
-            let both = one.0 == PRISM && two.0 == PRISM;
+        // Power-ups that go off, for the points.
+        let mut count = 0;
+        // Two power-ups are swapped, so now `two` is at `a`.
+        if first && both && !prism {
+            count = 2;
+            let (p, q) = (two.1.unwrap(), one.1.unwrap());
+            let mut near = 0;
+            match (p, q) {
+                (Power::Burst, Power::Burst) => {
+                    fired = vec![(a, p), (b, q)];
+                    near = 2;
+                }
+                (Power::Burst, line) | (line, Power::Burst) => {
+                    let (x, y) = if p == Power::Burst { a } else { b };
+                    for k in 0..3 {
+                        fired.push(match line {
+                            Power::Row => ((x, y.clamp(1, setup.rows - 2) + k - 1), line),
+                            _ => ((x.clamp(1, setup.columns - 2) + k - 1, y), line),
+                        });
+                    }
+                }
+                _ => fired = vec![(a, p), (b, if p == Power::Row { Power::Column } else { Power::Row })],
+            }
+            for &(from, power) in &fired {
+                gone.extend(everything.iter().filter(|&&(x, y)| match power {
+                    Power::Row => y == from.1,
+                    Power::Column => x == from.0,
+                    _ => x.abs_diff(from.0) <= near && y.abs_diff(from.1) <= near,
+                }));
+            }
             gone.extend([a, b]);
-            gone.extend(everything.iter().filter(|&&(x, y)| both || now[x][y].0 == one.0.min(two.0)));
+            done.extend([a, b]);
+        }
+        if first && prism {
+            let both_prisms = one.0 == PRISM && two.0 == PRISM;
+            gone.extend([a, b]);
+            gone.extend(everything.iter().filter(|&&(x, y)| both_prisms || now[x][y].0 == one.0.min(two.0)));
             for at in [a.min(b), a.max(b)] {
                 if now[at.0][at.1].0 == PRISM {
+                    count += 1;
                     fired.push((at, Power::Prism));
                     done.insert(at);
+                }
+            }
+            // The whole color matches the power-up it was swapped with.
+            if let (false, Some(power)) = (both_prisms, if one.0 == PRISM { two.1 } else { one.1 }) {
+                for &(x, y) in &everything {
+                    if now[x][y].0 == one.0.min(two.0) && now[x][y].1.is_none() {
+                        now[x][y].1 = Some(power);
+                        turned.push(((x, y), power));
+                    }
                 }
             }
         }
@@ -116,6 +163,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
             done.insert(at);
             let power = now[at.0][at.1].1.unwrap();
             fired.push((at, power));
+            count += turned.iter().all(|t| t.0 != at) as usize;
             let left = |c: u8| everything.iter().filter(|&&(x, y)| now[x][y].0 == c && !gone.contains(&(x, y))).count();
             let most = (1..=6).fold(1, |best, c| if left(c) > left(best) { c } else { best });
             let hit = everything.iter().filter(|&&(x, y)| match power {
@@ -127,7 +175,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
             let hit: Vec<At> = hit.filter(|at| made.iter().all(|m| m.0 != **at)).copied().collect();
             gone.extend(hit);
         }
-        let points = POINTS * gone.len() as u32 * (steps.len() + 1 + fired.len()) as u32;
+        let points = POINTS * gone.len() as u32 * (steps.len() + 1 + count) as u32;
         for &((x, y), power) in &made {
             gone.remove(&(x, y));
             now[x][y] = (if power == Power::Prism { PRISM } else { now[x][y].0 }, Some(power));
@@ -143,7 +191,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
                 column.push((color, None));
             }
         }
-        steps.push(Happened { gone, fired, made, new, points });
+        steps.push(Happened { gone, turned, fired, made, new, points });
     }
 }
 
@@ -151,6 +199,8 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
 fn swaps_follow_the_rules() {
     let mut rng = Rng::new(1);
     let (mut chains, mut fired, mut made) = (0, [0; 5], [0; 5]);
+    // Each pair of power-ups that were swapped with each other.
+    let mut pairs = [[0; 5]; 5];
     let mut boards = 0;
     while boards < 700 {
         let colors = 2 + rng.below(5);
@@ -195,6 +245,10 @@ fn swaps_follow_the_rules() {
                     assert_eq!(plain(&after), left);
                     assert_eq!(after.points(), steps.iter().map(|s| s.points).sum::<u32>());
                     assert_eq!(after.tiles(), WIDE * HIGH);
+                    if let (Some(p), Some(q)) = (before[x][y].1, before[to.0][to.1].1) {
+                        let (p, q) = (p as usize, q as usize);
+                        pairs[p.min(q)][p.max(q)] += 1;
+                    }
                     chains += (steps.len() > 1) as usize;
                     for step in &steps {
                         step.fired.iter().for_each(|f| fired[f.1 as usize] += 1);
@@ -207,6 +261,7 @@ fn swaps_follow_the_rules() {
     assert!(chains > 500, "{chains}");
     assert!(fired[1..].iter().all(|&n| n > 100), "{fired:?}");
     assert!(made[1..].iter().all(|&n| n > 10), "{made:?}");
+    assert!((1..5).all(|p| (p..5).all(|q| pairs[p][q] > 10)), "{pairs:?}");
 }
 
 #[test]
@@ -221,7 +276,7 @@ fn only_neighbors_trade() {
     }
 }
 
-/// Easy and Medium boards seldom run out of swaps. Hard ones do more often, and undo is the way on.
+/// Boards seldom run out of swaps, even Hard ones.
 #[test]
 fn hints_reach_the_goal() {
     for level in LEVELS {
@@ -245,7 +300,7 @@ fn hints_reach_the_goal() {
             }
             assert_eq!(game.save(), done);
         }
-        assert!(lost <= if level == Level::Hard { 20 } else { 2 }, "{level:?}: {lost} of 100 lost");
+        assert!(lost <= 2, "{level:?}: {lost} of 100 lost");
     }
 }
 
@@ -367,7 +422,9 @@ fn endless_games_go_on_until_no_swap_is_left() {
         assert_eq!((game.goal(), game.is_endless()), (0, true));
         assert!(!game.board().has_line());
         let start = game.save();
-        for _ in 0..600 {
+        // Only Hard ones end, and not soon. Hints make them last even longer.
+        let hard = level == Level::Hard;
+        for _ in 0..if hard { 3000 } else { 600 } {
             assert!(!game.won() && game.board().tiles() == w * h);
             if game.lost() {
                 break;
@@ -375,7 +432,7 @@ fn endless_games_go_on_until_no_swap_is_left() {
             let hint = game.hint().expect("there's a swap");
             let swaps: Vec<Swap> = game.board().swaps().collect();
             assert!(swaps.contains(&hint));
-            let swap = if rng.below(2) == 0 { hint } else { swaps[rng.below(swaps.len())] };
+            let swap = if !hard && rng.below(2) == 0 { hint } else { swaps[rng.below(swaps.len())] };
             let points = game.board().points();
             assert!(game.swap(swap.at, swap.other()) && game.board().points() > points);
         }
@@ -400,21 +457,76 @@ fn endless_games_go_on_until_no_swap_is_left() {
     assert!(ended > 0, "none ended");
 }
 
-/// Version 1 also had a number of swaps and a way to the goal, both empty in an endless game.
+/// A board of 8 by 10 with nothing lined up, and power-ups where they're wanted.
+fn board_with(powers: &[(At, Power)]) -> (Board, Setup) {
+    let columns: Vec<Vec<u8>> = (0..WIDE).map(|x| (0..HIGH).map(|y| 1 + ((x + 2 * y) % 5) as u8).collect()).collect();
+    let mut board = Board::new(columns).unwrap();
+    assert!(!board.has_line());
+    powers.iter().for_each(|&(at, power)| board.set_power(spot(at), power));
+    (board, Setup { columns: WIDE, rows: HIGH, colors: 5, seed: 1 })
+}
+
+/// What the first step of a swap clears.
+fn clears(powers: [(At, Power); 2]) -> BTreeSet<At> {
+    let (board, setup) = board_with(&powers);
+    let swap = Swap::between(spot(powers[0].0), spot(powers[1].0)).unwrap();
+    board.chain(swap, &setup)[0].gone.iter().map(|&s| at(s)).collect()
+}
+
+fn squares(wanted: impl Fn(usize, usize) -> bool) -> BTreeSet<At> {
+    (0..WIDE).flat_map(|x| (0..HIGH).map(move |y| (x, y))).filter(|&(x, y)| wanted(x, y)).collect()
+}
+
 #[test]
-fn old_endless_games_still_open() {
-    let mut game = Game::endless(Level::Medium, 11);
-    for _ in 0..6 {
-        let swap = game.hint().unwrap();
-        game.swap(swap.at, swap.other());
+fn power_ups_combine() {
+    use Power::*;
+    // Three lines around the burst, or the three by the edge.
+    assert_eq!(clears([((3, 4), Row), ((4, 4), Burst)]), squares(|_, y| (3..=5).contains(&y)));
+    assert_eq!(clears([((3, 0), Row), ((4, 0), Burst)]), squares(|_, y| y <= 2));
+    assert_eq!(clears([((3, 9), Burst), ((4, 9), Row)]), squares(|_, y| y >= 7));
+    assert_eq!(clears([((7, 4), Burst), ((7, 5), Column)]), squares(|x, _| x >= 5));
+    // The burst is on the left once they've traded.
+    assert_eq!(clears([((3, 4), Column), ((4, 4), Burst)]), squares(|x, _| (2..=4).contains(&x)));
+    // A row and a column, even from two of a kind.
+    for (p, q) in [(Row, Column), (Row, Row), (Column, Column), (Column, Row)] {
+        for to in [(4, 4), (3, 5)] {
+            let gone = clears([((3, 4), p), (to, q)]);
+            assert_eq!(gone.len(), WIDE + HIGH - 1, "{p:?} {q:?}");
+        }
     }
-    game.undo();
-    let new = game.save();
-    let swaps = &new[14..];
-    let old = [&[1, 1, 1], &new[6..14], &[0; 4], swaps, &[0; 4]].concat();
-    let back = Game::load(&old).expect("it opens");
-    assert_eq!((back.save(), back.board()), (new.clone(), game.board()));
-    assert!((0..old.len()).all(|n| Game::load(&old[..n]).is_none()));
-    // One with a goal had only so many tiles, so it can't go on.
-    assert!(Game::load(&[&[1, 1, 0], &old[3..]].concat()).is_none());
+    assert_eq!(clears([((3, 4), Burst), ((4, 4), Burst)]), squares(|x, y| (1..=6).contains(&x) && (2..=6).contains(&y)));
+    assert_eq!(clears([((3, 4), Prism), ((4, 4), Prism)]).len(), WIDE * HIGH);
+}
+
+#[test]
+fn a_prism_turns_a_whole_color_into_the_power_up_beside_it() {
+    for power in [Power::Row, Power::Column, Power::Burst] {
+        let (board, setup) = board_with(&[((3, 4), Power::Prism), ((4, 4), power)]);
+        let color = board.color(spot((4, 4)));
+        let step = board.chain(Swap::between(spot((3, 4)), spot((4, 4))).unwrap(), &setup).remove(0);
+        let same = squares(|x, y| board.color(spot((x, y))) == color).len();
+        assert_eq!(step.turned.len(), same - 1);
+        assert!(step.turned.iter().all(|t| t.1 == power));
+        assert_eq!(step.fired.iter().filter(|f| f.1 == power).count(), same);
+        // It's worth the two of them, not one for each tile that turned.
+        assert_eq!(step.points, POINTS * 3 * step.gone.len() as u32);
+    }
+}
+
+#[test]
+fn four_in_a_line_clear_across_it() {
+    for (across, power) in [(true, Power::Column), (false, Power::Row)] {
+        // Four with one out of line, which the swap puts in.
+        let (board, setup) = board_with(&[]);
+        let mut columns: Vec<Vec<u8>> = plain(&board).iter().map(|c| c.iter().map(|t| t.0).collect()).collect();
+        for k in 0..4 {
+            let (x, y) = if across { (2 + k, 4) } else { (4, 2 + k) };
+            let (x, y) = if k != 1 { (x, y) } else if across { (x, y + 1) } else { (x + 1, y) };
+            columns[x][y] = 6;
+        }
+        let board = Board::new(columns).unwrap();
+        let (from, to) = if across { ((3, 5), (3, 4)) } else { ((5, 3), (4, 3)) };
+        let step = board.chain(Swap::between(spot(from), spot(to)).unwrap(), &setup).remove(0);
+        assert_eq!(step.made, [(spot(to), power)]);
+    }
 }

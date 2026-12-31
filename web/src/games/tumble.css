@@ -10,7 +10,7 @@
 @media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
   .tb-play {
     --panel: 260px;
-    --stage: minmax(0, min(600px, (100dvh - 104px) * 0.86));
+    --stage: minmax(0, min(690px, (100dvh - 104px) * 0.86));
     grid-template: minmax(0, 1fr) / var(--stage) var(--panel);
     justify-content: center; align-items: center; gap: 24px;
   }
@@ -75,6 +75,7 @@
 .tb-blast.across { animation-name: tb-across; }
 .tb-blast.up { animation-name: tb-up; }
 .tb-blast.burst, .tb-blast.prism { width: calc(var(--u) * 3); height: calc(var(--u) * 3); border-radius: 50%; border: calc(var(--u) * 0.16) solid var(--gold); animation-name: tb-ring; }
+.tb-blast.burst.big { width: calc(var(--u) * 5); height: calc(var(--u) * 5); }
 .tb-blast.prism { width: calc(var(--u) * 7); height: calc(var(--u) * 7); }
 /* Long enough to reach the far side from either edge. The board clips the rest. */
 @keyframes tb-across { 60% { opacity: 0.9; } to { width: calc(var(--u) * 17); opacity: 0; } }
