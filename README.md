@@ -25,6 +25,7 @@ crates/
   shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   tumble/        Pure-Rust game core: matching, power-ups, levels and their goals, hints, game state, tests
+  pinball/       Pure-Rust game core: ball, flippers, and kicks, tables read from text, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -690,6 +691,26 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
   - With reduced motion on, a swap goes straight to how it ends.
 - **Keyboard.** Arrow keys move, Space picks a tile up, and then an arrow swaps it. U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new board, and Esc puts the tile down.
 
+## Pinball
+
+One plain table so far, to get the feel of the ball and the flippers right. There are no points yet, and a lost ball goes back to the plunger. The rest of the plan is in [issue 67](https://github.com/ajcarbine/dally/issues/67). It's in beta until then.
+
+- **Play.**
+  - Press the left or right half of the screen for that side's flippers, and hold to keep them up. The space around the table counts too.
+  - While the ball is on the plunger, drag down anywhere and let go to launch it. How far you pull decides how hard it goes. A weak launch rolls back for another try. Drag back up to call it off.
+  - Leaving pauses the game. A press starts it again and works that side's flippers, so you can take back a ball you were holding. It takes a second to get back up to speed.
+  - Slower ball, in Options, runs everything at 70%. It starts out on if your device is set to reduce motion, which also stops the bumpers from swelling when they're hit.
+- **Motion.** `crates/pinball/src/game.rs` moves the ball in steps of 1/1000 of a second, so a slow screen plays the same game as a fast one, and the fastest ball only moves a fifth of its radius in a step.
+  - Slow contacts don't bounce, so a ball can roll along a flipper, and come to rest on one that's held up.
+  - A straight flipper sends nearly every shot the same way. On its way up, it acts as if it were rounded, so the closer the ball is to the end, the further across the table it goes. Letting a held ball roll for another quarter of a second takes a shot from straight up to about 45° across.
+  - Bumpers and slings send the ball off up to 5° from where they should, so it never settles into a loop. The numbers behind that are saved with the game.
+  - A ball that hasn't got anywhere for 3 seconds, with no flipper held, gets a shove.
+- **Tables are text.** `crates/pinball/src/tables/plain.txt` is the table, and explains the words it uses. The screen draws whatever the core reads from it, so a new layout takes no new code.
+- **Drawing.** The table is one SVG that's never drawn again. Everything that moves is an element of its own that's only ever transformed, as in Rubble.
+- **Judging the feel by numbers.** `cargo run --release -p dally-pinball --example shots` prints where shots go from along a flipper, what each launch hits, and how long balls last for a few simulated players.
+- **Tests.** Simulated players, some careful and some only mashing, play over an hour in all. The tests check at every step that the ball isn't in or past anything, or stuck.
+- **Keyboard.** Left and right arrows are the flippers. Hold Down or Space to pull the plunger, and let go to launch. Esc or P pauses and resumes.
+
 ## Themes
 
 Dally has five color themes, each with light and dark modes: Dalliance (the default), Amethyst, Ember, Ocean, and Sage. They come from Revere's theme kit. Each theme is a CSS palette in `web/src/themes/`, keyed by `data-theme` and `data-mode` on `<html>`. `web/src/style.css` maps that palette onto Dally's own tokens. `web/src/theme.ts` saves the player's choice (theme, plus Auto, Light or Dark) and applies it. You pick it under Look and sound, which opens from the ball in the theme's colors at the top right of the home screen and every game.
@@ -715,7 +736,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
-3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, Spades, and Tumble share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
+3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, Spades, and Tumble share. Pinball uses only the options sheet. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble, Corral, and Pinball do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
 4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
 

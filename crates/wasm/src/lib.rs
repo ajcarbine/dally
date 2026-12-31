@@ -8,6 +8,7 @@ use dally_lightup as lu;
 use dally_loopy as lp;
 use dally_mahjong as mj;
 use dally_minesweeper as ms;
+use dally_pinball as pb;
 use dally_rubble as rb;
 use dally_signpost as sp;
 use dally_solitaire as so;
@@ -2431,5 +2432,109 @@ impl Tumble {
     /// The best two squares to trade, or undefined if it's over.
     pub fn hint(&self) -> Option<Vec<u8>> {
         self.game.hint().map(|swap| vec![self.square(swap.at), self.square(swap.other())])
+    }
+}
+
+fn side(right: bool) -> pb::Side {
+    if right { pb::Side::Right } else { pb::Side::Left }
+}
+
+/// Lengths are in tenths of the table's width, and angles in degrees, clockwise from the right.
+#[wasm_bindgen]
+pub struct Pinball {
+    game: pb::Game,
+}
+
+#[wasm_bindgen]
+impl Pinball {
+    #[wasm_bindgen(constructor)]
+    pub fn new(seed_hi: u32, seed_lo: u32) -> Pinball {
+        Pinball { game: pb::Game::new(seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Pinball> {
+        pb::Game::load(data).map(|game| Pinball { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    /// Two points for each straight wall.
+    pub fn lines(&self) -> Vec<f64> {
+        let line = |w: &pb::Shape| match *w {
+            pb::Shape::Line(a, b) => Some([a.0, a.1, b.0, b.1]),
+            pb::Shape::Arc(..) => None,
+        };
+        self.game.table().walls.iter().filter_map(line).flatten().collect()
+    }
+    /// The middle, radius, start, and end of each round one.
+    pub fn arcs(&self) -> Vec<f64> {
+        let arc = |w: &pb::Shape| match *w {
+            pb::Shape::Arc(c, r, from, to) => Some([c.0, c.1, r, from, to]),
+            pb::Shape::Line(..) => None,
+        };
+        self.game.table().walls.iter().filter_map(arc).flatten().collect()
+    }
+    /// Two points for each gate.
+    pub fn gates(&self) -> Vec<f64> {
+        self.game.table().gates.iter().flat_map(|&(a, b)| [a.0, a.1, b.0, b.1]).collect()
+    }
+    /// The middle and radius of each bumper.
+    pub fn bumpers(&self) -> Vec<f64> {
+        self.game.table().bumpers.iter().flat_map(|b| [b.at.0, b.at.1, b.r]).collect()
+    }
+    /// The three corners of each sling. The side between the first two kicks.
+    pub fn slings(&self) -> Vec<f64> {
+        self.game.table().slings.iter().flat_map(|s| s.0).flat_map(|p| [p.0, p.1]).collect()
+    }
+    /// Where each flipper turns, and 1 if it's on the right.
+    pub fn flippers(&self) -> Vec<f64> {
+        let one = |f: &pb::Flipper| [f.at.0, f.at.1, f64::from(u8::from(f.side == pb::Side::Right))];
+        self.game.table().flippers.iter().flat_map(one).collect()
+    }
+
+    /// The middle of the ball.
+    pub fn ball(&self) -> Vec<f64> {
+        let (x, y) = self.game.ball();
+        vec![x, y]
+    }
+    /// The ball is on the plunger.
+    #[wasm_bindgen(getter)]
+    pub fn waiting(&self) -> bool {
+        self.game.waiting()
+    }
+    /// Nothing is moving, or about to.
+    #[wasm_bindgen(getter)]
+    pub fn still(&self) -> bool {
+        self.game.still()
+    }
+    /// How far a side's flippers are above where they rest.
+    pub fn raised(&self, right: bool) -> f64 {
+        self.game.raised(side(right))
+    }
+
+    /// Hold a side's flippers up, or let them go.
+    pub fn flip(&mut self, right: bool, held: bool) {
+        self.game.flip(side(right), held);
+    }
+    /// Let go of the plunger, pulled back this far, from 0 to 1.
+    pub fn launch(&mut self, pull: f64) -> bool {
+        self.game.launch(pull)
+    }
+
+    /// Let this many seconds pass. Returns two numbers for each thing that happened:
+    /// 0 and which bumper, 1 and which sling, 2 and how fast the ball ran into
+    /// anything else, or 3 and 0 when it was lost.
+    pub fn advance(&mut self, seconds: f64) -> Vec<f64> {
+        let events = self.game.advance(seconds).into_iter();
+        events
+            .flat_map(|e| match e {
+                pb::Event::Bumper(i) => [0.0, i as f64],
+                pb::Event::Sling(i) => [1.0, i as f64],
+                pb::Event::Knock(speed) => [2.0, speed],
+                pb::Event::Lost => [3.0, 0.0],
+            })
+            .collect()
     }
 }
