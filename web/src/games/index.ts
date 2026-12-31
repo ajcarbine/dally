@@ -41,8 +41,8 @@ export interface Game {
   art: () => string;
   /** Shows the game, and returns what takes it down again. */
   mount: (root: HTMLElement) => () => void;
-  /** Being tried out: its address works, but it isn't on the home screen. */
-  unlisted?: boolean;
+  /** Still being worked on: its address works, but it's on the home screen only when beta games are. */
+  beta?: boolean;
 }
 
 // The pictures are small games that could really come up. Each puzzle has one solution, and shows

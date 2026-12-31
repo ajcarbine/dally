@@ -111,7 +111,8 @@ The deploy job pins Wrangler to an exact version, so a new release never runs wi
 - Show all the games, or only the Arcade, Puzzle, or Table ones. Table is for cards, tiles, and board games. Your choice lasts until Dally is closed or reloaded, then it starts at All again.
 - On phones, cards are two to a row.
 - Pictures change with the theme. Windfall's and Tumble's also show critters or bubbles, whichever is set in that game's options.
-- Only the pins are stored. Dally doesn't track what you play, so the order never changes on its own.
+- Games still being worked on are in beta, and have a "Beta" tag. They're hidden until you turn on Beta games, below the list. When no game is in beta, the switch is grayed out. A beta game's address works either way. Turning the switch off keeps the game's pin and saved game, but an update may reset a saved game while its game is in beta.
+- Only the pins and the Beta games switch are stored. Dally doesn't track what you play, so the order never changes on its own.
 
 ## Minesweeper
 
@@ -715,8 +716,16 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 1. Add a core crate in `crates/<game>`, with tests.
 2. Wrap it in `crates/wasm/src/lib.rs`.
 3. Add a screen in `web/src/games/<game>.ts`. `web/src/ui.ts` has the message strip and options sheet that Sudoku, Solitaire, Signpost, Windfall, Rubble, Corral, Unruly, Loopy, Light Up, Whittle, Unequal, Bridges, Galaxies, Shimmy, Mahjong Solitaire, Hearts, Spades, and Tumble share. For filling a square grid with numbers, `web/src/digits.ts` is the whole screen, and the game adds its own rules and wording, as Sudoku and Unequal do. For playing cards, use `web/src/cards.ts`. Put `appearanceButton` from `web/src/appearance.ts` last in the top bar. It needs no other code, unless the game moves on its own: then pause when it's clicked, as Rubble and Corral do. Give its moves sounds from `web/src/sound.ts` (see [Sound](#sound)).
-4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address. Set `unlisted` to try a game out at its address before giving it a card.
+4. Add an entry to the list in `web/src/games/index.ts`, with its name, category, and artwork. That gives it a card on the home screen, and its address.
 5. If it's ported from someone else's code, credit them in the home screen's footer (`web/src/home.ts`) and under [Acknowledgements](#acknowledgements).
+
+### Beta games
+
+Every push to `main` is deployed, so mark a game that isn't finished as beta before merging it.
+
+- **To put a game in beta,** add `beta: true` to its entry in `web/src/games/index.ts`. Its card has a "Beta" tag, and shows only when Beta games is on. Its address always works, so you can send it to someone to try.
+- **To take it out,** remove `beta: true`. Keep its `id` and the key its saved game is stored under, so that pins and saved games carry over.
+- **Saved games can change in beta.** If a new version can't read an old one, the core's `load` should return `None`, so that the game starts fresh instead of failing to open.
 
 ## Acknowledgements
 

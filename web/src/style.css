@@ -178,6 +178,26 @@ button { font: inherit; color: inherit; }
   .caption { min-height: 40px; }
   .pin { margin: -4px -10px -6px -34px; }
 }
+/* Set into the picture's corner, where it takes no room from the name. */
+.tag {
+  position: absolute; top: 16px; left: 16px; padding: 2px 8px 4px 4px; border-radius: 0 0 10px 0;
+  background: var(--card); color: var(--ink-2);
+  font-size: 12px; line-height: 1.2; font-weight: 700;
+}
+@media (max-width: 520px) { .tag { top: 10px; left: 10px; } }
+.beta { position: relative; align-self: flex-start; }
+.beta label { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--ink-2); font-size: 15px; font-weight: 650; cursor: pointer; }
+.beta:has([aria-disabled]) :is(label, input) { cursor: default; }
+/* Grayed out by its parts, so the focus ring keeps its color. */
+.beta label:has([aria-disabled]) span { opacity: 0.6; }
+.beta [aria-disabled], .beta [aria-disabled]:checked { background: color-mix(in srgb, var(--ink) 13%, var(--bg)); }
+.beta [aria-disabled]::after { opacity: 0.38; }
+.tip {
+  position: absolute; bottom: 100%; left: 0; width: max-content; max-width: calc(100vw - 32px);
+  padding: 8px 12px; border-radius: 10px;
+  background: var(--ink); color: var(--bg); font-size: 14px; line-height: 1.35;
+}
+.tip[hidden] { display: none; }
 .art-mines { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 74%; }
 .art-mines i { aspect-ratio: 1; border-radius: 22%; background: var(--tile-top); box-shadow: inset 0 -2px 0 var(--tile-edge); }
 .art-mines i.o { background: var(--open); box-shadow: none; }
@@ -488,17 +508,17 @@ button { font: inherit; color: inherit; }
 .options-sheet h2 { margin: 0; font-size: 19px; }
 .options-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .options-sheet label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; font-size: 15px; cursor: pointer; }
-.options-sheet input {
+input[role="switch"] {
   appearance: none; flex: none; position: relative; margin: 0;
   width: 44px; height: 26px; border-radius: 13px; cursor: pointer;
   background: color-mix(in srgb, var(--ink) 25%, var(--card)); transition: background 0.2s;
 }
-.options-sheet input::after {
+input[role="switch"]::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
   background: #fff; transition: transform 0.2s var(--ease);
 }
-.options-sheet input:checked { background: var(--accent); }
-.options-sheet input:checked::after { transform: translateX(18px); }
+input[role="switch"]:checked { background: var(--accent); }
+input[role="switch"]:checked::after { transform: translateX(18px); }
 .options-sheet dl { display: none; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 10px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
 .options-sheet dt { font-weight: 650; }
 .options-sheet dd { margin: 0; color: var(--ink-2); }

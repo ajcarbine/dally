@@ -18,7 +18,58 @@ function loadPins(): Set<string> {
 
 /** Pinned games first, then the rest, each by name. */
 const sorted = (pins: Set<string>) =>
-  GAMES.filter((g) => !g.unlisted).sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
+  [...GAMES].sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)) || a.name.localeCompare(b.name));
+
+/* ---------- Beta games ---------- */
+const BETA_KEY = "dally.beta";
+
+function loadBeta(): boolean {
+  try {
+    return localStorage.getItem(BETA_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+let beta = loadBeta();
+const anyBeta = GAMES.some((g) => g.beta);
+
+/** With no game in beta, it's grayed out but can still be reached, so that it can say why. */
+const betaHtml = `
+  <div class="beta">
+    <label><span>Beta games</span><input type="checkbox" role="switch"${anyBeta ? "" : ` aria-disabled="true" aria-describedby="beta-tip"`} /></label>
+    ${anyBeta ? "" : `<div class="tip" id="beta-tip" role="tooltip" hidden>No games currently in beta.</div>`}
+  </div>`;
+
+function bindBeta(root: HTMLElement, changed: () => void) {
+  const wrap = root.querySelector<HTMLElement>(".beta")!;
+  const box = wrap.querySelector("input")!;
+  box.checked = beta;
+  if (anyBeta) {
+    box.addEventListener("change", () => {
+      beta = box.checked;
+      store(BETA_KEY, beta ? "on" : "off");
+      changed();
+    });
+    return;
+  }
+  const tip = wrap.querySelector<HTMLElement>(".tip")!;
+  const show = () => (tip.hidden = false);
+  const hide = () => (tip.hidden = true);
+  box.addEventListener("click", (e) => {
+    e.preventDefault();
+    show();
+  });
+  box.addEventListener("focus", show);
+  box.addEventListener("blur", hide);
+  box.addEventListener("keydown", (e) => e.key === "Escape" && hide());
+  wrap.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && show());
+  wrap.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && hide());
+  // Not every phone gives a tapped switch the focus, so it may have none to lose.
+  root.querySelector(".home")!.addEventListener("pointerdown", (e) => {
+    if (!wrap.contains(e.target as Node)) hide();
+  });
+}
 
 /* ---------- Categories ---------- */
 type Choice = Category | "all";
@@ -28,7 +79,7 @@ const CHOICES: Record<Choice, string> = { all: "All", ...CATEGORIES };
     no game seems to be missing. */
 let shown: Choice = "all";
 
-const isShown = (g: Game) => shown === "all" || g.category === shown;
+const isShown = (g: Game) => (beta || !g.beta) && (shown === "all" || g.category === shown);
 
 const categoriesHtml = () => `
   <div class="segmented categories" role="group" aria-label="Category">${(Object.keys(CHOICES) as Choice[])
@@ -42,7 +93,7 @@ const cardHtml = (game: Game) => {
   <li class="game-card" data-game="${id}"${isShown(game) ? "" : " hidden"}>
     <div class="art" aria-hidden="true">${art()}</div>
     <div class="caption">
-      <a href="#/${id}" draggable="false"><h2>${name}</h2></a>
+      <a href="#/${id}" draggable="false"><h2>${name}</h2>${game.beta ? `<span class="tag">Beta</span>` : ""}</a>
       <button class="pin" aria-label="Pin ${name}">${icons.pin}</button>
     </div>
   </li>`;
@@ -86,12 +137,14 @@ function bindShelf(root: HTMLElement, pins: Set<string>) {
   });
   paint();
 
+  const narrow = () => arrange(() => GAMES.forEach((g) => cards.get(g.id)!.toggleAttribute("hidden", !isShown(g))));
+  bindBeta(root, narrow);
   const choices = root.querySelectorAll<HTMLElement>("[data-category]");
   choices.forEach((button) =>
     button.addEventListener("click", () => {
       shown = button.dataset.category as Choice;
       choices.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-      arrange(() => GAMES.forEach((g) => cards.get(g.id)?.toggleAttribute("hidden", !isShown(g))));
+      narrow();
     }),
   );
 }
@@ -110,6 +163,7 @@ export function renderHome(root: HTMLElement) {
         </div>
       </header>
       <ul class="shelf" role="list" aria-label="Games">${sorted(pins).map(cardHtml).join("")}</ul>
+      ${betaHtml}
       <footer>Bridges, Galaxies, Light Up, Loopy, Minesweeper, Signpost, Unequal, and Unruly draw on Simon Tatham's Portable Puzzle Collection (MIT). <a href="#/licenses">Licenses</a></footer>
     </main>`;
   bindUpdate(root);
