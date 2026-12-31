@@ -1,0 +1,81 @@
+// Ember's table: a forge with paper lanterns. `plain.txt` explains the words.
+//
+// The bottom is the plain table's, since that's where the feel is. Across the middle is a row of
+// shots, and between them the lanterns, so a near miss still does something. From the left: the
+// lane that goes up and over, a ramp, the furnace, a ramp, and the lane up to the barrel. Above
+// them is a room with the anvils, which a ball leaves through a gate on either side.
+
+middle 4.6
+
+// Around the outside, and the lane on the right that a ball is launched up.
+wall 0 18 0 5
+arc 5 5 5 180 360
+wall 10 5 10 18
+wall 9.2 18 9.2 5
+arc 5 5 4.2 320 360
+gate 8.217 2.3 8.83 1.786
+launch 9.6 15.6
+
+// Stops a long launch over the lanes. A ball that came up the left goes on around.
+gate 2.5 .67 3.05 1.62
+
+// The lanes over the anvils. How far the plunger is pulled picks one.
+both wall 3.1 2.55 3.1 3.1
+both wall 4.1 2.55 4.1 3.1
+roll 0 3.6 2.7
+roll 0 4.6 2.7
+roll 0 5.6 2.7
+
+bumper 4.6 4 .55
+both bumper 3 4.7 .55
+bumper 4.6 5.3 .5
+
+// The room's walls and floor, and the ways out.
+wall 1.2 3.4 1.2 6.4
+wall 8.95 3.6 8 4.3 8 6.4
+gate 1.2 7.6 1.2 6.4
+gate 8 6.4 8 7.6
+both wall 4.6 6.1 1.2 7.6 1.2 8.5 2.2 8.2 2.2 9
+both wall 3.2 9 3.2 8.2 4 8.2 4 8.9
+wall 4 8.2 4 7.2 5.2 7.2 5.2 8.2
+
+both light 1.72 8.85 .32
+both light 3.6 8.75 .3
+light 7.3 3 .34
+
+both spinner 0 7.9 1.2 7.9
+both lane 0 7 1.2 7
+
+// The furnace, which throws toward the right flipper, and the barrel, which lets go.
+hole 4.6 7.7 1.7 4
+hole 8.6 5.6 0 2
+
+// The first climbs over the room, and drops the ball in above the anvils. The second is a tunnel: it
+// goes behind the furnace and down the left side, and comes out over the left flipper, so it can be
+// shot again. The openings that show the ball are in web/src/tables/index.ts.
+ramp 3.6 2.7 8.8 2.35 7.2 1.88 5.2 2.05 3.3 3.1 2.05 4.8 1.75
+ramp 3 6.5 8.8 6.42 8.05 5.65 7.4 4.6 7.1 3.55 7.4 2.7 8.1 1.2 8.5 .55 9.3 .48 10 .48 10.6 .48 11.2 .78 11.72 1.2 12.05 1.28 12.6
+
+// A bank on each side. A ball that comes down a lane is turned toward the middle, and one going up goes through.
+both gate 0 9.4 .95 10.2
+both wall .95 10.2 .95 11.7
+both drop 0 1.1 10.2 1.1 10.66
+both drop 0 1.1 10.72 1.1 11.18
+both drop 0 1.1 11.24 1.1 11.7
+
+// The bellows are at the bottom of the lanes on the outside.
+both wall .8 12.5 .8 14.27 2.5 15.174
+both wall .8 14.27 .8 18
+both bellows .4 16.4
+both roll 1 .4 13.2
+both roll 1 1.27 13.2
+
+both sling 1.75 12.2 2.95 14.2 1.75 13.55
+both flipper 2.65 15.5
+
+// A nail, a horseshoe, a key, a bell, and a sword.
+job hole0 1 bumper 4 hole1 1
+job hole0 1 bumper 6 ramp 1 hole1 1
+job hole0 1 bumper 6 ramp 2 hole1 1
+job hole0 1 bumper 8 ramp 2 hole0 1 hole1 1
+job hole0 1 bumper 10 ramp 3 hole0 1 bumper 5 hole1 1

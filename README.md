@@ -25,7 +25,7 @@ crates/
   shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
   tumble/        Pure-Rust game core: matching, power-ups, levels and their goals, hints, game state, tests
-  pinball/       Pure-Rust game core: ball, flippers, and kicks, tables read from text, game state, tests
+  pinball/       Pure-Rust game core: ball, flippers, and kicks, tables read from text, points and jobs, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
 web/             Vite + TypeScript UI (no framework); loads the .wasm
   src/games/     One module per game screen, and the list of games
@@ -693,23 +693,35 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
 
 ## Pinball
 
-One plain table so far, to get the feel of the ball and the flippers right. There are no points yet, and a lost ball goes back to the plunger. The rest of the plan is in [issue 67](https://github.com/ajcarbine/dally/issues/67). It's in beta until then.
+Launch a ball, keep it in play with the flippers, and score points from everything it hits. There are two tables: the forge, and a plain one for trying out the feel of the ball. It's in beta while the rest of the plan in [issue 67](https://github.com/ajcarbine/dally/issues/67) gets built.
 
 - **Play.**
   - Press the left or right half of the screen for that side's flippers, and hold to keep them up. The space around the table counts too.
   - While the ball is on the plunger, drag down anywhere and let go to launch it. How far you pull decides how hard it goes. A weak launch rolls back for another try. Drag back up to call it off.
+  - A quick flick up, left, or right nudges the table. There are two nudges, and each takes 8 seconds to come back. Dots under the flippers show how many are ready, once you've used one. Nothing punishes you for using them.
+  - A game is three balls. One lost within 8 seconds of its launch comes back, once. When the last one is lost, it shows your points, your best ball, your longest run of hits between flips, and what you lit and made. Nothing is kept after that.
   - Leaving pauses the game. A press starts it again and works that side's flippers, so you can take back a ball you were holding. It takes a second to get back up to speed.
-  - Slower ball, in Options, runs everything at 70%. It starts out on if your device is set to reduce motion, which also stops the bumpers from swelling when they're hit.
+  - Slower ball, in Options, runs everything at 70%. It starts out on if your device is set to reduce motion, which also stops swelling, pulsing, shaking, and spinning.
+  - The table is picked in Options. Each one keeps its own game, and Start over can be taken back until the next launch.
+- **The forge.**
+  - *Pieces.* The table asks for one thing at a time: heat, hammer, bend, or quench. The word and the piece are in the middle, and an arrow is filled in, or rings go around the bumpers, to show where. The pieces are a nail, a horseshoe, a key, a bell, and a sword, and then around again with more hammering. A finished one is worth 10,000 points for each made so far, and every third adds a ball, up to five.
+  - *Lanterns.* Each of the five fills as it's hit. With all of them lit, everything scores twice as much for 25 seconds. Then they go out, and take more hits next time, for three times as much, and so on up to five.
+  - *Bellows.* At the bottom of each outside lane, a full bellows blows the ball back up. Each new ball starts with both full, and knocking down the three targets on a side fills that side's again.
+  - *Ramp and tunnel.* The ramp drops the ball above the anvils. The tunnel goes behind the furnace and comes out over the left flipper, with openings along the way that show the ball. Each one within 6 seconds of the last is worth more. A ball that's too slow rolls back down.
+  - *Lanes.* Flippers also shift which lane lights are lit. The three on top double what the bumpers score, up to twice, until the ball is lost. The four at the bottom bring back a ball that's lost in the next 8 seconds.
 - **Motion.** `crates/pinball/src/game.rs` moves the ball in steps of 1/1000 of a second, so a slow screen plays the same game as a fast one, and the fastest ball only moves a fifth of its radius in a step.
   - Slow contacts don't bounce, so a ball can roll along a flipper, and come to rest on one that's held up.
   - A straight flipper sends nearly every shot the same way. On its way up, it acts as if it were rounded, so the closer the ball is to the end, the further across the table it goes. Letting a held ball roll for another quarter of a second takes a shot from straight up to about 45° across.
   - Bumpers and slings send the ball off up to 5° from where they should, so it never settles into a loop. The numbers behind that are saved with the game.
   - A ball that hasn't got anywhere for 3 seconds, with no flipper held, gets a shove.
-- **Tables are text.** `crates/pinball/src/tables/plain.txt` is the table, and explains the words it uses. The screen draws whatever the core reads from it, so a new layout takes no new code.
-- **Drawing.** The table is one SVG that's never drawn again. Everything that moves is an element of its own that's only ever transformed, as in Rubble.
+- **Tables are text.** Each is a file in `crates/pinball/src/tables/`, and `plain.txt` explains the words they use, including the ones for jobs. The screen draws whatever the core reads from it, so a new layout takes no new code.
+- **How a table looks and sounds.** `web/src/tables/index.ts` has each table's names, artwork, and sounds, and which of its ramps are drawn as tunnels. The drawings are symbols with ids such as `pb-bumper-0` in an `.svg` file named for the table. Anything without one gets a plain shape, which is all the plain table has. The forge keeps its own colors, light and dark, and its own sounds in every theme. A table without sounds borrows the theme's. The drawings aren't covered by the MIT license: see [License](#license).
+- **Nothing depends on color.** A lit lantern has a flame in it. A lit lane light has a dot in it, a target that's down is only a slot, and a full bellows stands open. Walls have a shadow on both sides, and a one-way gate has one only on the side that a ball comes out of, like a step down.
+- **Drawing.** The table is a few SVGs that are never drawn again. Everything that moves is an element of its own that's only ever transformed, as in Rubble.
+- **Saving.** A save has everything in motion, down to how far around a spinner is. One from before there were points still opens, on the plain table, with its ball where it was.
 - **Judging the feel by numbers.** `cargo run --release -p dally-pinball --example shots` prints where shots go from along a flipper, what each launch hits, and how long balls last for a few simulated players.
 - **Tests.** Simulated players, some careful and some only mashing, play over an hour in all. The tests check at every step that the ball isn't in or past anything, or stuck.
-- **Keyboard.** Left and right arrows are the flippers. Hold Down or Space to pull the plunger, and let go to launch. Esc or P pauses and resumes.
+- **Keyboard.** Left and right arrows are the flippers. Hold Down or Space to pull the plunger, and let go to launch. Up, A, and D nudge up, left, and right. Esc or P pauses and resumes.
 
 ## Themes
 
@@ -725,6 +737,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 - **Made in code.** `SOUNDS` in `web/src/sounds.ts` lists every sound, as a few tones or bursts of noise, and `web/src/sound.ts` plays them with Web Audio. So there's nothing to download or license, apart from cards. The pitch varies slightly each time.
 - **Each theme has its own.** Amethyst is glass, Ember is a forge, Ocean is water, and Sage is wood and strings. `THEMED` lists what each one changes: everything but cards, which sound real in all of them. Anything it leaves out comes from `SOUNDS`, which is also Dalliance's set, so a new sound or theme works before the rest is written. A win plays the same tune in all of them. Picking a theme plays a sound from it.
+- **Pinball's tables can have their own.** The forge's are in `web/src/tables/forge-sounds.ts`, and are the same in every theme. They're made from Ember's hammer and anvil, and everything that rings is on the winning tune's scale. A harder hit is louder and brighter, and the anvils climb the scale as a run gets longer. `playParts` plays them.
 - **Explosions are all noise.** One clear note sliding down sounds like a drum, so `blast` has none. Low sounds are also squared off with `drive`, since a phone's speaker can't play deep bass but can play the overtones that adds.
 - **Starting cleanly.** A sound is set to start 15 ms ahead. Any later, and part of its soft start can be lost, which makes a click.
 - **Cards are recordings.** They're from Kenney's Casino Audio pack, which is CC0 (see the [notice](web/src/card-sounds/LICENSE)). `scripts/card-sounds.py` trims them, so they play right away. Dealing plays ten in a row, never quite the same way twice.
@@ -763,6 +776,7 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
 - **The blocks.** The drawings in `web/src/blocks/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/blocks/LICENSE) there says how to build without them.
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
+- **The pinball tables.** The drawings in `web/src/tables/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tables/LICENSE) there says how to build without them.
 - **The icon.** Dally's icon, in `src-tauri/icons/`, `web/public/icon.svg`, and `web/public/icons/`, is © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](src-tauri/icons/LICENSE) there says how to build without it.
 - **Names and logos.** "We Deftly", "Dally", and their logos are trademarks of We Deftly LLC. The MIT license covers the code, not the names. If you publish a modified version, please give it a different name and icon.
 - **Third-party material,** which keeps its own license. This includes the code ported from Simon Tatham's collection (MIT, see above), the card recordings in `web/src/card-sounds/` (CC0, by [Kenney](https://kenney.nl/assets/casino-audio)), and any fonts that get bundled (SIL Open Font License).

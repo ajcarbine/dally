@@ -82,12 +82,16 @@ function roiling(ctx: BaseAudioContext, depth: number, start: number, length: nu
 
 /** Add a sound to what `ctx` plays, starting now. */
 export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1, theme: ThemeName = appearance().theme) {
+  const made: Part[] | (() => Part[]) = THEMED[theme]?.[sound] ?? SOUNDS[sound];
+  performParts(ctx, typeof made === "function" ? made() : made, pitch);
+}
+
+export function performParts(ctx: BaseAudioContext, parts: Part[], pitch: number) {
   const volume = ctx.createGain();
   volume.gain.value = VOLUME;
   volume.connect(ctx.destination);
-  const made: Part[] | (() => Part[]) = THEMED[theme]?.[sound] ?? SOUNDS[sound];
   const now = ctx.currentTime + AHEAD;
-  for (const part of typeof made === "function" ? made() : made) {
+  for (const part of parts) {
     const start = now + (part.at ?? 0);
     if ("recording" in part) {
       const card = ctx.createBufferSource();
@@ -146,7 +150,7 @@ export function perform(ctx: BaseAudioContext, sound: Sound, pitch = 1, theme: T
 /* ---------- Playing them ---------- */
 let on = saved();
 let ctx: AudioContext | null = null;
-const played = new Map<Sound, number>();
+const played = new Map<string, number>();
 
 function saved() {
   try {
@@ -171,15 +175,24 @@ function sleep() {
 
 /** `pitch` multiplies the usual one, for sounds that depend on where something happened. */
 export function play(sound: Sound, pitch = 1) {
+  const strayed = pitch * between(1 - STRAY, 1 + STRAY);
+  start(sound, (ctx) => perform(ctx, sound, strayed));
+}
+
+/** For a sound that's the same in every theme. Its pitch doesn't stray, so it can be in tune with others. */
+export function playParts(name: string, make: () => Part[]) {
+  start(name, (ctx) => performParts(ctx, make(), 1));
+}
+
+function start(name: string, perform: (ctx: BaseAudioContext) => void) {
   if (!on || document.hidden) return;
   const now = performance.now();
-  if (now - (played.get(sound) ?? -Infinity) < APART_MS) return;
-  played.set(sound, now);
-  const strayed = pitch * between(1 - STRAY, 1 + STRAY);
+  if (now - (played.get(name) ?? -Infinity) < APART_MS) return;
+  played.set(name, now);
   const waking = wake();
-  if (!waking) return perform(ctx!, sound, strayed);
+  if (!waking) return perform(ctx!);
   waking.then(() => {
-    if (ctx?.state === "running" && performance.now() - now < LATE_MS) perform(ctx, sound, strayed);
+    if (ctx?.state === "running" && performance.now() - now < LATE_MS) perform(ctx);
   });
 }
 

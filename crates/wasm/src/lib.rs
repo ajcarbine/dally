@@ -2448,8 +2448,8 @@ pub struct Pinball {
 #[wasm_bindgen]
 impl Pinball {
     #[wasm_bindgen(constructor)]
-    pub fn new(seed_hi: u32, seed_lo: u32) -> Pinball {
-        Pinball { game: pb::Game::new(seed(seed_hi, seed_lo)) }
+    pub fn new(table: usize, seed_hi: u32, seed_lo: u32) -> Pinball {
+        Pinball { game: pb::Game::new(table, seed(seed_hi, seed_lo)) }
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -2482,7 +2482,43 @@ impl Pinball {
     }
     /// The middle and radius of each bumper.
     pub fn bumpers(&self) -> Vec<f64> {
-        self.game.table().bumpers.iter().flat_map(|b| [b.at.0, b.at.1, b.r]).collect()
+        rounds(&self.game.table().bumpers)
+    }
+    /// The middle and radius of each light.
+    pub fn lights(&self) -> Vec<f64> {
+        rounds(&self.game.table().lights)
+    }
+    /// Two points for each target that goes down.
+    pub fn drops(&self) -> Vec<f64> {
+        self.game.table().drops.iter().map(|d| d.line).flat_map(|(a, b)| [a.0, a.1, b.0, b.1]).collect()
+    }
+    /// Where each light in a lane is, and its set.
+    pub fn rolls(&self) -> Vec<f64> {
+        self.game.table().rolls.iter().flat_map(|r| [r.at.0, r.at.1, r.set as f64]).collect()
+    }
+    /// The middle of each hole.
+    pub fn holes(&self) -> Vec<f64> {
+        self.game.table().holes.iter().flat_map(|h| [h.at.0, h.at.1]).collect()
+    }
+    /// How many ramps there are, and the points along the middle of one.
+    #[wasm_bindgen(getter)]
+    pub fn ramps(&self) -> usize {
+        self.game.table().ramps.len()
+    }
+    pub fn ramp(&self, which: usize) -> Vec<f64> {
+        self.game.table().ramps.get(which).map_or(Vec::new(), |r| r.path.iter().flat_map(|p| [p.0, p.1]).collect())
+    }
+    /// Two points for each spinner.
+    pub fn spinners(&self) -> Vec<f64> {
+        self.game.table().spinners.iter().flat_map(|&(a, b)| [a.0, a.1, b.0, b.1]).collect()
+    }
+    /// Two points for each lane.
+    pub fn lanes(&self) -> Vec<f64> {
+        self.game.table().lanes.iter().flat_map(|&(a, b)| [a.0, a.1, b.0, b.1]).collect()
+    }
+    /// The mouth of each bellows.
+    pub fn bellows(&self) -> Vec<f64> {
+        self.game.table().bellows.iter().flat_map(|&(x, y)| [x, y]).collect()
     }
     /// The three corners of each sling. The side between the first two kicks.
     pub fn slings(&self) -> Vec<f64> {
@@ -2492,6 +2528,113 @@ impl Pinball {
     pub fn flippers(&self) -> Vec<f64> {
         let one = |f: &pb::Flipper| [f.at.0, f.at.1, f64::from(u8::from(f.side == pb::Side::Right))];
         self.game.table().flippers.iter().flat_map(one).collect()
+    }
+
+    /// The table's number. 0 is the plain one, and 1 is the forge.
+    #[wasm_bindgen(getter)]
+    pub fn table(&self) -> usize {
+        self.game.table_number()
+    }
+    /// Balls left, counting the one in play.
+    #[wasm_bindgen(getter)]
+    pub fn balls(&self) -> u8 {
+        self.game.balls()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn over(&self) -> bool {
+        self.game.over()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.game.tally().points
+    }
+    #[wasm_bindgen(getter)]
+    pub fn best_ball(&self) -> u32 {
+        self.game.tally().best_ball
+    }
+    /// Things hit since the ball was last on a flipper.
+    #[wasm_bindgen(getter)]
+    pub fn run(&self) -> u32 {
+        self.game.tally().run
+    }
+    #[wasm_bindgen(getter)]
+    pub fn best_run(&self) -> u32 {
+        self.game.tally().best_run
+    }
+    /// How many lights have been lit.
+    #[wasm_bindgen(getter)]
+    pub fn lit(&self) -> u32 {
+        self.game.tally().lit
+    }
+    /// What points are multiplied by, and the share that's left of that.
+    #[wasm_bindgen(getter)]
+    pub fn times(&self) -> u32 {
+        self.game.times()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn heat(&self) -> f64 {
+        self.game.heat()
+    }
+    /// How lit each light is, from 0 to 1.
+    pub fn glow(&self) -> Vec<f64> {
+        self.game.lights().collect()
+    }
+    /// For each bellows, 0 if it's empty, 1 if it's full, and 2 if it's blowing.
+    pub fn air(&self) -> Vec<u8> {
+        self.game.bellows().map(|(full, blowing)| if blowing { 2 } else { full.into() }).collect()
+    }
+    /// How far around each spinner is, in half turns.
+    pub fn turned(&self) -> Vec<f64> {
+        self.game.spinners().collect()
+    }
+    /// 1 for each target that's down.
+    pub fn down(&self) -> Vec<u8> {
+        self.game.down().iter().map(|&on| on.into()).collect()
+    }
+    /// 1 for each light in a lane that's lit.
+    pub fn rolled(&self) -> Vec<u8> {
+        self.game.rolled().iter().map(|&on| on.into()).collect()
+    }
+    /// How many times bumpers have gone up.
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.level()
+    }
+    /// The ramp that the ball is on, away from everything else.
+    #[wasm_bindgen(getter)]
+    pub fn riding(&self) -> Option<usize> {
+        self.game.on_ramp()
+    }
+    /// The ball is in a hole.
+    #[wasm_bindgen(getter)]
+    pub fn sunk(&self) -> bool {
+        self.game.in_hole().is_some()
+    }
+    /// How many jobs have been finished.
+    #[wasm_bindgen(getter)]
+    pub fn jobs(&self) -> u32 {
+        self.game.tally().jobs
+    }
+    /// What to do next: the job's place on the table, the step's place in it, how many times it
+    /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, and then the holes, in
+    /// order. Empty if the table has no jobs.
+    pub fn task(&self) -> Vec<u32> {
+        let goal = |g: pb::Goal| match g {
+            pb::Goal::Bumper => 0,
+            pb::Goal::Ramp => 1,
+            pb::Goal::Hole(i) => 2 + i as u32,
+        };
+        self.game.task().map_or(Vec::new(), |t| vec![t.job as u32, t.step as u32, t.times.into(), t.left.into(), goal(t.goal)])
+    }
+    /// A ball lost now would come back.
+    #[wasm_bindgen(getter)]
+    pub fn grace(&self) -> bool {
+        self.game.grace()
+    }
+    /// Nudges ready, counting part of the next.
+    #[wasm_bindgen(getter)]
+    pub fn nudges(&self) -> f64 {
+        self.game.nudges()
     }
 
     /// The middle of the ball.
@@ -2523,18 +2666,20 @@ impl Pinball {
         self.game.launch(pull)
     }
 
-    /// Let this many seconds pass. Returns two numbers for each thing that happened:
-    /// 0 and which bumper, 1 and which sling, 2 and how fast the ball ran into
-    /// anything else, or 3 and 0 when it was lost.
+    /// Push the table left with -1, right with 1, and up with 0. False if there's no nudge ready.
+    pub fn nudge(&mut self, way: i8) -> bool {
+        self.game.nudge(way)
+    }
+
+    /// Let this many seconds pass. Returns four numbers for each thing that happened: what, by
+    /// its place in `pb::What`, which one of them on the table, how hard the ball hit it, and
+    /// the points.
     pub fn advance(&mut self, seconds: f64) -> Vec<f64> {
         let events = self.game.advance(seconds).into_iter();
-        events
-            .flat_map(|e| match e {
-                pb::Event::Bumper(i) => [0.0, i as f64],
-                pb::Event::Sling(i) => [1.0, i as f64],
-                pb::Event::Knock(speed) => [2.0, speed],
-                pb::Event::Lost => [3.0, 0.0],
-            })
-            .collect()
+        events.flat_map(|e| [f64::from(e.what as u8), e.which as f64, e.hard, e.points.into()]).collect()
     }
+}
+
+fn rounds(all: &[pb::Round]) -> Vec<f64> {
+    all.iter().flat_map(|b| [b.at.0, b.at.1, b.r]).collect()
 }

@@ -11,6 +11,21 @@
 //   sling x y x y x y      a triangle, and the side between the first two points kicks
 //   flipper x y            where it turns, for the one on the left
 //   launch x y             where a ball waits
+//
+// These don't have to be on a table, and this one has none of them:
+//
+//   light x y r            something round to light by hitting it. Lighting them all makes everything score more
+//   drop b x y x y         a target that goes down when it's hit. All of bank `b` fills bellows `b`, and mirrored
+//                          ones are in the next bank
+//   roll s x y             lights as a ball rolls over it. All of set 0 makes bumpers worth more, and all of
+//                          set 1 brings back the time in which a lost ball comes back
+//   hole x y vx vy         catches a ball, and throws it out this fast
+//   ramp c x y x y ...     a track over the table, through these points. The first `c` of it is uphill
+//   spinner x y x y        a ball goes through it, and sets it turning
+//   lane x y x y           a ball scores by crossing it on its way up
+//   bellows x y            its mouth. A ball that falls in is blown back up, if it's full
+//   job what n what n ...  things to do in order: `bumper`, `ramp`, or a hole by its number, as in `hole0`.
+//                          Finishing one starts the next
 
 middle 4.6
 

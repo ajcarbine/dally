@@ -18,8 +18,9 @@ pub enum Shape {
     Arc(Point, f64, f64, f64),
 }
 
+/// Something round: a bumper, or a light.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bumper {
+pub struct Round {
     pub at: Point,
     pub r: f64,
 }
@@ -41,22 +42,88 @@ pub struct Flipper {
     pub at: Point,
 }
 
+/// One in a bank of targets that go down when they're hit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    pub bank: usize,
+    pub line: (Point, Point),
+}
+
+/// A place in a lane that lights as a ball rolls over it, in a set with others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roll {
+    pub set: usize,
+    pub at: Point,
+}
+
+/// It catches a ball, holds it for a moment, and throws it out this fast.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hole {
+    pub at: Point,
+    pub throw: Point,
+}
+
+/// A track over the table, from its mouth to where it lets the ball back down.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ramp {
+    /// How much of it is uphill. A ball that's too slow for that rolls back out.
+    pub climb: f64,
+    /// Points close together along its middle, and how far along each one is.
+    pub path: Vec<Point>,
+    pub far: Vec<f64>,
+}
+
+/// What one step of a job asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    Bumper,
+    Ramp,
+    Hole(usize),
+}
+
+/// What to do, in order, and how many times.
+pub type Job = Vec<(Goal, u8)>;
+
 #[derive(Clone, Debug, Default)]
 pub struct Table {
     pub walls: Vec<Shape>,
     /// A ball only goes through one to the left, facing from the first point to the second.
     pub gates: Vec<(Point, Point)>,
-    pub bumpers: Vec<Bumper>,
+    pub bumpers: Vec<Round>,
     pub slings: Vec<Sling>,
     pub flippers: Vec<Flipper>,
+    /// Hitting one lights it, and lighting them all makes everything score more for a while.
+    pub lights: Vec<Round>,
+    /// Knocking down a whole bank fills the bellows with its number.
+    pub drops: Vec<Drop>,
+    /// Lighting all of the first set makes bumpers worth more. All of the second brings back
+    /// the time in which a lost ball comes back.
+    pub rolls: Vec<Roll>,
+    pub holes: Vec<Hole>,
+    pub ramps: Vec<Ramp>,
+    /// One after another, and then from the start again.
+    pub jobs: Vec<Job>,
+    /// A ball goes through one, and sets it turning.
+    pub spinners: Vec<(Point, Point)>,
+    /// A ball scores by crossing one on its way up.
+    pub lanes: Vec<(Point, Point)>,
+    /// The mouth of each. A ball that falls into a full one is blown back up.
+    pub bellows: Vec<Point>,
     /// Where a ball waits to be launched.
     pub launch: Point,
 }
 
+/// Saved games refer to tables by their place here, so new ones go at the end.
+static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
+    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt")];
+    files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
+});
+pub const PLAIN: usize = 0;
+pub const FORGE: usize = 1;
+
 impl Table {
-    pub fn plain() -> &'static Table {
-        static PLAIN: LazyLock<Table> = LazyLock::new(|| Table::parse(include_str!("tables/plain.txt")).expect("the tests read this file"));
-        &PLAIN
+    pub fn all() -> &'static [Table] {
+        &TABLES
     }
 
     pub fn parse(text: &str) -> Option<Table> {
@@ -69,6 +136,10 @@ impl Table {
             let mut words = line.split_whitespace().peekable();
             let both = words.next_if_eq(&"both").is_some();
             let word = words.next()?;
+            if word == "job" {
+                table.jobs.push(job(&words.collect::<Vec<_>>())?);
+                continue;
+            }
             let numbers: Vec<f64> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
             if word == "middle" {
                 let [x] = numbers[..] else { return None };
@@ -80,13 +151,20 @@ impl Table {
                 table.add(word, &numbers, Some(middle))?;
             }
         }
-        (!table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
+        let goals = table.jobs.iter().flatten().map(|&(goal, _)| goal);
+        let possible = goals.into_iter().all(|goal| match goal {
+            Goal::Bumper => !table.bumpers.is_empty(),
+            Goal::Ramp => !table.ramps.is_empty(),
+            Goal::Hole(i) => i < table.holes.len(),
+        });
+        (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
     }
 
     /// Mirrored around `mirror`, if there is one.
     fn add(&mut self, word: &str, numbers: &[f64], mirror: Option<f64>) -> Option<()> {
         let flip = |x: f64| mirror.map_or(x, |m| 2.0 * m - x);
         let points = || numbers.as_chunks::<2>().0.iter().map(|&[x, y]| (flip(x), y)).collect::<Vec<Point>>();
+        let line = || (points()[0], points()[1]);
         match (word, numbers) {
             ("wall", _) if numbers.len() >= 4 && numbers.len().is_multiple_of(2) => {
                 self.walls.extend(points().windows(2).map(|p| Shape::Line(p[0], p[1])));
@@ -100,7 +178,25 @@ impl Table {
                 let (a, b) = ((flip(ax), ay), (flip(bx), by));
                 self.gates.push(if mirror.is_some() { (b, a) } else { (a, b) });
             }
-            ("bumper", &[x, y, r]) if r > 0.0 => self.bumpers.push(Bumper { at: (flip(x), y), r }),
+            ("bumper", &[x, y, r]) if r > 0.0 => self.bumpers.push(Round { at: (flip(x), y), r }),
+            ("light", &[x, y, r]) if r > 0.0 => self.lights.push(Round { at: (flip(x), y), r }),
+            // The ones on the other side are a bank of their own, and so are a set's.
+            ("drop", &[bank, ax, ay, bx, by]) => {
+                let bank = place(bank)? + usize::from(mirror.is_some());
+                self.drops.push(Drop { bank, line: ((flip(ax), ay), (flip(bx), by)) });
+            }
+            ("roll", &[set, x, y]) => self.rolls.push(Roll { set: place(set)?, at: (flip(x), y) }),
+            ("hole", &[x, y, vx, vy]) => {
+                let vx = if mirror.is_some() { -vx } else { vx };
+                self.holes.push(Hole { at: (flip(x), y), throw: (vx, vy) });
+            }
+            ("ramp", &[climb, ref path @ ..]) if climb > 0.0 && path.len() >= 6 && path.len().is_multiple_of(2) => {
+                let corners: Vec<Point> = path.as_chunks::<2>().0.iter().map(|&[x, y]| (flip(x), y)).collect();
+                self.ramps.push(Ramp::through(climb, &corners)?);
+            }
+            ("spinner", &[_, _, _, _]) => self.spinners.push(line()),
+            ("lane", &[_, _, _, _]) => self.lanes.push(line()),
+            ("bellows", &[x, y]) => self.bellows.push((flip(x), y)),
             ("sling", &[_, _, _, _, _, _]) => {
                 let corners = points();
                 self.slings.push(Sling([corners[0], corners[1], corners[2]]));
@@ -113,6 +209,64 @@ impl Table {
             _ => return None,
         }
         Some(())
+    }
+}
+
+/// A bank's or a set's number.
+fn place(n: f64) -> Option<usize> {
+    (0.0..16.0).contains(&n).then_some(n as usize)
+}
+
+fn job(words: &[&str]) -> Option<Job> {
+    let (steps, []) = words.as_chunks::<2>() else { return None };
+    let step = |&[what, times]: &[&str; 2]| {
+        let goal = match what {
+            "bumper" => Goal::Bumper,
+            "ramp" => Goal::Ramp,
+            _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
+        };
+        Some((goal, times.parse().ok().filter(|&n| n > 0)?))
+    };
+    steps.iter().map(step).collect::<Option<Job>>().filter(|job| !job.is_empty())
+}
+
+impl Ramp {
+    /// A smooth curve through every corner.
+    fn through(climb: f64, corners: &[Point]) -> Option<Ramp> {
+        const PIECES: usize = 24;
+        let last = corners.len() - 1;
+        let mut path = vec![corners[0]];
+        for i in 0..last {
+            let [a, b, c, d] = [corners[i.saturating_sub(1)], corners[i], corners[i + 1], corners[(i + 2).min(last)]];
+            for n in 1..=PIECES {
+                let t = n as f64 / PIECES as f64;
+                let on = |a: f64, b: f64, c: f64, d: f64| {
+                    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)
+                };
+                path.push((on(a.0, b.0, c.0, d.0), on(a.1, b.1, c.1, d.1)));
+            }
+        }
+        let mut far = vec![0.0];
+        for p in path.windows(2) {
+            let (x, y) = less(p[1], p[0]);
+            far.push(far[far.len() - 1] + x.hypot(y));
+        }
+        let ramp = Ramp { climb, path, far };
+        // Two corners in the same place would leave it with no direction there.
+        (climb < ramp.length() && ramp.far.windows(2).all(|f| f[1] > f[0])).then_some(ramp)
+    }
+    pub fn length(&self) -> f64 {
+        self.far[self.far.len() - 1]
+    }
+    /// The point this far along, and which way it goes from there.
+    pub fn at(&self, far: f64) -> (Point, Point) {
+        let i = self.far.partition_point(|&f| f <= far).clamp(1, self.far.len() - 1);
+        let (a, b) = (self.path[i - 1], self.path[i]);
+        let length = self.far[i] - self.far[i - 1];
+        let (dx, dy) = less(b, a);
+        let way = (dx / length, dy / length);
+        let past = far - self.far[i - 1];
+        ((a.0 + way.0 * past, a.1 + way.1 * past), way)
     }
 }
 

@@ -1,0 +1,60 @@
+/* Each table's colors, in light and dark. The rest of how a table looks is in games/pinball.css. */
+.pb-board {
+  --pb-floor: var(--open);
+  --pb-ink: var(--ink);
+  --pb-wall: color-mix(in srgb, var(--ink) 58%, var(--open));
+  --pb-live: var(--accent);
+  --pb-lit: var(--gold);
+  --pb-rail: var(--ink-2);
+  /* One layer of a wall's shadow, and all of one. */
+  --pb-shadow: rgb(0 0 0 / 0.025);
+  --pb-low: rgb(0 0 0 / 0.3);
+  /* Under the table, where a ball in a tunnel still has to stand out. */
+  --pb-pit: color-mix(in srgb, var(--ink) 22%, var(--open));
+}
+
+/* Ember's: paper and iron by day, and coals by night. */
+.pb-board.forge {
+  --pb-floor: #fbeee0;
+  --pb-ink: #35190d;
+  --pb-wall: #7c4a30;
+  --pb-live: #c2431a;
+  --pb-lit: #dd7208;
+  --pb-rail: #7d736c;
+  --pb-pit: #f0a04b;
+  --pb-shadow: rgb(94 42 12 / 0.045);
+  --pb-low: rgb(94 42 12 / 0.5);
+  --pb-paper-1: #f7e0c6;
+  --pb-paper-2: #f1cda6;
+  --pb-paper-3: #e6ad7b;
+  --pb-hot-1: #ffd694;
+  --pb-hot-2: #ffbd62;
+  --pb-hot-3: #ff9d3d;
+  --pb-shade: rgb(94 42 12 / 0.24);
+  --pb-unlit: #f0dfc9;
+  --pb-cap: #4a2a1c;
+  --pb-board-1: #a86f42;
+  --pb-board-2: #4e2f18;
+}
+[data-mode="dark"] .pb-board.forge {
+  --pb-floor: #22130d;
+  --pb-ink: #ffe9d6;
+  --pb-wall: #b27a58;
+  --pb-live: #f2733a;
+  --pb-lit: #ffb443;
+  --pb-rail: #a79a90;
+  --pb-pit: #0c0402;
+  --pb-shadow: rgb(0 0 0 / 0.13);
+  --pb-low: rgb(0 0 0 / 0.8);
+  --pb-paper-1: #301b12;
+  --pb-paper-2: #432113;
+  --pb-paper-3: #612d16;
+  --pb-hot-1: #5e2a10;
+  --pb-hot-2: #8a3c10;
+  --pb-hot-3: #b35512;
+  --pb-shade: rgb(0 0 0 / 0.38);
+  --pb-unlit: #2e1a12;
+  --pb-cap: #8d5a3c;
+  --pb-board-1: #9a6338;
+  --pb-board-2: #2c180b;
+}
