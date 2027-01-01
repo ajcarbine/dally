@@ -2,7 +2,7 @@ import "./pinball.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { drawing, TABLES } from "../tables";
+import { drawing, TABLES, themeTable } from "../tables";
 import { playHit, type Hit, type TableSound } from "../tables/sounds";
 import { bindOptions, loadOptions, optionsHtml, store } from "../ui";
 import { Pinball, randomSeed } from "../wasm";
@@ -11,8 +11,6 @@ import { Pinball, randomSeed } from "../wasm";
 
 /** The game that's open, whichever table it's on. The rest are under this and their table's number. */
 const SAVE_KEY = "dally.pinball.v1";
-/** The table to open with nothing saved. */
-const FIRST_TABLE = 1;
 const OPTIONS_KEY = "dally.pinball.options";
 
 // As in the Rust core. Lengths are in tenths of the table's width.
@@ -71,19 +69,31 @@ const MULTIPLIERS = [2, 3, 4, 5];
 const RAIL = 0.31;
 /** How many of a ramp's points have a floor under them. */
 const RAMP_FLOOR = 34;
+/** And how many before it's all the way up. */
+const RAMP_RISE = 44;
 /** Half the width of a tunnel's openings. */
 const SLOT = 0.29;
 const PORTHOLE = 0.35;
-/** How far the shadow of a gate goes. */
-const GATE_SHADE = 0.29;
+/** How near the middle of a ball is to a gate on its way in, and past it on its way out, while the gate is held open. */
+const GATE_NEAR = 0.4;
+const GATE_PAST = 0.75;
+/** One that's stopped by a gate doesn't get this close. */
+const GATE_STOPS = 0.27;
+/** Each gate has its hinge at the end that's nearer to this, so it swings clear of the ball. */
+const GATE_MIDDLE = [4.6, 6];
 /** The way shadows fall. The light is to the upper left of every table, and the drawings in tables/ match. */
 const FALLS = [0.6, 1];
-/** How far a wall's shadow goes, and how many copies of the wall fill it in. */
+/** How far the shadows of things go: the higher, the farther. */
 const WALL_HEIGHT = 0.24;
-const CAST_STEPS = 6;
-/** The same for a flipper, and for what's fixed to a wall. */
 const FLIPPER_HEIGHT = 0.24;
+/** A ramp's, once it's all the way up. */
+const RAMP_HEIGHT = 0.4;
+/** What's fixed to a wall, a lantern, and a gate. */
 const PART_HEIGHT = 0.17;
+const LIGHT_HEIGHT = 0.12;
+const GATE_HEIGHT = 0.1;
+/** How deep a tunnel's openings are. */
+const PIT_DEPTH = 0.2;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -120,30 +130,35 @@ const arc = ([x, y, r, from, to]: number[]) => {
 const line = ([ax, ay, bx, by]: number[]) => `M${ax} ${ay}L${bx} ${by}`;
 /** Where the shadow of something this high goes. */
 const cast = (height: number) => FALLS.map((n) => (n * height).toFixed(3)).join(" ");
-/** The CSS for something laid along a line: `x`, `y`, how long, how far it's turned, and where its shadow goes. */
+/** The CSS for something laid along a line: `x`, `y`, how long, and how far it's turned. */
 const along = (ends: number[]) => {
   // Always from left to right, so nothing is upside down.
   const [ax, ay, bx, by] = ends[0] > ends[2] ? [ends[2], ends[3], ends[0], ends[1]] : ends;
-  const turn = Math.atan2(by - ay, bx - ax);
-  // Its shadow turns with it, so it's turned back.
-  const [x, y] = FALLS.map((n) => n * PART_HEIGHT);
-  const falls = `--x:${u(x * Math.cos(turn) + y * Math.sin(turn))};--y:${u(y * Math.cos(turn) - x * Math.sin(turn))}`;
-  return `left:${u(ax)};top:${u(ay)};width:${u(Math.hypot(bx - ax, by - ay))};transform:rotate(${(turn * 180) / Math.PI}deg);${falls}`;
+  return `left:${u(ax)};top:${u(ay)};width:${u(Math.hypot(bx - ax, by - ay))};transform:rotate(${Math.atan2(by - ay, bx - ax)}rad)`;
 };
 const box = (x: number, y: number, r: number) => `left:${u(x - r)};top:${u(y - r)};width:${u(2 * r)}`;
 
-/** A gate: a step down, with its shadow on the low side. A ball goes over it, and can't get back up. Walls have a shadow on both sides. */
-function gateHtml([ax, ay, bx, by]: number[], which: number, arcs: number[][]) {
-  const length = Math.hypot(bx - ax, by - ay);
-  const [outX, outY] = [(by - ay) / length, -(bx - ax) / length];
-  // The shadow runs along the walls it's between. Those are round if the gate points at their middle, and
-  // straight up or across otherwise.
-  const round = arcs.some(([x, y]) => Math.abs((x - ax) * outX + (y - ay) * outY) < 0.1);
-  const way = round ? [outX, outY] : Math.abs(outX) > Math.abs(outY) ? [Math.sign(outX), 0] : [0, Math.sign(outY)];
-  const [x, y] = way.map((n) => n * GATE_SHADE);
-  const deep = x * outX + y * outY;
-  return `<linearGradient id="pb-gate-${which}" gradientUnits="userSpaceOnUse" x1="${ax}" y1="${ay}" x2="${ax + outX * deep}" y2="${ay + outY * deep}"><stop/><stop offset="1" stop-opacity="0"/></linearGradient>
-    <path class="drop" fill="url(#pb-gate-${which})" d="M${ax} ${ay}L${bx} ${by}l${x} ${y}L${ax + x} ${ay + y}z"/><path class="gate" d="${line([ax, ay, bx, by])}"/>`;
+/** Everywhere the shadow of a line falls, from its foot to its top. */
+const lineCast = ([ax, ay, bx, by]: number[], height: number) => {
+  const [x, y] = FALLS.map((n) => n * height);
+  return `<path d="M${ax} ${ay}L${bx} ${by}l${x} ${y}L${ax + x} ${ay + y}z"/>`;
+};
+const arcCast = ([x, y, r, from, to]: number[], height: number) => {
+  const [dx, dy] = FALLS.map((n) => n * height);
+  const end = (degrees: number, by: number) => `${x + dx * by + r * Math.cos((degrees * Math.PI) / 180)} ${y + dy * by + r * Math.sin((degrees * Math.PI) / 180)}`;
+  const large = to - from > 180 ? 1 : 0;
+  return `<path d="M${end(from, 0)}A${r} ${r} 0 ${large} 1 ${end(to, 0)}L${end(to, 1)}A${r} ${r} 0 ${large} 0 ${end(from, 1)}z"/>`;
+};
+
+/** A gate: a door that stands a little open, the way a ball goes through. */
+function gateHtml([ax, ay, bx, by]: number[]) {
+  const from = ([x, y]: number[]) => Math.hypot(x - GATE_MIDDLE[0], y - GATE_MIDDLE[1]);
+  const second = from([bx, by]) < from([ax, ay]);
+  const [x, y] = second ? [bx, by] : [ax, ay];
+  // It opens upward from a line that points right, so it's turned over if its hinge is at the other end.
+  const door = `width:${u(Math.hypot(bx - ax, by - ay) - 0.1)};transform:rotate(${Math.atan2(by - ay, bx - ax)}rad)${second ? " scaleX(-1)" : ""}`;
+  const falls = FALLS.map((n) => u(n * GATE_HEIGHT));
+  return `<div class="pb-gate" style="left:${u(x)};top:${u(y)}"><div class="shade" style="left:${falls[0]};top:${falls[1]};${door}"><i></i></div><div style="${door}"><i></i></div></div>`;
 }
 
 /** Two marks pointing up, for where a ball is worth sending, or will be sent. */
@@ -165,8 +180,10 @@ function rampHtml(points: number[][], which: number) {
   const rail = (by: number) => points.map((_, i) => beside(points, i, by)).join("L");
   const ties = points.map((_, i) => i).filter((i) => i % 8 === 4);
   const [[x1, y1], [x2, y2]] = [points[0], points[RAMP_FLOOR]];
+  // It starts on the table, so its shadow parts from it as it rises.
+  const shadow = points.map(([x, y], i) => FALLS.map((n, axis) => [x, y][axis] + n * RAMP_HEIGHT * Math.min(1, i / RAMP_RISE)));
   return `<linearGradient id="pb-rise-${which}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset=".55"/><stop offset="1" stop-opacity="0"/></linearGradient>
-    <path class="shadow" d="${strip(points, RAIL)}"/>
+    <path class="shadow" d="${strip(shadow, RAIL)}"/>
     <path class="floor" fill="url(#pb-rise-${which})" d="${strip(points.slice(0, RAMP_FLOOR + 1), RAIL)}"/>
     <path class="tie" d="${ties.map((i) => `M${beside(points, i, RAIL)}L${beside(points, i, -RAIL)}`).join("")}"/>
     <path class="rail" d="M${rail(RAIL)}M${rail(-RAIL)}"/>`;
@@ -189,15 +206,24 @@ function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] 
     const cap = (open: boolean) => (open ? "L" : `A${SLOT} ${SLOT} 0 0 0 `);
     return `M${side(SLOT).join("L")}${cap(end)}${side(-SLOT).reverse().join("L")}${cap(start)}${side(SLOT)[0]}`;
   };
+  const [deepX, deepY] = FALLS.map((n) => n * PIT_DEPTH);
   const shades = slots.map((slot, i) => {
     const [out, into] = slot.start ? [slot.points[0], slot.points[slot.points.length - 1]] : [slot.points[slot.points.length - 1], slot.points[0]];
     return slot.start || slot.end
-      ? `<linearGradient id="pb-shade-${i}" gradientUnits="userSpaceOnUse" x1="${out[0]}" y1="${out[1]}" x2="${into[0]}" y2="${into[1]}"><stop stop-opacity="0"/><stop offset=".6"/></linearGradient>`
+      ? `<linearGradient id="pb-shade-${i}" gradientUnits="userSpaceOnUse" x1="${out[0]}" y1="${out[1]}" x2="${into[0]}" y2="${into[1]}"><stop stop-opacity="0"/><stop offset=".6"/></linearGradient>
+        <mask id="pb-fade-${i}" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><path fill="url(#pb-shade-${i})" d="${outline(slot, 0.4)}"/></mask>`
       : "";
   });
   return `<svg class="pb-slots" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
       <defs>${shades.join("")}<clipPath id="pb-openings" clipPathUnits="objectBoundingBox"><path transform="scale(${1 / WIDTH} ${1 / HEIGHT})" d="${slots.map((s) => outline(s, 0.4)).join("")}"/></clipPath></defs>
-      ${slots.map((s, i) => `<path d="${outline(s)}"${shades[i] && ` fill="url(#pb-shade-${i})"`}/>`).join("")}</svg>
+      ${slots
+        .map((s, i) => {
+          const d = outline(s);
+          // The edge nearest the light is over the floor below, so its shadow is inside.
+          return `<clipPath id="pb-slot-${i}"><path d="${d}"/></clipPath>
+            <g clip-path="url(#pb-slot-${i})"${shades[i] && ` mask="url(#pb-fade-${i})"`}><path d="${d}"/><path class="deep" d="M0 0H${WIDTH}V${HEIGHT}H0z${outline(s, 0.4)}" transform="translate(${deepX} ${deepY})"/></g>`;
+        })
+        .join("")}</svg>
     <div class="pb-below"><i></i></div>
     <svg class="pb-rims" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${slots
       .map((s) => {
@@ -214,7 +240,7 @@ function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] 
 /** Everything on the table, in the order it's stacked. */
 function boardHtml(game: Pinball) {
   const slings = groups(game.slings(), 6);
-  const { id, arrows, jobs, tunnels } = TABLES[game.table];
+  const { id, arrows, jobs, tunnels, solids } = TABLES[game.table];
   const ramps = Array.from({ length: game.ramps }, (_, i) => groups(game.ramp(i), 2));
   // Where to send the ball for a job: in front of each ramp, and wherever the table says for the holes.
   const goals = [
@@ -227,27 +253,33 @@ function boardHtml(game: Pinball) {
   ];
   const { symbols, art } = drawing(id);
   const pieces = jobs.map((j, i) => art(`piece-${i}`, `<svg viewBox="0 0 48 48"><path d="${j.shape}"/></svg>`, "0 0 48 48"));
-  const lines = groups(game.lines(), 4).map(line).join("") + groups(game.arcs(), 5).map(arc).join("");
-  const edges = lines + slings.map(([ax, ay, bx, by, cx, cy]) => `M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z`).join("");
+  const [walls, arcs, gates, drops] = [groups(game.lines(), 4), groups(game.arcs(), 5), groups(game.gates(), 4), groups(game.drops(), 4)];
+  const lights = groups(game.lights(), 3);
+  const lines = walls.map(line).join("") + arcs.map(arc).join("");
+  const sides = slings.flatMap(([ax, ay, bx, by, cx, cy]) => [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]);
+  const edges = lines + sides.map(line).join("");
   return `${symbols}
     ${art("floor", "", `0 0 ${WIDTH} ${HEIGHT}`)}
     <div class="pb-heat">${art("heat", "", `0 0 ${WIDTH} ${HEIGHT}`)}</div>
     <svg class="pb-shades" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
       <linearGradient id="pb-lamp" x1="0" y1="0" x2=".7" y2="1"><stop class="near"/><stop class="mid" offset=".45"/><stop class="far" offset="1"/></linearGradient>
       <path class="lamp" d="M0 0H${WIDTH}V${HEIGHT}H0z"/>
-      <g class="cast">${Array.from({ length: CAST_STEPS }, (_, i) => `<path transform="translate(${cast((WALL_HEIGHT * (i + 1)) / CAST_STEPS)})" d="${edges}"/>`).join("")}</g>
+      <g class="cast">
+        ${[...walls, ...sides].map((l) => lineCast(l, WALL_HEIGHT)).join("")}${arcs.map((a) => arcCast(a, WALL_HEIGHT)).join("")}
+        ${drops.map((l) => `<path class="part target" transform="translate(${cast(PART_HEIGHT)})" d="${line(l)}"/>`).join("")}
+        ${groups(game.spinners(), 4).map(([ax, ay, bx, by]) => `<path class="part" transform="translate(${cast(PART_HEIGHT)})" d="${line([ax + (bx - ax) * 0.16, ay, bx - (bx - ax) * 0.16, by])}"/>`).join("")}
+        ${lights.map(([x, y, r], i) => `<g class="solid" transform="translate(${cast(LIGHT_HEIGHT)}) translate(${x} ${y}) scale(${r / 50})">${symbols.includes(`id="pb-shape-${i}"`) ? `<use href="#pb-shape-${i}"/>` : `<circle r="50"/>`}</g>`).join("")}
+      </g>
     </svg>
-    ${groups(game.drops(), 4).map((l) => `<div class="pb-cast target" style="${along(l)}"></div>`).join("")}
-    ${groups(game.spinners(), 4).map((l) => `<div class="pb-cast" style="${along(l)}"></div>`).join("")}
+    ${art("solids", `<svg class="pb-art pb-solids" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true"><path d="${solids}${slings.map(([ax, ay, bx, by, cx, cy]) => `M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z`).join("")}"/></svg>`, `0 0 ${WIDTH} ${HEIGHT}`)}
     ${tunnelHtml(ramps.flatMap((points, i) => (tunnels[i] ? [{ points, openings: tunnels[i] }] : [])))}
     ${groups(game.bellows(), 2)
       .map(([x, y]) => `<div class="pb-bellows" style="left:${u(x)};top:${u(y)};--way:${x < WIDTH / 2 ? 1 : -1}">
         <div class="pb-air">${chevrons}</div><div class="pb-bag"><i></i>${art("bag", "", "0 0 66 120")}</div>${art("cap", "", "0 0 66 120")}${art("base", "", "0 0 66 120")}</div>`)
       .join("")}
+    ${gates.map(gateHtml).join("")}
     <svg class="pb-table" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
-      ${groups(game.gates(), 4).map((gate, i) => gateHtml(gate, i, groups(game.arcs(), 5))).join("")}
-      ${slings.map(([ax, ay, bx, by, cx, cy]) => `<path class="sling" d="M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z"/>`).join("")}
-      <path class="wall" d="${lines}"/>
+      <path class="wall" d="${edges}"/>
       <path class="edge" transform="translate(-.027 -.035)" d="${edges}"/>
     </svg>
     ${groups(game.lanes(), 4).map((l) => `<div class="pb-lane" style="${along(l)}">${chevrons}</div>`).join("")}
@@ -257,12 +289,12 @@ function boardHtml(game: Pinball) {
     <div class="pb-job" aria-hidden="true"><p></p>${pieces.map((p) => `<div>${p}</div>`).join("")}</div>
     ${jobs.length ? `<div class="pb-made" aria-hidden="true">${pieces.join("")}</div>` : ""}
     ${game.lights().length ? `<div class="pb-next" aria-hidden="true">${MULTIPLIERS.map((n) => `<b>×${n}</b>`).join("")}</div>` : ""}
-    ${groups(game.drops(), 4).map((l) => `<div class="pb-target" style="${along(l)}"><i></i></div>`).join("")}
+    ${drops.map((l) => `<div class="pb-target" style="${along(l)}"><i></i></div>`).join("")}
     ${slings.map((l) => `<div class="pb-kicker" style="${along(l)}"><i></i></div>`).join("")}
     ${groups(game.bumpers(), 3)
       .map(([x, y, r], i) => `<div class="pb-bumper" style="${box(x, y, r)}"><div>${art(`bumper-${i}`, "<i></i>")}<span><b></b><b></b><b></b></span></div></div>`)
       .join("")}
-    ${groups(game.lights(), 3)
+    ${lights
       .map(([x, y, r], i) => `<div class="pb-light" style="${box(x, y, r)}"><div>${art(`light-${i}`, "<i></i>")}<span>${art(`lit-${i}`, "<b></b>")}</span></div></div>`)
       .join("")}
     ${groups(game.spinners(), 4).map((l) => `<div class="pb-spinner" style="${along(l)}"><i></i></div>`).join("")}
@@ -283,6 +315,15 @@ function boardHtml(game: Pinball) {
     <div class="pb-over"></div>`;
 }
 
+/** What a ball here does to a gate: holds it open on its way through, or pushes it shut from the other side. */
+function pushed([ax, ay, bx, by]: number[], x: number, y: number, open: boolean) {
+  const length = Math.hypot(bx - ax, by - ay);
+  const [dx, dy] = [(bx - ax) / length, (by - ay) / length];
+  const [far, out] = [(x - ax) * dx + (y - ay) * dy, (x - ax) * dy - (y - ay) * dx];
+  if (far < 0 || far > length || out < -GATE_NEAR || out > GATE_PAST) return "";
+  return open || out < GATE_STOPS ? "open" : "shut";
+}
+
 export function mountPinball(root: HTMLElement): () => void {
   const load = (key: string, table?: number) => {
     try {
@@ -292,36 +333,43 @@ export function mountPinball(root: HTMLElement): () => void {
       return undefined;
     }
   };
-  let game = load(SAVE_KEY) ?? new Pinball(FIRST_TABLE, ...randomSeed());
+  /** Each table keeps its own game. */
+  const begin = (table: number) => load(`${SAVE_KEY}.${table}`, table) ?? new Pinball(table, ...randomSeed());
+  const setAside = () => store(`${SAVE_KEY}.${game.table}`, toB64(game.save()));
+  let game = load(SAVE_KEY) ?? begin(themeTable());
+  // The theme may have changed since.
+  if (game.table !== themeTable()) {
+    setAside();
+    game.free();
+    game = begin(themeTable());
+  }
 
   root.innerHTML = `
     <main class="screen game pinball">
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Pinball</h1>
+        <button class="btn" data-act="restore" hidden>Restore last game</button>
         <button class="btn ghost" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
         ${appearanceButton}
       </div>
       <div class="pb-play">
-        <div class="pb-cabinet">
-          <div class="pb-status">
+        <div class="pb-status">
+          <div>
             <p class="pb-points"></p>
             <p class="pb-times"></p>
-            <button class="btn" data-act="restore" hidden>Restore last game</button>
-            <p class="pb-balls" role="img"></p>
           </div>
+          <p class="pb-balls" role="img"></p>
+        </div>
+        <div class="pb-cabinet">
           <div class="pb-board" role="application" tabindex="0" aria-label="Pinball table"></div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
       ${optionsHtml(
         OPTIONS,
-        `<button class="btn" data-act="restart">Start over</button>
-        <div class="segmented" role="group" aria-label="Table">${TABLES.map((t, i) => ({ ...t, i }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map(({ name, i }) => `<button data-table="${i}">${name}</button>`)
-          .join("")}</div>`,
+        `<button class="btn" data-act="restart">Start over</button>`,
         KEYS,
       )}
     </main>`;
@@ -351,11 +399,12 @@ export function mountPinball(root: HTMLElement): () => void {
     gains: $(".pb-gains"),
     flippers: all(".pb-flipper"),
     casts: all(".pb-flipper-cast"),
-    targetCasts: all(".pb-cast.target"),
+    targetCasts: all(".cast .target"),
     bumpers: all(".pb-bumper > div"),
     kickers: all(".pb-kicker i"),
     lights: all(".pb-light > div"),
     targets: all(".pb-target"),
+    gates: all(".pb-gate"),
     rolls: all(".pb-roll"),
     holes: all(".pb-hole > div"),
     goals: all(".pb-goal"),
@@ -372,6 +421,7 @@ export function mountPinball(root: HTMLElement): () => void {
   /** Where each flipper turns, and 1 if it's on the right. */
   let flippers: number[][] = [];
   let lights: number[][] = [];
+  let gates: number[][] = [];
   /** The last game, if it was left partway by starting over. */
   let last: Uint8Array | undefined;
 
@@ -387,6 +437,7 @@ export function mountPinball(root: HTMLElement): () => void {
     els = find();
     flippers = groups(game.flippers(), 3);
     lights = groups(game.lights(), 3);
+    gates = groups(game.gates(), 4);
     paused = !game.waiting;
     pull = 0;
     shown = -1;
@@ -415,6 +466,12 @@ export function mountPinball(root: HTMLElement): () => void {
       els.casts[i].style.transform = `translate(${FALLS.map((n) => u(n * FLIPPER_HEIGHT)).join()}) ${turned}`;
     });
     if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = `scaleY(${reducedMotion() ? 1 : Math.cos(t * Math.PI).toFixed(3)})`));
+    gates.forEach((gate, i) => {
+      const { classList } = els.gates[i];
+      const push = riding === undefined ? pushed(gate, x, y, classList.contains("open")) : "";
+      classList.toggle("open", push === "open");
+      classList.toggle("shut", push === "shut");
+    });
     els.plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
     const { points, nudges, heat } = game;
     if (heat) timesEl.style.setProperty("--left", heat.toFixed(3));
@@ -484,7 +541,6 @@ export function mountPinball(root: HTMLElement): () => void {
     restoreBtn.hidden = !(fresh && last);
     ballsEl.innerHTML = "<i></i>".repeat(balls);
     ballsEl.setAttribute("aria-label", `${balls} ${balls === 1 ? "ball" : "balls"}`);
-    all("[data-table]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.table) === game.table)));
     if (over) summarize();
     paintTable();
     place();
@@ -550,14 +606,15 @@ export function mountPinball(root: HTMLElement): () => void {
     last = undefined;
     if (old) open(old);
   }
-  /** Each table keeps its own game. */
-  function change(table: number) {
-    if (table === game.table) return;
-    store(`${SAVE_KEY}.${game.table}`, toB64(game.save()));
+  /** The theme may have changed, and the table goes with it. */
+  function change() {
+    if (game.table === themeTable()) return;
+    setAside();
     last = undefined;
-    open(load(`${SAVE_KEY}.${table}`, table) ?? new Pinball(table, ...randomSeed()));
-    announce(TABLES[table].name);
+    open(begin(themeTable()));
   }
+  const themes = new MutationObserver(change);
+  themes.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
   /* ---------- Time ---------- */
   let frameId = 0;
@@ -820,8 +877,6 @@ export function mountPinball(root: HTMLElement): () => void {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
     if (target.closest("[data-appearance]")) return away();
-    const table = target.closest<HTMLElement>("[data-table]")?.dataset.table;
-    if (table) return change(Number(table));
     switch (target.closest<HTMLElement>("[data-act]")?.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options":
@@ -896,6 +951,7 @@ export function mountPinball(root: HTMLElement): () => void {
 
   return () => {
     persist();
+    themes.disconnect();
     cancelAnimationFrame(frameId);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("keyup", onKeyUp);

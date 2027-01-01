@@ -1,9 +1,10 @@
 // What's particular to each pinball table, in the Rust core's order: `TABLES` in
-// crates/pinball/src/table.rs. A table looks the same in every theme, except the plain one,
-// which takes the theme's colors. The colors are in tables.css.
+// crates/pinball/src/table.rs. The theme picks the table. The plain one is for every theme without
+// a table of its own yet, and takes the theme's colors. The colors are in tables.css.
 //
 // The .svg files are © We Deftly LLC, all rights reserved, and not under the MIT license: see
 // LICENSE in this folder. A table whose file is missing gets plain shapes.
+import { appearance, type ThemeName } from "../theme";
 import { forgeSounds } from "./forge-sounds";
 import type { TableSounds } from "./sounds";
 import "./tables.css";
@@ -11,7 +12,8 @@ import "./tables.css";
 export interface TableLook {
   /** Its artwork's file, and its class. */
   id: string;
-  name: string;
+  /** The theme it's for. */
+  theme?: ThemeName;
   /** What the end of a game calls the lights that were lit. */
   lit: string;
   /** And how many jobs were finished. */
@@ -24,15 +26,17 @@ export interface TableLook {
   arrows: [number, number][];
   /** The ramps that are tunnels, and the openings that show the ball, as how far along each starts and ends. One that ends where it starts is round. */
   tunnels: Record<number, [number, number][]>;
+  /** What's walled in, where no ball can get, as a path. It's as high as the walls. A table with artwork draws its own. */
+  solids: string;
   /** Without any, it borrows the theme's. */
   sounds?: TableSounds;
 }
 
 export const TABLES: TableLook[] = [
-  { id: "plain", name: "Plain", lit: "", made: "", jobs: [], steps: [], arrows: [], tunnels: {} },
+  { id: "plain", lit: "", made: "", jobs: [], steps: [], arrows: [], tunnels: {}, solids: "M0 9L.8 10.1L0 11.4zM9.2 9L8.4 10.1L9.2 11.4z" },
   {
     id: "forge",
-    name: "Forge",
+    theme: "ember",
     lit: "Lanterns lit",
     made: "Pieces forged",
     jobs: [
@@ -43,11 +47,15 @@ export const TABLES: TableLook[] = [
       { name: "Sword", shape: "M24 2l4.5 7v20H35v5h-7.5v5a4 4 0 11-7 0v-5H13v-5h6.5V9z" },
     ],
     steps: ["Hammer", "Bend", "Heat", "Quench"],
-    arrows: [[4.6, 9.45], [8.6, 9.1]],
-    tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [10.72, Infinity]] },
+    arrows: [[4.6, 9.45], [8.5, 8.8]],
+    tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [11, Infinity]] },
+    solids: "M1.2 7.6L4.6 6.1L8 7.6V8.5L7 8.2H5.2V7.2H4V8.2H2.2L1.2 8.5z",
     sounds: forgeSounds,
   },
 ];
+
+/** The current theme's table, or the plain one. */
+export const themeTable = () => Math.max(0, TABLES.findIndex((t) => t.theme === appearance().theme));
 
 const files = import.meta.glob<string>("./*.svg", { query: "?raw", import: "default", eager: true });
 
