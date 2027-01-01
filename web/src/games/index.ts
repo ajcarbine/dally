@@ -6,6 +6,7 @@ import { stillCritter } from "../bubble-sets/critters";
 import { cardElement } from "../cards";
 import { suits } from "../icons";
 import { light } from "../lights";
+import { KINDS, hollow, slab, stone } from "../stones";
 import { face } from "../tiles";
 import { mountBridges } from "./bridges";
 import { mountCorral } from "./corral";
@@ -14,6 +15,7 @@ import { mountHearts } from "./hearts";
 import { mountLightUp } from "./lightup";
 import { mountLoopy } from "./loopy";
 import { mountMahjong } from "./mahjong";
+import { mountMancala } from "./mancala";
 import { mountMinesweeper } from "./minesweeper";
 import { flipperPath, mountPinball } from "./pinball";
 import { mountRubble } from "./rubble";
@@ -87,6 +89,17 @@ const mahjongArt = () =>
   `<div class="art-mahjong">${[[0, 0, 0, 34], [1, 0, 0, 13], [2, 0, 0, 40], [0.5, 0, 1, 31]]
     .map(([x, y, z, k], n) => `<i class="mj-tile" style="--x:${x};--y:${y};--z:${z};--l:${1 - z};z-index:${n}">${face(k)}</i>`)
     .join("")}</div>`;
+
+const mancalaArt = () => {
+  // After the usual first move: the third pit, which ends in the store.
+  const rows = [[4, 4, 4, 4, 4, 4], [4, 4, 0, 5, 5, 5]];
+  let n = 0;
+  const pile = (x: number, y: number, count: number) =>
+    Array.from({ length: count }, (_, i) => stone(n++ % KINDS, [x + Math.cos(i * 2.4) * 0.2 * Math.sqrt(i + 0.3), y + Math.sin(i * 2.4) * 0.2 * Math.sqrt(i + 0.3), 0.42]));
+  const pits = rows.flatMap((row, y) => row.map((count, x) => `<i style="--x:${x + 1}; --y:${y}">${hollow}</i>`));
+  const stones = rows.flatMap((row, y) => row.map((count, x) => pile(x + 1.7, y + 0.7, count).join("")));
+  return `<div class="art-mancala">${slab(false)}<i class="store" style="--x:0">${hollow}</i>${pits.join("")}<i class="store" style="--x:7">${hollow}</i><svg viewBox="0 0 8.4 2.4">${stones.join("")}${pile(7.7, 1.2, 1).join("")}</svg></div>`;
+};
 
 const minesArt = () => {
   // What one tap opened: blank squares out to the numbers around them. There are five mines.
@@ -202,6 +215,7 @@ export const GAMES: Game[] = [
   { id: "lightup", name: "Light Up", category: "puzzle", art: lightUpArt, mount: mountLightUp },
   { id: "loopy", name: "Loopy", category: "puzzle", art: loopyArt, mount: mountLoopy },
   { id: "mahjong", name: "Mahjong Solitaire", category: "table", art: mahjongArt, mount: mountMahjong },
+  { id: "mancala", name: "Mancala", category: "table", art: mancalaArt, mount: mountMancala, beta: true },
   { id: "minesweeper", name: "Minesweeper", category: "puzzle", art: minesArt, mount: mountMinesweeper },
   { id: "pinball", name: "Pinball", category: "arcade", art: pinballArt, mount: mountPinball, beta: true },
   { id: "rubble", name: "Rubble", category: "arcade", art: rubbleArt, mount: mountRubble },

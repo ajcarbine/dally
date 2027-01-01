@@ -1,0 +1,10 @@
+[package]
+name = "dally-mancala"
+description = "Mancala core: rules, computer player, and game state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dally-rng = { path = "../rng" }

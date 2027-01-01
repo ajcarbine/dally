@@ -24,6 +24,7 @@ crates/
   galaxies/      Pure-Rust game core: generator and explaining solver, game state, tests
   shimmy/        Pure-Rust game core: making boards, shortest ways out, game state, tests
   tricks/        Pure-Rust game core: Hearts and Spades rules, computer players, game state, tests
+  mancala/       Pure-Rust game core: sowing and capturing, computer player, game state, tests
   tumble/        Pure-Rust game core: matching, power-ups, levels and their goals, hints, game state, tests
   pinball/       Pure-Rust game core: ball, flippers, and kicks, tables read from text, points and jobs, game state, tests
   wasm/          wasm-bindgen bindings (one thin wrapper per game)
@@ -661,6 +662,43 @@ Card games for you and three computer players: West, North, and East. They share
 - **No record is kept.** The score lasts only as long as the game. Only the game you're on and your options are stored.
 - **Keyboard.** Arrow keys move, Space plays, picks, bids, or moves on, Enter presses the button under the table, U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new game, Esc dismisses the hint. For screen readers, each card played is announced, and so is who took the trick.
 
+## Mancala
+
+Pick up all the stones in one of your pits, and drop them one at a time into the pits that follow. Whoever has more stones in their store at the end wins. Mancala is a whole family of games. This is the version most people know from a folding wooden board, also called Kalah. It's in beta until it's been tried on real phones.
+
+- **Rules.**
+  - Stones go counterclockwise, one in each pit and one in your own store as you pass it. The other store is skipped.
+  - If the last stone lands in your store, you go again.
+  - If it lands in an empty pit on your side, and there are stones in the pit across from it, you capture all of them. With nothing across, it stays where it is.
+  - When either side is empty, the game ends, and the other side keeps the stones left on it.
+- **Opponents.** The computer, or someone beside you on one device.
+- **Going first is an advantage,** so it goes to the other side in each new game. The New game sheet can change that, and also has how many stones each pit starts with, from three to six.
+- **The computer player.** `crates/mancala/src/player.rs` is Dally's own. It tries every move and every reply, a set number of moves ahead, and picks the one that leaves it furthest ahead. Going again counts as another move. Nothing is hidden in Mancala, so it sees only what you do.
+  - Easy looks only at the move it's making, and half the time it doesn't look at all.
+  - Medium looks 2 moves ahead, and Hard looks 10.
+  - Hard took at most 7 ms for a move in a browser on a laptop, over 16 games.
+  - The tests check that each level beats the one below, and that a beginner can beat Easy. The beginner in them notices a move that goes again or captures half the time, and otherwise picks any pit. To measure it again, run `cargo run --release -p dally-mancala --example mancala`. Each game starts with three moves at random, so they aren't all alike. These are the games won out of 400, by how many stones each pit starts with:
+
+    | | 3 stones | 4 | 5 | 6 |
+    |---|---|---|---|---|
+    | A beginner against Easy | 47% | 45% | 47% | 46% |
+    | Medium against Easy | 89% | 95% | 98% | 97% |
+    | Hard against Medium | 79% | 87% | 94% | 99% |
+
+- **Play.**
+  - Tap a pit to sow from it. Stones drop one after another, and a big handful goes faster. Tap anywhere to skip to the end, or tap your next pit if you go again.
+  - Afterwards, a dashed white line marks where the stones came from, a yellow one where the last of them landed, and a dashed yellow one the pit it captured from.
+  - Point at a pit, or press and hold it, to see where its stones would go before you sow.
+  - A number beside each pit counts its stones. Yours are bold on your turn.
+  - On a phone held upright, the board stands on end, with your pits on the left and your store at the bottom.
+  - Hint picks a pit as Hard would, and says what's good about it: you go again, you capture, or you stop a capture. Press it again, or Sow, to do it.
+  - Against the computer, undo takes back your last move and everything since. With two people, it takes back one move. Undo and redo are unlimited, cover Start over, and survive closing the app. The computer does the same again if you do.
+  - Starting a new game by accident is fine: Restore last game brings the old one back, until you make a move in the new one.
+  - With reduced motion on, stones appear in each pit in turn without crossing the board.
+- **Boards and stones.** Each theme has its own: glass beads on walnut for Dalliance, cut stones on marble for Amethyst, coals on iron for Ember, shells in sand for Ocean, and seeds in clay for Sage. They're SVG drawings in `web/src/stones/`, and look the same in light and dark. The kinds of stone in a set all count the same. They aren't covered by the MIT license: see [License](#license).
+- **No record is kept.** Only the game you're on is stored.
+- **Keyboard.** Arrow keys move between pits, and across to the other side. Space sows, or skips ahead. U or ⌘Z undoes, R or ⇧⌘Z redoes, H gives a hint, N starts a new game, Esc dismisses the hint. For screen readers, each pit is read with its stones and whether it would go again or capture, and each of the computer's moves is announced.
+
 ## Tumble
 
 Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. New ones never stop coming. Reach the goal before there's nothing left to swap.
@@ -796,6 +834,7 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 - **The bubbles.** The drawings in `web/src/bubble-sets/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/bubble-sets/LICENSE) there says how to build without them.
 - **The lights.** The drawings in `web/src/lights/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/lights/LICENSE) there says how to build without them.
 - **The blocks.** The drawings in `web/src/blocks/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/blocks/LICENSE) there says how to build without them.
+- **The Mancala boards and stones.** The drawings in `web/src/stones/` (the `.svg` files) are © 2027 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/stones/LICENSE) there says how to build without them.
 - **The Mahjong tiles.** The drawings in `web/src/tiles/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tiles/LICENSE) there says how to build without them.
 - **The pinball tables.** The drawings in `web/src/tables/` (the `.svg` files) are © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](web/src/tables/LICENSE) there says how to build without them.
 - **The icon.** Dally's icon, in `src-tauri/icons/`, `web/public/icon.svg`, and `web/public/icons/`, is © 2026 We Deftly LLC, all rights reserved, on the same terms. The [notice](src-tauri/icons/LICENSE) there says how to build without it.
@@ -804,4 +843,4 @@ Dally's code is released under the [MIT license](LICENSE), © 2026 We Deftly LLC
 
 Every build carries the license texts, including those of the libraries compiled into it. `scripts/licenses.mjs` gathers them into `web/public/licenses.txt`, which the app shows under Licenses on the home screen. The build stops if a library has no license text to include. Add the texts for any newly ported code or bundled fonts to that script.
 
-The packaged apps also have Dally's own license, the card back, card front, bubble, light, block, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
+The packaged apps also have Dally's own license, the card back, card front, bubble, light, block, Mancala, Mahjong tile, and icon notices, and Simon Tatham's license as files in a `licenses` folder, listed under `bundle.resources` in `src-tauri/tauri.conf.json`.
