@@ -1,9 +1,10 @@
 // What's particular to each pinball table, in the Rust core's order: `TABLES` in
-// crates/pinball/src/table.rs. A table looks the same in every theme, except the plain one,
-// which takes the theme's colors. The colors are in tables.css.
+// crates/pinball/src/table.rs. The theme picks the table. The plain one is for every theme without
+// a table of its own yet, and takes the theme's colors. The colors are in tables.css.
 //
 // The .svg files are © We Deftly LLC, all rights reserved, and not under the MIT license: see
 // LICENSE in this folder. A table whose file is missing gets plain shapes.
+import { appearance, type ThemeName } from "../theme";
 import { forgeSounds } from "./forge-sounds";
 import type { TableSounds } from "./sounds";
 import "./tables.css";
@@ -11,7 +12,8 @@ import "./tables.css";
 export interface TableLook {
   /** Its artwork's file, and its class. */
   id: string;
-  name: string;
+  /** The theme it's for. */
+  theme?: ThemeName;
   /** What the end of a game calls the lights that were lit. */
   lit: string;
   /** And how many jobs were finished. */
@@ -31,10 +33,10 @@ export interface TableLook {
 }
 
 export const TABLES: TableLook[] = [
-  { id: "plain", name: "Plain", lit: "", made: "", jobs: [], steps: [], arrows: [], tunnels: {}, solids: "M0 9L.8 10.1L0 11.4zM9.2 9L8.4 10.1L9.2 11.4z" },
+  { id: "plain", lit: "", made: "", jobs: [], steps: [], arrows: [], tunnels: {}, solids: "M0 9L.8 10.1L0 11.4zM9.2 9L8.4 10.1L9.2 11.4z" },
   {
     id: "forge",
-    name: "Forge",
+    theme: "ember",
     lit: "Lanterns lit",
     made: "Pieces forged",
     jobs: [
@@ -51,6 +53,9 @@ export const TABLES: TableLook[] = [
     sounds: forgeSounds,
   },
 ];
+
+/** The current theme's table, or the plain one. */
+export const themeTable = () => Math.max(0, TABLES.findIndex((t) => t.theme === appearance().theme));
 
 const files = import.meta.glob<string>("./*.svg", { query: "?raw", import: "default", eager: true });
 

@@ -2,7 +2,7 @@ import "./pinball.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { drawing, TABLES } from "../tables";
+import { drawing, TABLES, themeTable } from "../tables";
 import { playHit, type Hit, type TableSound } from "../tables/sounds";
 import { bindOptions, loadOptions, optionsHtml, store } from "../ui";
 import { Pinball, randomSeed } from "../wasm";
@@ -11,8 +11,6 @@ import { Pinball, randomSeed } from "../wasm";
 
 /** The game that's open, whichever table it's on. The rest are under this and their table's number. */
 const SAVE_KEY = "dally.pinball.v1";
-/** The table to open with nothing saved. */
-const FIRST_TABLE = 1;
 const OPTIONS_KEY = "dally.pinball.options";
 
 // As in the Rust core. Lengths are in tenths of the table's width.
@@ -335,7 +333,16 @@ export function mountPinball(root: HTMLElement): () => void {
       return undefined;
     }
   };
-  let game = load(SAVE_KEY) ?? new Pinball(FIRST_TABLE, ...randomSeed());
+  /** Each table keeps its own game. */
+  const begin = (table: number) => load(`${SAVE_KEY}.${table}`, table) ?? new Pinball(table, ...randomSeed());
+  const setAside = () => store(`${SAVE_KEY}.${game.table}`, toB64(game.save()));
+  let game = load(SAVE_KEY) ?? begin(themeTable());
+  // The theme may have changed since.
+  if (game.table !== themeTable()) {
+    setAside();
+    game.free();
+    game = begin(themeTable());
+  }
 
   root.innerHTML = `
     <main class="screen game pinball">
@@ -362,11 +369,7 @@ export function mountPinball(root: HTMLElement): () => void {
       <p class="sr-only announce" aria-live="polite"></p>
       ${optionsHtml(
         OPTIONS,
-        `<button class="btn" data-act="restart">Start over</button>
-        <div class="segmented" role="group" aria-label="Table">${TABLES.map((t, i) => ({ ...t, i }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map(({ name, i }) => `<button data-table="${i}">${name}</button>`)
-          .join("")}</div>`,
+        `<button class="btn" data-act="restart">Start over</button>`,
         KEYS,
       )}
     </main>`;
@@ -538,7 +541,6 @@ export function mountPinball(root: HTMLElement): () => void {
     restoreBtn.hidden = !(fresh && last);
     ballsEl.innerHTML = "<i></i>".repeat(balls);
     ballsEl.setAttribute("aria-label", `${balls} ${balls === 1 ? "ball" : "balls"}`);
-    all("[data-table]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.table) === game.table)));
     if (over) summarize();
     paintTable();
     place();
@@ -604,14 +606,15 @@ export function mountPinball(root: HTMLElement): () => void {
     last = undefined;
     if (old) open(old);
   }
-  /** Each table keeps its own game. */
-  function change(table: number) {
-    if (table === game.table) return;
-    store(`${SAVE_KEY}.${game.table}`, toB64(game.save()));
+  /** The theme may have changed, and the table goes with it. */
+  function change() {
+    if (game.table === themeTable()) return;
+    setAside();
     last = undefined;
-    open(load(`${SAVE_KEY}.${table}`, table) ?? new Pinball(table, ...randomSeed()));
-    announce(TABLES[table].name);
+    open(begin(themeTable()));
   }
+  const themes = new MutationObserver(change);
+  themes.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
   /* ---------- Time ---------- */
   let frameId = 0;
@@ -874,8 +877,6 @@ export function mountPinball(root: HTMLElement): () => void {
     const target = e.target as Element;
     if (target === dialog) return dialog.close(); // the backdrop
     if (target.closest("[data-appearance]")) return away();
-    const table = target.closest<HTMLElement>("[data-table]")?.dataset.table;
-    if (table) return change(Number(table));
     switch (target.closest<HTMLElement>("[data-act]")?.dataset.act) {
       case "home": location.hash = "#/"; break;
       case "options":
@@ -950,6 +951,7 @@ export function mountPinball(root: HTMLElement): () => void {
 
   return () => {
     persist();
+    themes.disconnect();
     cancelAnimationFrame(frameId);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("keyup", onKeyUp);
