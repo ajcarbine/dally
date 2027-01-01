@@ -134,6 +134,12 @@ export const SOUNDS = {
   /* Cards */
   card: [{ recording: "place", loud: 1 }],
   deal: dealt,
+  // Hearts or spades are broken. It starts just after the card that did it.
+  break: () => [
+    { wave: "noise", from: 2600, to: 1300, length: 0.05, loud: 0.95, at: 0.05, rise: 0.001 },
+    { wave: "triangle", from: 740, to: 600, length: 0.09, loud: 0.45, at: 0.05, rise: 0.001 },
+    ...falling(7, 0.09, 0.42, (at, loud) => [{ wave: "triangle", from: between(900, 2100), length: between(0.04, 0.08), loud: 0.38 * loud, at, rise: 0.001 }]),
+  ],
 
   /* Tiles */
   tile: knock(620, 0.6),
@@ -240,6 +246,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     stick: () => glass(698.46, 0.7, 0, 0.35),
     pop: () => rising(3, 988, (p, at) => glass(p, 0.74, at, 0.35)),
     pops: () => rising(8, 988, (p, at) => glass(p, 0.6, at, 0.4)),
+    // A geode, cracked open.
+    break: () => [...crack(1500, 0.9), ...glass(392, 0.7, 0.05, 0.4), ...shards(8, 0.08, 0.5, 0.75)],
     thud: () => [...glass(196, 1.3, 0, 0.6), ...glass(311, 0.6, 0.01, 0.5), { wave: "rumble", from: 700, to: 140, length: 0.14, loud: 0.5 }],
     paddle: () => glass(523.25, 0.9, 0, 0.4),
     tap: () => glass(880, 0.6, 0, 0.28),
@@ -273,6 +281,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     stick: () => [...hammer(0.55), ...anvil(622, 0.4, 0, 0.2)],
     pop: () => rising(3, 1109, (p, at) => anvil(p, 0.62, at, 0.25)),
     pops: () => rising(8, 1109, (p, at) => anvil(p, 0.58, at, 0.3)),
+    // Iron that's gone brittle.
+    break: () => [...hammer(1, 0.05), ...anvil(1661, 0.5, 0.05, 0.25), ...scraps(5, 0.1, 0.45, 0.7)],
     thud: () => [...hammer(0.95), ...anvil(233, 0.6, 0, 0.45)],
     paddle: () => [...hammer(0.4), ...anvil(587.33, 0.6, 0, 0.35)],
     tap: () => [...hammer(0.3), ...anvil(1109, 0.45, 0, 0.22)],
@@ -316,6 +326,14 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     stick: () => pluck(330, 0.9, 0, 0.4),
     pop: () => rising(3, 300, (p, at) => bubble(p, 1.05, at), 0.036),
     pops: () => rising(8, 300, (p, at) => bubble(p, 1.05, at), 0.036),
+    // An oar snaps, and the end of it falls in.
+    break: () => [
+      ...crack(1100, 1),
+      ...wood(330, 0.7, 0.05),
+      ...wood(415, 0.5, 0.085),
+      { wave: "noise", from: 1900, to: 600, length: 0.24, loud: 0.42, at: 0.2, rise: 0.012, roil: 0.5 },
+      ...bubbles(5, 0.24, 0.55, 0.5),
+    ],
     thud: () => [{ wave: "sine", from: 190, to: 85, length: 0.24, loud: 0.28, rise: 0.008, drive: 3 }, { wave: "rumble", from: 420, to: 130, length: 0.2, loud: 0.35, rise: 0.01, drive: 3 }, ...bubbles(3, 0.08, 0.26, 0.4)],
     paddle: () => pluck(293.66, 0.72, 0, 0.45),
     tap: () => bubble(500, 0.55),
@@ -354,6 +372,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     stick: () => wood(294, 0.75),
     pop: () => rising(3, 523.25, (p, at) => wood(p, 0.6, at)),
     pops: () => rising(8, 523.25, (p, at) => wood(p, 0.6, at)),
+    // A crisp stalk, snapped in two.
+    break: () => [...crack(2100, 0.9), ...crack(2900, 0.6, 0.075), ...crack(1700, 0.7, 0.11), ...wood(494, 0.5, 0.11), ...splinters(4, 0.14, 0.34, 0.35)],
     thud: () => [...wood(147, 0.75, 0, 1.5), { wave: "rumble", from: 700, to: 130, length: 0.18, loud: 0.42, drive: 2 }],
     paddle: () => wood(262, 0.58, 0, 1.2),
     tap: () => wood(494, 0.36),
@@ -371,6 +391,13 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
   },
 };
 
+/** Something giving way all at once. */
+function crack(pitch: number, loud: number, at = 0.05): Tone[] {
+  return [
+    { wave: "hiss", from: pitch * 2, length: 0.014, loud: 0.4 * loud, at, rise: 0.0005 },
+    { wave: "noise", from: pitch, to: pitch * 0.6, length: 0.05, loud: 0.9 * loud, at, rise: 0.001, drive: 3 },
+  ];
+}
 function shards(count: number, from: number, to: number, loud: number) {
   return falling(count, from, to, (at, l) => glass(between(1300, 3400), 0.55 * loud * l, at, between(0.35, 1.1)));
 }

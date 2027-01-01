@@ -500,6 +500,12 @@ impl Tricks {
         if r.trick.len == 0 { -1 } else { r.trick.best(r.kind).0 as i32 }
     }
 
+    /// Whether a heart (or a spade, in Spades) has been played this hand, so they can be led.
+    #[wasm_bindgen(getter)]
+    pub fn broken(&self) -> bool {
+        self.game.table().round.broken
+    }
+
     /// Each seat's score. In Spades, partners have the same.
     pub fn scores(&self) -> Vec<i32> {
         self.game.table().scores.to_vec()

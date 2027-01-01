@@ -631,6 +631,7 @@ Card games for you and three computer players: West, North, and East. They share
   - A bid of nil is worth 100 if you take no tricks, and loses 100 if you take any. Those tricks count as extra, and don't help your partner's bid.
   - Spades can't be led until one has been played.
   - The game ends when a side reaches 500, and the higher score wins. If they're level, they play another hand.
+- **Scores.** What's by a player's name is only ever about this hand: points taken in Hearts, and the bid and tricks taken in Spades. The score for the game is in the top corners, labeled.
 - **Shorter games.** An option ends Hearts at 50 and Spades at 250. A change waits for the next game if you've already started.
 - **Computer players.** `crates/tricks/src/player.rs` is Dally's own. For each card, a hard player deals out the cards it can't see at random, 240 times, tries each card it could play in every one of those deals, and plays the one that does best on average. Passing and bidding work in much the same way.
   - The deals fit what it has seen: who has run out of a suit, which cards it passed and to whom, and what everyone bid.
@@ -753,6 +754,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 - **Explosions are all noise.** One clear note sliding down sounds like a drum, so `blast` has none. Low sounds are also squared off with `drive`, since a phone's speaker can't play deep bass but can play the overtones that adds.
 - **Starting cleanly.** A sound is set to start 15 ms ahead. Any later, and part of its soft start can be lost, which makes a click.
 - **Cards are recordings.** They're from Kenney's Casino Audio pack, which is CC0 (see the [notice](web/src/card-sounds/LICENSE)). `scripts/card-sounds.py` trims them, so they play right away. Dealing plays ten in a row, never quite the same way twice.
+- **Breaking hearts.** The first heart of a hand in Hearts, or the first spade in Spades, plays `break` just after its card, whoever plays it. Each theme breaks something of its own, such as a geode in Amethyst or an oar in Ocean.
 - **Playing one.** Call `play` where a move is made, not where the board is drawn, since undoing and resuming draw it too. The same sound twice within 45 ms plays once, so many things at once don't pile up. In a puzzle that marks broken rules, `moveSounds` plays the move, or `wrong` if it adds a mark.
 - **Never the only sign.** Sound tells you nothing the screen doesn't. A mistake has its own sound only if the board marks it, such as a repeated digit in Sudoku or a bulb lit by another in Light Up. Any other wrong move sounds like a right one, since finding those is what Check is for. A move that isn't allowed makes no sound.
 - **Phones.** Dally asks iPhones to mix its sounds with music that's already playing, and to follow the silent switch. A web page can't tell when an Android phone is on silent, so there the media volume is what counts.
