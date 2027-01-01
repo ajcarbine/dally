@@ -26,12 +26,14 @@ const sometimes = (chance: number, parts: () => Tone[]) => (Math.random() < chan
 const bubbles = (count: number, pitch: number, loud: number, at = 0, apart = 0.045): Tone[] =>
   Array.from({ length: count }, (_, i): Tone => ({ wave: "sine", from: pitch * 1.13 ** i * between(0.95, 1.05), to: pitch * 1.13 ** i * 1.9, length: 0.075, loud: 0.34 * loud, at: at + i * apart * between(0.8, 1.2), rise: 0.006 }));
 
-/** A flat hand on water: the smack, the weight behind it, and the spray. The harder, the louder and brighter. */
+/**
+ * A flat hand on water: the weight of it, and if it's hard, some spray that comes up after. The harder, the
+ * louder and brighter. It never starts with a burst of hiss, because that over a thump is a snare drum.
+ */
 const slap = (hard: number, at = 0, size = 1): Tone[] => [
-  { wave: "hiss", from: 2600 + 1800 * hard, length: 0.022, loud: 0.16 + 0.3 * hard, at, rise: 0.0006 },
-  { wave: "noise", from: (1100 + 900 * hard) / size, to: 420 / size, length: 0.085 * size, loud: 0.55 + 0.5 * hard, at, rise: 0.001, drive: 4 },
-  { wave: "rumble", from: 620 / size, to: 130, length: 0.13 * size, loud: 0.4 + 0.3 * hard, at, rise: 0.0015, drive: 6 },
-  { wave: "hiss", from: 5200, to: 3000, length: 0.1 + 0.16 * hard, loud: 0.05 + 0.1 * hard, at: at + 0.018, rise: 0.012, roil: 0.6 },
+  { wave: "noise", from: (560 + 480 * hard) / size, to: 240 / size, length: 0.1 * size, loud: 0.34 + 0.4 * hard, at, rise: 0.005, drive: 4 },
+  { wave: "rumble", from: 560 / size, to: 120, length: 0.14 * size, loud: 0.45 + 0.35 * hard, at, rise: 0.004, drive: 6 },
+  ...(hard > 0.5 ? [{ wave: "noise", from: 1500, to: 800, length: 0.22 + 0.16 * hard, loud: 0.3 * (hard - 0.4), at: at + 0.03, rise: 0.06, roil: 0.6 } as const] : []),
 ];
 /** The same from below. */
 const thump = (hard: number, at = 0): Tone[] => [
@@ -48,8 +50,12 @@ const wash = (loud: number, length: number, from: number, to: number, at = 0): T
 
 const made: TableSounds = {
   launch: ({ hard }) => [...slap(0.2 + 0.6 * hard), ...wash(0.4 + 0.5 * hard, 0.25 + 0.2 * hard, 500, 1100 + 900 * hard)],
-  // A small, dry slap.
-  flip: (h) => [...(h.under ? thump(0.1) : slap(0.12, 0, 0.7)), ...plop(h.which ? 329.63 : 293.66, 0.35, 0, 0.07)],
+  // A paddle digging in: as strong as a hit, since it's what the player does, but round, with no hiss.
+  // The octave above is for a phone's speaker, which loses the rest.
+  flip: ({ which, under }) => {
+    const pitch = (which ? 329.63 : 293.66) * (under ? 0.75 : 1);
+    return [...plop(pitch, 1.15, 0, 0.13), ...plop(pitch * 2, 0.8, 0, 0.1), { wave: "rumble", from: under ? 320 : 520, to: 130, length: 0.1, loud: 0.7, rise: 0.003, drive: 5 }];
+  },
   nudge: () => [...slap(0.7, 0, 1.7), ...wash(0.4, 0.3, 500, 260, 0.04)],
   // Each hit since the ball was last on a flipper is a little higher.
   bumper: (h) => {

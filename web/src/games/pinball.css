@@ -168,7 +168,8 @@
 
 /* Water over the floor and the walls, from the top of it down. It's see-through, and under everything
    that a ball can hit. */
-.pb-tide { left: 0; top: 0; height: 180cqw; will-change: transform; pointer-events: none; }
+/* The waves are drawn wider than the water, to slide along, so the sides are cut off. Their tops are above it. */
+.pb-tide { left: 0; top: 0; height: 180cqw; clip-path: inset(-5cqw 0 0); will-change: transform; pointer-events: none; }
 .pb-tide svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .pb-tide .near { stop-color: var(--pb-water-1, rgb(0 120 200 / 0.3)); }
 .pb-tide .far { stop-color: var(--pb-water-2, rgb(0 120 200 / 0.3)); }
