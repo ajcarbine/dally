@@ -196,6 +196,28 @@ fn the_fastest_ball_never_goes_through_a_flipper() {
     assert!(met > 1000, "{met}");
 }
 
+/// A ball is still in play until all of it is off the bottom, so the walls have to go on that far too.
+#[test]
+fn a_ball_never_goes_under_the_walls_on_its_way_out() {
+    for table in 0..Table::all().len() {
+        for (x, way) in [(0.5, -1.0), (8.7, 1.0)] {
+            for across in 1..40 {
+                for down in 1..20 {
+                    let mut g = Game::new(table, 1);
+                    g.place((x, 17.9), (way * across as f64, down as f64));
+                    while !g.waiting() {
+                        let (x, y) = g.ball();
+                        // A hair for rounding.
+                        let within = RADIUS + THICK - 1e-9..=9.2 - RADIUS - THICK + 1e-9;
+                        assert!(within.contains(&x), "table {table}, {across} across and {down} down: {x} {y}");
+                        g.advance(MS);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
 fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
@@ -307,11 +329,8 @@ fn nothing_goes_through_or_gets_stuck_in_more_games() {
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck_in_the_forge() {
-    soak_all(FORGE, 0..8);
-}
-#[test]
-fn nothing_goes_through_or_gets_stuck_in_the_forge_in_more_games() {
-    soak_all(FORGE, 8..20);
+    // All together, since a ball only gets to the lane on the outside right in a quarter of them.
+    soak_all(FORGE, 0..20);
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck_on_the_reef() {

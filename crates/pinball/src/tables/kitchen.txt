@@ -6,10 +6,11 @@
 middle 4.6
 
 // Around the outside, and the lane on the right that a ball is launched up.
-wall 0 18 0 5
+// The walls beside the way out go on past the bottom, as far as a ball does before it's lost.
+wall 0 18.5 0 5
 arc 5 5 5 180 360
 wall 10 5 10 18
-wall 9.2 18 9.2 5
+wall 9.2 18.5 9.2 5
 arc 5 5 4.2 320 360
 gate 8.217 2.3 8.83 1.786
 launch 9.6 15.6
