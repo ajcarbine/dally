@@ -2,7 +2,7 @@
 //!
 //! Lengths are in tenths of the table's width, times in seconds. Down is positive.
 
-use crate::table::{Flipper, Goal, Point, Shape, Side, Table, HEIGHT, PLAIN, RADIUS, THICK, WIDTH};
+use crate::table::{Flipper, Goal, Point, Shape, Side, Table, HEIGHT, PIECES, PLAIN, RADIUS, THICK, WIDTH};
 use dally_rng::Rng;
 
 /// Version 1 was one ball on the plain table, with no points.
@@ -125,6 +125,12 @@ const MOST_COMBO: u32 = 5;
 
 /// Seconds until a bank that's all down comes back up, once the ball is this far away.
 const RISE: (f64, f64) = (1.5, 1.0);
+/// Seconds until something on a cutting board can be chopped again, so one hit is one chop, and until there's
+/// a fresh one once they're all gone.
+const CHOPS: f64 = 0.12;
+const FRESH: f64 = 4.0;
+/// The least speed a ball comes off one with, so it hops along rather than resting there.
+const HOP: f64 = 4.0;
 /// How close a ball rolls over a light in a lane.
 const ROLLS: f64 = 0.36;
 /// How many times bumpers can go up. Each time, they're worth twice as much.
@@ -152,6 +158,10 @@ const LIT: u32 = 100;
 const ALL_LIT: u32 = 5000;
 const DROP: u32 = 300;
 const BANK: u32 = 2000;
+const CHOP: u32 = 200;
+/// The last of one, and the last of them all.
+const CHOPPED: u32 = 2000;
+const CLEARED: u32 = 5000;
 const ROLL: u32 = 100;
 /// Lighting a whole set of them.
 const SET: u32 = 2000;
@@ -204,6 +214,12 @@ pub enum What {
     Extra,
     /// A ball went into the water, or came out of it if `which` is 1.
     Splash,
+    /// A piece of something on the cutting board was chopped. `which` is the vegetable's number times
+    /// `PIECES`, and then the piece's.
+    Chop,
+    /// That was the last of it, or the last of them all.
+    Chopped,
+    Cleared,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -331,6 +347,11 @@ pub struct Game {
     down: Vec<bool>,
     rising: Vec<f64>,
     rolled: Vec<bool>,
+    /// Which pieces of each vegetable have been chopped, a bit for each, and seconds until it can be again.
+    chopped: Vec<u8>,
+    chopping: Vec<f64>,
+    /// Seconds until there are fresh ones, once they're all gone.
+    fresh: f64,
     /// How many times bumpers have gone up.
     level: u8,
     /// Which step of the job, and how many times it has been done.
@@ -375,6 +396,9 @@ impl Game {
             down: vec![false; on.drops.len()],
             rising: vec![0.0; on.drops.iter().map(|d| d.bank + 1).max().unwrap_or(0)],
             rolled: vec![false; on.rolls.len()],
+            chopped: vec![0; on.vegs.len()],
+            chopping: vec![0.0; on.vegs.len()],
+            fresh: 0.0,
             level: 0,
             step: 0,
             done: 0,
@@ -446,6 +470,10 @@ impl Game {
     /// Which targets are down.
     pub fn down(&self) -> &[bool] {
         &self.down
+    }
+    /// Which pieces of each vegetable are on the cutting board, a bit for each.
+    pub fn pieces(&self) -> impl Iterator<Item = u8> + '_ {
+        self.chopped.iter().map(|&cut| (0..PIECES).filter(|&i| on_board(cut, i)).fold(0, |all, i| all | 1 << i))
     }
     /// Which of the lights in lanes are lit.
     pub fn rolled(&self) -> &[bool] {
@@ -619,6 +647,7 @@ impl Game {
         self.let_go = (self.let_go - STEP).max(0.0);
         self.combo_left = (self.combo_left - STEP).max(0.0);
         self.rise();
+        self.restock();
         if let Some(high) = self.table().tide {
             self.tide = (self.tide - STEP / TIDE_OUT).max(0.0);
             let to = LOW_WATER + (high - LOW_WATER) * self.tide;
@@ -641,7 +670,7 @@ impl Game {
         t.ball = t.ball.saturating_add(points);
         t.best_ball = t.best_ball.max(t.ball);
         // One pass through a spinner isn't a run.
-        if !matches!(what, What::Spin | What::Hot | What::Set | What::Step | What::Job) {
+        if !matches!(what, What::Spin | What::Hot | What::Set | What::Step | What::Job | What::Chopped | What::Cleared) {
             t.run = t.run.saturating_add(1);
             t.best_run = t.best_run.max(t.run);
         }
@@ -708,6 +737,40 @@ impl Game {
         }
         self.score(What::Bank, i, hard, BANK, events);
         self.work(Goal::Bank, hard, events);
+    }
+
+    /// Fresh vegetables once they've all been chopped, but never under the ball.
+    fn restock(&mut self) {
+        for left in &mut self.chopping {
+            *left = (*left - STEP).max(0.0);
+        }
+        if self.fresh == 0.0 {
+            return;
+        }
+        self.fresh = (self.fresh - STEP).max(STEP);
+        let close = |on: Point, r: f64| (self.ball.x - on.0).hypot(self.ball.y - on.1) < RISE.1 + r;
+        let under = self.hold == Hold::Free && self.table().vegs.iter().any(|v| close(v.line(0).nearest(self.ball()), v.r));
+        if self.fresh == STEP && !under {
+            self.fresh = 0.0;
+            self.chopped.fill(0);
+        }
+    }
+
+    fn chop(&mut self, veg: usize, piece: usize, hard: f64, events: &mut Vec<Event>) {
+        self.chopped[veg] |= 1 << piece;
+        self.chopping[veg] = CHOPS;
+        self.score(What::Chop, veg * PIECES + piece, hard, CHOP, events);
+        if self.chopped[veg] == ALL_CHOPPED {
+            self.score(What::Chopped, veg, hard, CHOPPED, events);
+            let banks = self.rising.len();
+            self.bellows.iter_mut().skip(banks).for_each(|b| b.full = true);
+            if self.chopped.iter().all(|&cut| cut == ALL_CHOPPED) {
+                self.score(What::Cleared, 0, hard, CLEARED, events);
+                self.bellows.iter_mut().for_each(|b| b.full = true);
+                self.fresh = FRESH;
+            }
+        }
+        self.work(Goal::Chop, hard, events);
     }
 
     fn roll_over(&mut self, i: usize, events: &mut Vec<Event>) {
@@ -897,6 +960,20 @@ impl Game {
                 }
             }
         }
+        for (i, veg) in table.vegs.iter().enumerate() {
+            // Only the nearest, so a ball in the notch between two slices chops one of them.
+            let pieces = (0..PIECES).filter(|&p| on_board(self.chopped[i], p));
+            let touching = pieces.filter_map(|p| Some((p, touch(self.ball(), veg.line(p).nearest(self.ball()), veg.r)?)));
+            let Some((piece, c)) = touching.max_by(|a, b| a.1.depth.total_cmp(&b.1.depth)) else { continue };
+            let hard = self.closing(&c);
+            self.bounce(&c, RUBBER, &mut Vec::new());
+            if hard > 0.0 && self.chopping[i] == 0.0 {
+                let slow = (HOP + self.closing(&c)).max(0.0);
+                self.ball.vx += c.normal.0 * slow;
+                self.ball.vy += c.normal.1 * slow;
+                self.chop(i, piece, hard, events);
+            }
+        }
         for (i, sling) in table.slings.iter().enumerate() {
             let [a, b, c] = sling.0;
             for (from, to) in [(a, b), (b, c), (c, a)] {
@@ -1054,6 +1131,7 @@ impl Game {
         out.extend(&self.lights);
         out.extend(self.bellows.iter().map(|b| u8::from(b.full)));
         out.extend(self.down.iter().chain(&self.rolled).map(|&on| u8::from(on)));
+        out.extend(&self.chopped);
         out.extend([self.level, self.step, self.done]);
         let (kind, which, hold) = match self.hold {
             Hold::Free => (0, 0, [0.0; 2]),
@@ -1068,6 +1146,7 @@ impl Game {
         let numbers = numbers.chain(self.bellows.iter().map(|b| b.blowing));
         let numbers = numbers.chain(self.spinners.iter().flat_map(|s| [s.turned, s.speed]));
         let numbers = numbers.chain(self.table().tide.iter().flat_map(|_| [self.tide, self.water]));
+        let numbers = numbers.chain(self.chopping.iter().copied()).chain((!self.chopped.is_empty()).then_some(self.fresh));
         out.extend(numbers.flat_map(f64::to_le_bytes));
         out
     }
@@ -1103,6 +1182,9 @@ impl Game {
         if !first {
             for on in game.down.iter_mut().chain(&mut game.rolled) {
                 *on = data.flag()?;
+            }
+            for cut in &mut game.chopped {
+                [*cut] = data.take()?;
             }
             [game.level, game.step, game.done] = data.take()?;
             let [kind, which] = data.take()?;
@@ -1145,10 +1227,18 @@ impl Game {
                 game.tide = data.number(0.0..=1.0)?;
                 game.water = data.number(0.0..=LOW_WATER)?;
             }
+            for left in &mut game.chopping {
+                *left = data.number(0.0..=CHOPS)?;
+            }
+            if !game.chopped.is_empty() {
+                game.fresh = data.number(0.0..=FRESH)?;
+            }
         }
         let needed = game.needed();
         let wrong = game.lights.iter().any(|&n| n > needed) || (game.over() && !game.waiting) || (game.hot > 0.0 && game.tally.hot == 0)
             || game.level > MOST_LEVEL
+            || game.chopped.iter().any(|&cut| cut > ALL_CHOPPED || (1..PIECES).any(|i| cut >> i & 1 > cut >> ((i - 1) / 2) & 1))
+            || (game.fresh > 0.0) != (!game.chopped.is_empty() && game.chopped.iter().all(|&cut| cut == ALL_CHOPPED))
             || game.combo > MOST_COMBO
             || (game.waiting && game.hold != Hold::Free)
             || game.task().map_or(game.step > 0 || game.done > 0, |t| t.left == 0)
@@ -1186,9 +1276,19 @@ impl Game {
         let lights = table.lights.iter().map(|l| touch(at, l.at, l.r));
         let up = table.drops.iter().zip(&self.down).filter(|(_, down)| !**down);
         let targets = up.map(|(d, _)| touch(at, Shape::Line(d.line.0, d.line.1).nearest(at), THICK));
+        let vegs = table.vegs.iter().zip(self.pieces()).flat_map(|(v, on)| {
+            (0..PIECES).filter(move |i| on >> i & 1 == 1).map(move |i| touch(at, v.line(i).nearest(at), v.r))
+        });
         let flippers = table.flippers.iter().map(|f| meet(at, f, self.swing(f.side)));
-        walls.chain(slings).chain(lights).chain(targets).chain(bumpers).chain(flippers).flatten().map(|c| c.depth).fold(0.0, f64::max)
+        vegs.chain(walls).chain(slings).chain(lights).chain(targets).chain(bumpers).chain(flippers).flatten().map(|c| c.depth).fold(0.0, f64::max)
     }
+}
+
+/// A bit for every piece of a vegetable.
+const ALL_CHOPPED: u8 = (1 << PIECES) - 1;
+/// Whether a piece is there: it hasn't been chopped, and what it was part of has.
+fn on_board(chopped: u8, piece: usize) -> bool {
+    chopped >> piece & 1 == 0 && (piece == 0 || chopped >> ((piece - 1) / 2) & 1 == 1)
 }
 
 /// A saved game, from wherever it's been read up to.

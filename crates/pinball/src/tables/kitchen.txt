@@ -1,0 +1,96 @@
+// Sage's table: a kitchen, with vegetables to chop. `plain.txt` explains the words.
+//
+// The bottom is the plain table's, since that's where the feel is. In the middle is a cutting board. Behind it
+// are a stockpot on the left, the hatch where dishes are served, and a stove on the right.
+
+middle 4.6
+
+// Around the outside, and the lane on the right that a ball is launched up.
+wall 0 18 0 5
+arc 5 5 5 180 360
+wall 10 5 10 18
+wall 9.2 18 9.2 5
+arc 5 5 4.2 320 360
+gate 8.217 2.3 8.83 1.786
+launch 9.6 15.6
+
+// Stops a long launch over the lanes. A ball that came up the left goes on around.
+gate 3.15 .36 3.65 1.3
+
+// The lanes over the stove. How far the plunger is pulled picks one.
+wall 4.1 2.5 4.1 3.05
+wall 5.1 2.5 5.1 3.05
+wall 6.1 2.5 6.1 3.05
+wall 7.1 2.5 7.1 3.05
+roll 0 4.6 2.65
+roll 0 5.6 2.65
+roll 0 6.6 2.65
+
+// The pans.
+bumper 5.6 4.05 .47
+bumper 7.05 3.98 .47
+bumper 6.05 5.55 .47
+bumper 7.35 5.42 .47
+
+// The pot, which boils over and sends the ball back up to the lanes, and the hatch. The vegetables are in the
+// way of the hatch until they're chopped. It has a roof, so a launch can't drop in.
+hole 2.5 4.65 2.5 -11
+arc 4.3 5.05 .55 190 350
+hole 4.3 5.05 .8 3
+
+// The counters on each side, and the mouths in them.
+wall 1.1 3.4 1.1 8.65
+wall 1.1 6 2.29 7.4 2.29 8.65
+wall 1.1 8 2.29 8
+wall 8.1 4.4 8.1 8.4 7.48 8.2 7.48 8.65
+wall 8.1 6.1 6.32 7.9 6.32 8.65
+wall 7.48 8.1 6.32 8.1
+wall 7.48 8.1 7.48 8.2
+
+light 3.1 2.27 .28
+light 2.45 8.98 .26
+light 6.32 9.07 .26
+light 7.8 8.7 .28
+light 7.87 10.9 .28
+
+// A carrot, a cucumber, and a radish.
+veg 5.05 7.05 .22 16
+veg 3.95 8.5 .22 -55
+veg 5.2 8.65 .22 -42
+
+both spinner 0 7.7 1.1 7.7
+both lane 0 6.8 1.1 6.8
+
+// The first stirs the pot: it goes around it, and drops the ball in. The second is the sink's drain, which
+// goes behind the counter and comes out over the right flipper. The openings that show the ball are in
+// web/src/tables/index.ts.
+ramp 3 1.7 8.35 1.58 7.5 1.46 6.2 1.43 5 1.62 3.58 1.9 3.14 2.38 2.94 2.88 3.06 3.23 3.44 3.3 3.92 3.19 4.24 3 4.46
+ramp 3 6.9 8.45 6.98 7.8 7.6 6.9 8.3 6.6 8.65 7.6 8.72 9 8.72 10.3 8.72 11.2 8.42 11.72 8 12.05 7.92 12.6
+
+// A ball that comes down a lane is turned toward the middle, and one going up goes through. The spice rack is
+// on the left.
+both gate 0 9.4 .95 10.2
+wall .95 10.2 .95 11.7
+wall 8.25 10.2 8.25 11.6
+drop 0 1.1 10.16 1.1 10.5
+drop 0 1.1 10.56 1.1 10.9
+drop 0 1.1 10.96 1.1 11.3
+drop 0 1.1 11.36 1.1 11.7
+
+// Steam, at the bottom of the lanes on the outside. The spice rack turns up the one on the left, and each
+// vegetable the one on the right.
+both wall .8 12.5 .8 14.27 2.5 15.174
+both wall .8 14.27 .8 18
+both bellows .4 16.4
+both roll 1 .4 13.2
+both roll 1 1.27 13.2
+
+both sling 1.75 12.2 2.95 14.2 1.75 13.55
+both flipper 2.65 15.5
+
+// A salad, a soup, skewers, a pie, and a stew.
+job chop 4 hole1 1
+job chop 5 hole0 1 hole1 1
+job chop 6 bumper 8 hole1 1
+job chop 6 ramp 1 bumper 8 hole1 1
+job bank 1 chop 8 ramp 2 hole0 1 hole1 1

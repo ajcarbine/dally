@@ -17,6 +17,9 @@
 //   light x y r            something round to light by hitting it. Lighting them all makes everything score more
 //   drop b x y x y         a target that goes down when it's hit. All of bank `b` fills bellows `b`, and mirrored
 //                          ones are in the next bank. If there's a tide, any bank brings it in instead
+//   veg x y r turn         something long to chop, this thick from its middle, and turned this far from level. A hit
+//                          chops it in two, and each half in two again. Chopping up all of one fills the bellows
+//                          after the banks', and all of them fills every bellows and brings fresh ones
 //   roll s x y             lights as a ball rolls over it. All of set 0 makes bumpers worth more, and all of
 //                          set 1 brings back the time in which a lost ball comes back
 //   hole x y vx vy         catches a ball, and throws it out this fast
@@ -26,8 +29,8 @@
 //   bellows x y            its mouth. A ball that falls in is blown back up, if it's full. If there's a tide,
 //                          that's while the water is over it
 //   tide y                 water that comes in this high, and slows the ball
-//   job what n what n ...  things to do in order: `bumper`, `ramp`, `bank`, or a hole by its number, as in
-//                          `hole0`. Finishing one starts the next
+//   job what n what n ...  things to do in order: `bumper`, `ramp`, `bank`, `chop`, or a hole by its
+//                          number, as in `hole0`. Finishing one starts the next
 
 middle 4.6
 

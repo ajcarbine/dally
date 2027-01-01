@@ -49,6 +49,46 @@ pub struct Drop {
     pub line: (Point, Point),
 }
 
+/// Something long on a cutting board. A hit chops it in two, another chops a half in two again, and one
+/// more sweeps a slice away. The slices are round.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Veg {
+    pub at: Point,
+    /// Half as thick as it is.
+    pub r: f64,
+    /// How far it's turned from lying level, in degrees clockwise.
+    pub turn: f64,
+}
+
+/// The whole of it, its halves, and its slices. Chopping `i` leaves `2 * i + 1` and `2 * i + 2`.
+pub const PIECES: usize = 7;
+/// How far apart they are. It's too narrow for a ball.
+const CUT: f64 = 0.1;
+
+impl Veg {
+    /// Half as long as a piece is, ends and all.
+    pub fn half(&self, piece: usize) -> f64 {
+        let half = |cuts: f64| (4.0 * self.r + 1.5 * CUT - cuts * CUT / 2.0) / (cuts + 1.0);
+        half([0.0, 1.0, 1.0, 3.0, 3.0, 3.0, 3.0][piece])
+    }
+    /// The middle of a piece.
+    pub fn middle(&self, piece: usize) -> Point {
+        let half = self.half(piece);
+        // They're all in a row, as long as the whole of it was.
+        let place = piece + 1 - (piece + 1).next_power_of_two() / if (piece + 1).is_power_of_two() { 1 } else { 2 };
+        let along = place as f64 * (2.0 * half + CUT) + half - self.half(0);
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        (self.at.0 + along * cos, self.at.1 + along * sin)
+    }
+    /// The line down the middle of a piece, from the middle of one of its round ends to the other.
+    pub fn line(&self, piece: usize) -> Shape {
+        let (x, y) = self.middle(piece);
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        let reach = (self.half(piece) - self.r).max(1e-6);
+        Shape::Line((x - reach * cos, y - reach * sin), (x + reach * cos, y + reach * sin))
+    }
+}
+
 /// A place in a lane that lights as a ball rolls over it, in a set with others.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Roll {
@@ -80,6 +120,8 @@ pub enum Goal {
     Ramp,
     /// A whole bank of targets.
     Bank,
+    /// Any piece of a vegetable.
+    Chop,
     Hole(usize),
 }
 
@@ -98,6 +140,9 @@ pub struct Table {
     pub lights: Vec<Round>,
     /// Knocking down a whole bank fills the bellows with its number, or brings in the tide.
     pub drops: Vec<Drop>,
+    /// Chopping up all of one fills the bellows that come after the banks'. Once they're all gone, every one
+    /// of the bellows is full, and there are fresh ones.
+    pub vegs: Vec<Veg>,
     /// Lighting all of the first set makes bumpers worth more. All of the second brings back
     /// the time in which a lost ball comes back.
     pub rolls: Vec<Roll>,
@@ -119,12 +164,13 @@ pub struct Table {
 
 /// Saved games refer to tables by their place here, so new ones go at the end.
 static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
-    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt"), include_str!("tables/reef.txt")];
+    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt"), include_str!("tables/reef.txt"), include_str!("tables/kitchen.txt")];
     files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
 });
 pub const PLAIN: usize = 0;
 pub const FORGE: usize = 1;
 pub const REEF: usize = 2;
+pub const KITCHEN: usize = 3;
 
 impl Table {
     pub fn all() -> &'static [Table] {
@@ -161,6 +207,7 @@ impl Table {
             Goal::Bumper => !table.bumpers.is_empty(),
             Goal::Ramp => !table.ramps.is_empty(),
             Goal::Bank => !table.drops.is_empty(),
+            Goal::Chop => !table.vegs.is_empty(),
             Goal::Hole(i) => i < table.holes.len(),
         });
         (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
@@ -190,6 +237,10 @@ impl Table {
             ("drop", &[bank, ax, ay, bx, by]) => {
                 let bank = place(bank)? + usize::from(mirror.is_some());
                 self.drops.push(Drop { bank, line: ((flip(ax), ay), (flip(bx), by)) });
+            }
+            ("veg", &[x, y, r, turn]) if r > 0.0 => {
+                let turn = if mirror.is_some() { -turn } else { turn };
+                self.vegs.push(Veg { at: (flip(x), y), r, turn });
             }
             ("roll", &[set, x, y]) => self.rolls.push(Roll { set: place(set)?, at: (flip(x), y) }),
             ("hole", &[x, y, vx, vy]) => {
@@ -231,6 +282,7 @@ fn job(words: &[&str]) -> Option<Job> {
             "bumper" => Goal::Bumper,
             "ramp" => Goal::Ramp,
             "bank" => Goal::Bank,
+            "chop" => Goal::Chop,
             _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
         };
         Some((goal, times.parse().ok().filter(|&n| n > 0)?))

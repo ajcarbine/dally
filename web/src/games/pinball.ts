@@ -58,12 +58,13 @@ const GAIN_SIZE = [2, 1.4];
 const FLICK = { far: 36, soon: 130 };
 
 /** What can happen, in the Rust core's order. */
-enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash }
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared }
 /** What a job's step can ask for. Any past these are holes, in order. */
 const GOAL_BUMPER = 0;
 const GOAL_RAMP = 1;
 const GOAL_BANK = 2;
-const GOAL_HOLE = 3;
+const GOAL_CHOP = 3;
+const GOAL_HOLE = 4;
 /** What points can be multiplied by. */
 const MULTIPLIERS = [2, 3, 4, 5];
 /** How far a ramp's rails are from its middle. */
@@ -93,6 +94,10 @@ const RAMP_HEIGHT = 0.4;
 const PART_HEIGHT = 0.17;
 const LIGHT_HEIGHT = 0.12;
 const GATE_HEIGHT = 0.1;
+/** What's on the cutting board. */
+const VEG_HEIGHT = 0.11;
+/** What each vegetable can be in: all of it, two halves, and then slices. */
+const PIECES = ["whole", "left", "right", "slice", "slice", "slice", "slice"];
 /** There's no water past this, in the lane that a ball is launched up. */
 const SHORE = 9.2;
 /** How deep a tunnel's openings are. */
@@ -152,6 +157,13 @@ const arcCast = ([x, y, r, from, to]: number[], height: number) => {
   const large = to - from > 180 ? 1 : 0;
   return `<path d="M${end(from, 0)}A${r} ${r} 0 ${large} 1 ${end(to, 0)}L${end(to, 1)}A${r} ${r} 0 ${large} 0 ${end(from, 1)}z"/>`;
 };
+
+/** A piece of a vegetable, which hides until what it's part of is chopped. */
+function vegHtml([x, y, half, r, turn]: number[], i: number, art: ReturnType<typeof drawing>["art"]) {
+  const [which, piece] = [Math.floor(i / PIECES.length), PIECES[i % PIECES.length]];
+  const size = [half, r].map((n) => n * 100);
+  return `<div class="pb-veg ${piece}" style="left:${u(x - half)};top:${u(y - r)};width:${u(2 * half)};height:${u(2 * r)};rotate:${turn}deg"><div>${art(`veg-${which}-${piece}`, "<i></i>", `${-size[0]} ${-size[1]} ${2 * size[0]} ${2 * size[1]}`)}</div></div>`;
+}
 
 /** A gate: a door that stands a little open, the way a ball goes through. */
 function gateHtml([ax, ay, bx, by]: number[]) {
@@ -269,6 +281,7 @@ function boardHtml(game: Pinball) {
   const pieces = jobs.map((j, i) => art(`piece-${i}`, `<svg viewBox="0 0 48 48"><path d="${j.shape}"/></svg>`, "0 0 48 48"));
   const [walls, arcs, gates, drops] = [groups(game.lines(), 4), groups(game.arcs(), 5), groups(game.gates(), 4), groups(game.drops(), 4)];
   const lights = groups(game.lights(), 3);
+  const vegs = groups(game.vegs(), 5);
   const lines = walls.map(line).join("") + arcs.map(arc).join("");
   const sides = slings.flatMap(([ax, ay, bx, by, cx, cy]) => [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]);
   const edges = lines + sides.map(line).join("");
@@ -287,6 +300,9 @@ function boardHtml(game: Pinball) {
       <g class="cast">
         ${[...walls, ...sides].map((l) => lineCast(l, WALL_HEIGHT)).join("")}${arcs.map((a) => arcCast(a, WALL_HEIGHT)).join("")}
         ${drops.map((l) => `<path class="part target" transform="translate(${cast(PART_HEIGHT)})" d="${line(l)}"/>`).join("")}
+        ${vegs
+          .map(([x, y, half, r, turn]) => `<path class="veg" stroke-width="${2 * r}" transform="translate(${cast(VEG_HEIGHT)}) translate(${x} ${y}) rotate(${turn})" d="M${r - half} 0H${(half - r).toFixed(3)}"/>`)
+          .join("")}
         ${groups(game.spinners(), 4).map(([ax, ay, bx, by]) => `<path class="part" transform="translate(${cast(PART_HEIGHT)})" d="${line([ax + (bx - ax) * 0.16, ay, bx - (bx - ax) * 0.16, by])}"/>`).join("")}
         ${lights.map(([x, y, r], i) => `<g class="solid" transform="translate(${cast(LIGHT_HEIGHT)}) translate(${x} ${y}) scale(${r / 50})">${symbols.includes(`id="pb-shape-${i}"`) ? `<use href="#pb-shape-${i}"/>` : `<circle r="50"/>`}</g>`).join("")}
       </g>
@@ -304,6 +320,7 @@ function boardHtml(game: Pinball) {
     ${goals.map(([goal, x, y, turn]) => `<div class="pb-goal" data-goal="${goal}" style="${box(x, y, 0.3)};rotate:${turn}deg"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2L11 10.6H1z"/></svg></div>`).join("")}
     ${groups(game.rolls(), 3).map(([x, y]) => `<div class="pb-roll" style="${box(x, y, 0.2)}"><i></i></div>`).join("")}
     ${groups(game.holes(), 2).map(([x, y], i) => `<div class="pb-hole" style="${box(x, y, 0.36)}"><div>${art(`hole-${i}`, "<i></i>")}</div></div>`).join("")}
+    ${vegs.map((v, i) => vegHtml(v, i, art)).join("")}
     <div class="pb-job" aria-hidden="true"><p></p>${pieces.map((p) => `<div>${p}</div>`).join("")}</div>
     ${jobs.length ? `<div class="pb-made" aria-hidden="true">${pieces.join("")}</div>` : ""}
     ${game.lights().length ? `<div class="pb-next" aria-hidden="true">${MULTIPLIERS.map((n) => `<b>×${n}</b>`).join("")}</div>` : ""}
@@ -418,6 +435,8 @@ export function mountPinball(root: HTMLElement): () => void {
     flippers: all(".pb-flipper"),
     casts: all(".pb-flipper-cast"),
     targetCasts: all(".cast .target"),
+    vegs: all(".pb-veg"),
+    vegCasts: all(".cast .veg"),
     bumpers: all(".pb-bumper > div"),
     kickers: all(".pb-kicker i"),
     lights: all(".pb-light > div"),
@@ -523,6 +542,8 @@ export function mountPinball(root: HTMLElement): () => void {
     paintAir();
     const [down, rolled] = [game.down(), game.rolled()];
     [els.targets, els.targetCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("down", down[i] === 1)));
+    const there = game.pieces();
+    [els.vegs, els.vegCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("gone", !there[i])));
     els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
     board.dataset.level = String(game.level);
     paintJob();
@@ -543,6 +564,7 @@ export function mountPinball(root: HTMLElement): () => void {
     const { steps } = TABLES[game.table];
     els.goals.forEach((el) => el.classList.toggle("on", Number(el.dataset.goal) === goal));
     board.classList.toggle("hammer", goal === GOAL_BUMPER);
+    board.classList.toggle("chop", goal === GOAL_CHOP);
     els.job.hidden = !task.length;
     if (!task.length) return;
     // Once they've all been made, it's around again.
@@ -590,6 +612,16 @@ export function mountPinball(root: HTMLElement): () => void {
   /** Something kicked the ball. It swells rather than lights up, so quick hits don't flash. */
   function swell(el: HTMLElement, to: string) {
     if (!reducedMotion()) el.animate([{ transform: to }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+  }
+
+  /** A piece was chopped: what's left of it comes apart along the cut. */
+  function split(which: number) {
+    const [first, piece] = [which - (which % PIECES.length), which % PIECES.length];
+    if (reducedMotion() || 2 * piece + 2 >= PIECES.length) return;
+    [-1, 1].forEach((way, i) => {
+      const el = els.vegs[first + 2 * piece + 1 + i].firstElementChild!;
+      el.animate([{ transform: `translateX(${u(-0.05 * way)})` }, { transform: `translateX(${u(0.06 * way)})`, offset: 0.5 }, { transform: "none" }], { duration: 220, easing: "ease-out" });
+    });
   }
 
   let gains: { el: HTMLElement; x: number; y: number }[] = [];
@@ -732,6 +764,16 @@ export function mountPinball(root: HTMLElement): () => void {
         break;
       case What.Bank:
         sound("bank", hit);
+        break;
+      case What.Chop:
+        sound("chop", { ...hit, which: Math.floor(which / PIECES.length), high: which % PIECES.length });
+        split(which);
+        break;
+      case What.Chopped:
+        sound("chopped", hit);
+        break;
+      case What.Cleared:
+        sound("cleared", hit);
         break;
       case What.Roll:
         sound("roll", hit);

@@ -6,6 +6,7 @@
 // LICENSE in this folder. A table whose file is missing gets plain shapes.
 import { appearance, type ThemeName } from "../theme";
 import { forgeSounds } from "./forge-sounds";
+import { kitchenSounds } from "./kitchen-sounds";
 import { reefSounds } from "./reef-sounds";
 import type { TableSounds } from "./sounds";
 import "./tables.css";
@@ -21,7 +22,7 @@ export interface TableLook {
   made: string;
   /** What each job makes, and a plain shape for it, drawn 48 across. */
   jobs: { name: string; shape: string }[];
-  /** What a job asks for, for bumpers, ramps, banks of targets, and then each hole. */
+  /** What a job asks for, for bumpers, ramps, banks of targets, chopping, and then each hole. */
   steps: string[];
   /** In front of each hole, where the arrow to it goes. */
   arrows: [number, number][];
@@ -49,7 +50,7 @@ export const TABLES: TableLook[] = [
       { name: "Bell", shape: "M21 5h6v4c7 2 9 8 9 15 0 6 2 9 6 12H6c4-3 6-6 6-12 0-7 2-13 9-15zM19 38h10a5 5 0 01-10 0z" },
       { name: "Sword", shape: "M24 2l4.5 7v20H35v5h-7.5v5a4 4 0 11-7 0v-5H13v-5h6.5V9z" },
     ],
-    steps: ["Hammer", "Bend", "", "Heat", "Quench"],
+    steps: ["Hammer", "Bend", "", "", "Heat", "Quench"],
     arrows: [[4.6, 9.45], [8.5, 8.8]],
     tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [11, Infinity]] },
     solids: "M1.2 7.6L4.6 6.1L8 7.6V8.5L7 8.2H5.2V7.2H4V8.2H2.2L1.2 8.5z",
@@ -67,12 +68,31 @@ export const TABLES: TableLook[] = [
       { name: "Spyglass", shape: "M5 34l16-13 4 5L9 39zM23 18l9-7 5 7-9 7zM35 8l5-4 6 9-5 4z" },
       { name: "Chest", shape: "M4 22c0-9 4-13 10-13h20c6 0 10 4 10 13zM4 25h15v6h10v-6h15v15H4z" },
     ],
-    steps: ["Bounce", "Surf", "Float", "Dive", "Haul"],
+    steps: ["Bounce", "Surf", "Float", "", "Dive", "Haul"],
     arrows: [[3.05, 6.6], [6.15, 6.85]],
     banks: [[1.8, 10.95, -90], [7.4, 10.95, 90]],
     tunnels: { 1: [[0, 0.45], [3.6, 3.6], [8.8, 9.5], [10.62, Infinity]] },
     solids: "M1.1 6L2.88 7.9V8.100H1.72V8.2L1.1 8.4zM8.1 6L6.32 7.9V8.100H7.48V8.2L8.1 8.4z",
     sounds: reefSounds,
+  },
+  {
+    id: "kitchen",
+    theme: "sage",
+    lit: "Produce ripened",
+    made: "Dishes served",
+    jobs: [
+      { name: "Salad", shape: "M4 24H44C44 34 37 41 29 42V44H19V42C11 41 4 34 4 24zM9 21C5 14 10 7 18 9 19 4 28 3 30 8 38 5 44 13 39 21z" },
+      { name: "Soup", shape: "M4 24H44C44 34 37 41 29 42V44H19V42C11 41 4 34 4 24zM14 20c-4-5 3-8 0-14 6 5 0 9 3 14zM23 20c-4-5 3-8 0-14 6 5 0 9 3 14zM32 20c-4-5 3-8 0-14 6 5 0 9 3 14z" },
+      { name: "Skewer", shape: "M23 1h2v5h-2zM17 7h14v10H17zM24 18.500a7 7 0 100 14 7 7 0 000-14zM17 34h14v7H17zM23 42h2v5h-2z" },
+      { name: "Pie", shape: "M24 9C36 9 45 16 46 25H2C3 16 12 9 24 9zM4 28H44L39 40H9z" },
+      { name: "Stew", shape: "M21 5h6v4c9 1 15 5 15 10H6C6 14 12 10 21 9zM7 22H41V38a5 5 0 01-5 5H12a5 5 0 01-5-5zM1 25h4v6H1zM43 25h4v6h-4z" },
+    ],
+    steps: ["Sizzle", "Stir", "Season", "Chop", "Simmer", "Serve"],
+    arrows: [[2.5, 5.55], [4.3, 5.86]],
+    banks: [[1.8, 10.93, -90]],
+    tunnels: { 1: [[0, 0.45], [4.4, 4.4], [6.35, 7.1], [7.85, Infinity]] },
+    solids: "M1.1 6L2.29 7.4V8H1.1zM8.1 6.1L6.32 7.9V8.100H7.48V8.2L8.1 8.4z",
+    sounds: kitchenSounds,
   },
 ];
 
