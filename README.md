@@ -271,6 +271,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. Eac
   | Medium | 4 | Every 6 bounces off the paddle | 3 hits | About 1 in 9 |
   | Hard | 3 | Every 6 bounces off the paddle | 3 hits | About 1 in 10 |
 
+- **Speed.** Each board you clear makes the ball 5% faster than the level starts at, up to 40% after eight boards. By then, Easy is about as fast as Hard starts. Restart board keeps the speed, and a new game starts over.
 - **Bricks come down.** The top stays put, so there's more and more room above the bricks for the ball to get into.
   - Up to four more rows start out of sight above the top. The next one shows through it, so you can tell when more are coming. They count toward clearing the board.
   - On Medium and Hard, marks on the top fill with each bounce off the paddle, and turn red when the next one brings the bricks down a row. With several balls in play, only one bounce every second and a half counts, so more balls don't bring them down faster. They also come down by themselves when only the top few rows have any left.
@@ -284,7 +285,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. Eac
 - **Power-ups.** Nothing shows which bricks hold one. Break the brick, and a gem falls. Catch it with the paddle. They all help. Options lists them.
   - Wider paddle makes it half its usual width longer, for 15 seconds. Up to three add up. The second lasts 10 seconds and the third 5, and they run out one at a time, the last one first. Catching one also gives the ones before it their full time back. A bar in the corner for each shows how much is left.
   - Extra ball gives you one more to lose.
-  - Three balls splits the lowest ball in three and sends them all up, so three become five. There can be nine at most. You only lose one when the last of them is gone.
+  - Triple balls splits every ball in play in three and sends them all up. There can be 27 at most. You only lose one when the last of them is gone.
   - Bricks raised takes the bricks back up a row and clears the marks. It isn't on Easy.
   - They're dealt at random with each new board. Restart board brings back the same ones.
 - **Boards.** Each is made from a seed, and the same seed always gives the same one. Harder levels get the same shapes with tougher bricks. The next one always has a different style.

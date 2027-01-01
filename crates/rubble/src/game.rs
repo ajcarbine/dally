@@ -6,8 +6,9 @@ use crate::generate::{self, Board, DEEPEST};
 use crate::paint::Paint;
 use dally_rng::Rng;
 
-/// Version 4 was one board at a time, with no points.
-const SAVE_VERSION: u8 = 5;
+/// Version 4 was one board at a time, with no points. Version 5's balls were as fast
+/// on every board.
+const SAVE_VERSION: u8 = 6;
 
 /// Lengths are in bricks' widths. The top is at 0, and down is positive.
 pub const WIDTH: usize = 10;
@@ -58,12 +59,16 @@ const FALL_SPEED: f64 = 3.2;
 /// Half as wide, and half as tall, as a falling power-up.
 pub const DROP: (f64, f64) = (0.42, 0.26);
 
-/// How many balls can be in play at once.
-pub const MOST_BALLS: usize = 9;
+/// How many balls can be in play at once: one, split three times over.
+pub const MOST_BALLS: usize = 27;
 /// How many can be left, however many are caught.
 const MOST_LEFT: u8 = 9;
 /// For each hit a brick takes, whatever it came from.
 const POINTS: u32 = 10;
+/// Each board cleared makes the balls this much faster, as a share of the level's own
+/// speed, until this many have been. By then, Easy is about as fast as Hard starts.
+const FASTER: f64 = 0.05;
+const FASTEST_AFTER: u16 = 8;
 /// Degrees between the balls that one splits into.
 const SPLIT: f64 = 22.0;
 /// Wider paddles add up. Each makes the paddle this much wider, as a share of its
@@ -80,7 +85,7 @@ const APART: f64 = 1.5;
 const HIGHEST: usize = 3;
 
 struct Level {
-    /// How far a ball goes in a second.
+    /// How far a ball goes in a second, on the first board.
     speed: f64,
     /// How wide the paddle is.
     paddle: f64,
@@ -283,6 +288,10 @@ impl Game {
     fn rules(&self) -> &'static Level {
         &LEVELS[self.level as usize]
     }
+    /// How far a ball goes in a second, on this board.
+    pub fn speed(&self) -> f64 {
+        self.rules().speed * (1.0 + FASTER * self.run.cleared.min(FASTEST_AFTER) as f64)
+    }
     pub fn level(&self) -> u8 {
         self.level
     }
@@ -413,7 +422,7 @@ impl Game {
 
     fn sent(&self, x: f64, y: f64, degrees: f64) -> Ball {
         let (sin, cos) = degrees.to_radians().sin_cos();
-        let speed = self.rules().speed;
+        let speed = self.speed();
         Ball { x, y, vx: speed * sin, vy: -speed * cos, dull: 0 }
     }
 
@@ -579,7 +588,7 @@ impl Game {
         // The nearest one is the one it ran into: along a flat row, the seam
         // between two bricks is never nearer than the face of one.
         let Some((away, target, dx, dy)) = nearest else { return };
-        let speed = self.rules().speed;
+        let speed = self.speed();
         // Its middle can't get inside a brick in one step, but a save could say so.
         let (nx, ny) = if away > 1e-9 { (dx / away, dy / away) } else { (-b.vx / speed, -b.vy / speed) };
         b.x += nx * (RADIUS - away);
@@ -752,18 +761,20 @@ impl Game {
         }
     }
 
-    /// Split the lowest ball in three, and send them all up. It's the one closest
-    /// to being lost.
+    /// Split every ball in three, and send them all up. If there isn't room for that
+    /// many, the lowest go first, since they're the closest to being lost.
     fn split(&mut self) {
-        let Some(low) = (0..self.flying.len()).max_by(|&a, &b| self.flying[a].y.total_cmp(&self.flying[b].y)) else { return };
-        let b = &mut self.flying[low];
-        b.vy = -b.vy.abs();
-        let b = *b;
-        let degrees = b.vx.atan2(-b.vy).to_degrees();
-        // One on each side, or both on one side if the other is too close to level.
-        let turns = if degrees.abs() + SPLIT <= LIMIT { [SPLIT, -SPLIT] } else { [1.0, 2.0].map(|n| -n * SPLIT.copysign(degrees)) };
-        for turn in turns.into_iter().take(MOST_BALLS - self.flying.len()) {
-            self.flying.push(self.sent(b.x, b.y, degrees + turn));
+        self.flying.sort_by(|a, b| b.y.total_cmp(&a.y));
+        for i in 0..self.flying.len() {
+            let b = &mut self.flying[i];
+            b.vy = -b.vy.abs();
+            let b = *b;
+            let degrees = b.vx.atan2(-b.vy).to_degrees();
+            // One on each side, or both on one side if the other is too close to level.
+            let turns = if degrees.abs() + SPLIT <= LIMIT { [SPLIT, -SPLIT] } else { [1.0, 2.0].map(|n| -n * SPLIT.copysign(degrees)) };
+            for turn in turns.into_iter().take(MOST_BALLS - self.flying.len()) {
+                self.flying.push(self.sent(b.x, b.y, degrees + turn));
+            }
         }
     }
 
@@ -855,13 +866,16 @@ impl Game {
             m.x = r.number().filter(|x| (0.0..=WIDTH as f64 - 1.0).contains(x))?;
             m.way = r.number().filter(|w| w.abs() == 1.0)?;
         }
+        let was = if version < 6 { rules.speed } else { game.speed() };
+        // Exactly 1 for a new save, so it comes back the same to the last bit.
+        let faster = game.speed() / was;
         for dull in dull {
             let (x, y, vx, vy) = (r.number()?, r.number()?, r.number()?, r.number()?);
-            let true_speed = (vx.hypot(vy) / rules.speed - 1.0).abs() < 1e-6 && vy.abs() > rules.speed * (MIN_RISE - 1e-6);
+            let true_speed = (vx.hypot(vy) / was - 1.0).abs() < 1e-6 && vy.abs() > was * (MIN_RISE - 1e-6);
             if !across.contains(&x) || !down.contains(&y) || !true_speed || dull >= GIVES_WAY {
                 return None;
             }
-            game.flying.push(Ball { x, y, vx, vy, dull });
+            game.flying.push(Ball { x, y, vx: vx * faster, vy: vy * faster, dull });
         }
         for [id, power] in falling {
             let (x, y) = (r.number()?, r.number()?);

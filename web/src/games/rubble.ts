@@ -15,7 +15,7 @@ const SAVE_KEY = "dally.rubble.v1";
 const POWERS: Record<number, { name: string; mark: string }> = {
   1: { name: "Wider paddle", mark: `<rect x="-13" y="-7" width="26" height="14" rx="2"/><path d="M-15-17v34L-33 0zM15-17v34L33 0z"/>` },
   2: { name: "Extra ball", mark: `<path fill-rule="evenodd" d="M0-26a26 26 0 100 52 26 26 0 000-52zM-4.5-15h9V-4.5H15v9H4.5V15h-9V4.5H-15v-9h10.5z"/>` },
-  3: { name: "Three balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
+  3: { name: "Triple balls", mark: `<circle cy="-13" r="11.5"/><circle cx="-14.5" cy="11.5" r="11.5"/><circle cx="14.5" cy="11.5" r="11.5"/>` },
   4: { name: "Bricks raised", mark: `<rect x="-25" y="-26" width="50" height="9" rx="2"/><path d="M0-14L20 7H8v18H-8V7h-12z"/>` },
 };
 
@@ -72,7 +72,7 @@ const OPTIONS_KEY = "dally.rubble.options";
 
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
 const WIDTH = 10;
-const MOST_BALLS = 9;
+const MOST_BALLS = 27;
 /** Seconds that each wider paddle lasts, as they add up. The last one runs out first. */
 const WIDE_FOR = [15, 10, 5];
 const ROW = 0.6;

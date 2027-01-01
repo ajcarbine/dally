@@ -953,11 +953,12 @@ fn about_to_catch(power: Power, balls: &[(f64, f64, f64)]) -> Game {
     Game::load(&save).expect("a good save")
 }
 
-/// The lowest ball always becomes three, and they all go up different ways.
+/// Every ball becomes three, and each three go up different ways.
 #[test]
-fn three_balls_adds_two_to_however_many_there_are() {
+fn three_balls_splits_every_ball() {
     let step = 1.0 / 240.0 + 1e-9;
-    let high = [(1.0, 3.0, 10.0), (3.0, 4.0, 160.0), (5.0, 5.0, 30.0), (7.0, 6.0, -20.0), (8.0, 7.0, 40.0), (2.0, 8.0, 0.0), (6.0, 8.5, 5.0)];
+    // Clear of the bricks, lowest last.
+    let high = [(1.0, 3.0, 10.0), (3.0, 4.0, 160.0), (5.0, 5.0, 30.0), (7.0, 6.0, -20.0), (8.0, 7.0, 40.0), (2.0, 8.0, 0.0), (6.0, 8.5, 5.0), (8.5, 8.7, 170.0)];
     for others in 0..=high.len() {
         for degrees in [180.0, 120.0, -112.0, 0.0, 68.0, -68.0, 150.0] {
             let mut balls = high[..others].to_vec();
@@ -965,29 +966,75 @@ fn three_balls_adds_two_to_however_many_there_are() {
             let mut g = about_to_catch(Power::Split, &balls);
             while !g.advance(step).contains(&Event::Caught(Power::Split)) {}
             let was = g.in_play();
-            assert_eq!(was.len(), (others + 3).min(MOST_BALLS), "from {}", others + 1);
+            assert_eq!(was.len(), 3 * balls.len());
             g.advance(step);
-            let now = g.in_play();
-            let mut ways: Vec<f64> = now
-                .iter()
-                .zip(&was)
-                .enumerate()
-                .filter(|(i, _)| *i >= others)
-                .map(|(_, (n, w))| {
-                    assert!(n.1 < w.1, "{degrees}: one goes down");
-                    (n.0 - w.0).atan2(w.1 - n.1).to_degrees()
-                })
-                .collect();
-            ways.sort_by(f64::total_cmp);
-            assert!(ways.windows(2).all(|w| w[1] - w[0] > 20.0), "{degrees}: {ways:?}");
+            // The ones from the same ball started in the same spot.
+            let mut threes: Vec<((f64, f64), Vec<f64>)> = Vec::new();
+            for (n, w) in g.in_play().iter().zip(&was) {
+                assert!(n.1 < w.1, "{degrees}: one goes down");
+                let way = (n.0 - w.0).atan2(w.1 - n.1).to_degrees();
+                match threes.iter_mut().find(|t| (t.0 .0 - w.0).hypot(t.0 .1 - w.1) < 0.1) {
+                    Some(three) => three.1.push(way),
+                    None => threes.push((*w, vec![way])),
+                }
+            }
+            assert_eq!(threes.len(), balls.len());
+            for (_, mut ways) in threes {
+                ways.sort_by(f64::total_cmp);
+                assert!(ways.len() == 3 && ways.windows(2).all(|w| w[1] - w[0] > 20.0), "{degrees}: {ways:?}");
+            }
         }
     }
-    // With as many as there can be, nothing changes.
-    let mut full: Vec<_> = high.to_vec();
-    full.extend([(2.5, 9.0, 0.0), (4.5, 9.0, 0.0)]);
-    let mut g = about_to_catch(Power::Split, &full);
+    // Ten are one too many to all become three. The highest goes without.
+    let mut many: Vec<_> = high.to_vec();
+    many.extend([(2.5, 9.0, 0.0), (4.5, 9.0, 0.0)]);
+    let mut g = about_to_catch(Power::Split, &many);
     while !g.advance(step).contains(&Event::Caught(Power::Split)) {}
-    assert_eq!(g.in_play().len(), MOST_BALLS);
+    let now = g.in_play();
+    assert_eq!(now.len(), MOST_BALLS);
+    let highest = now.iter().map(|b| b.1).fold(HEIGHT, f64::min);
+    assert_eq!(now.iter().filter(|b| b.1 < highest + 0.1).count(), 1);
+}
+
+/// Each board cleared makes the balls faster, up to a point. Starting a board over
+/// doesn't change that, and a new game goes back to the start.
+#[test]
+fn balls_speed_up_from_board_to_board() {
+    for level in LEVELS {
+        let mut g = Game::new(level, 3);
+        let first = g.speed();
+        let mut before = 0.0;
+        for cleared in 0..12 {
+            assert!(if cleared <= 8 { g.speed() > before } else { g.speed() == before }, "board {cleared}");
+            before = g.speed();
+            g.launch(20.0);
+            let (x, y) = ball(&g);
+            g.advance(0.1);
+            let (nx, ny) = ball(&g);
+            assert!(((nx - x).hypot(ny - y) / 0.1 - g.speed()).abs() < 1e-6);
+            assert_eq!(Game::load(&g.save()).expect("a good save").speed(), g.speed());
+            g.restart();
+            assert_eq!(g.speed(), before);
+            g = g.next(cleared);
+        }
+        assert!((g.speed() / first - 1.4).abs() < 1e-9);
+        assert_eq!(g.another(level, 1).speed(), first);
+    }
+}
+
+/// Version 5 had the same speed on every board. Its balls take on the new one.
+#[test]
+fn reads_saves_from_before_balls_sped_up() {
+    let mut save = falling(1, 5.0, 4.0, 9.0, 30.0).save();
+    (save[0], save[10]) = (5, 4);
+    let mut g = Game::load(&save).expect("a good save");
+    assert_eq!(g.cleared(), 4);
+    let (x, y) = ball(&g);
+    g.advance(0.05);
+    let (nx, ny) = ball(&g);
+    assert!(((nx - x).hypot(ny - y) / 0.05 - g.speed()).abs() < 1e-6 && g.speed() > 9.5);
+    save[0] = 6;
+    assert!(Game::load(&save).is_none(), "too slow for its board");
 }
 
 /// However many balls are in play, the bricks come down about as often as with
