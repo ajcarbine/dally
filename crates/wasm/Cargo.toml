@@ -17,6 +17,7 @@ dally-corral = { path = "../corral" }
 dally-lightup = { path = "../lightup" }
 dally-loopy = { path = "../loopy" }
 dally-mahjong = { path = "../mahjong" }
+dally-mancala = { path = "../mancala" }
 dally-minesweeper = { path = "../minesweeper" }
 dally-pinball = { path = "../pinball" }
 dally-rubble = { path = "../rubble" }

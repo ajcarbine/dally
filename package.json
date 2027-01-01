@@ -2,7 +2,7 @@
   "name": "dally",
   "private": true,
   "version": "0.1.0",
-  "license": "MIT AND LicenseRef-Dally-Card-Backs AND LicenseRef-Dally-Card-Fronts AND LicenseRef-Dally-Bubbles AND LicenseRef-Dally-Lights AND LicenseRef-Dally-Blocks AND LicenseRef-Dally-Tiles AND LicenseRef-Dally-Pinball AND LicenseRef-Dally-Icon AND CC0-1.0",
+  "license": "MIT AND LicenseRef-Dally-Card-Backs AND LicenseRef-Dally-Card-Fronts AND LicenseRef-Dally-Bubbles AND LicenseRef-Dally-Lights AND LicenseRef-Dally-Blocks AND LicenseRef-Dally-Stones AND LicenseRef-Dally-Tiles AND LicenseRef-Dally-Pinball AND LicenseRef-Dally-Icon AND CC0-1.0",
   "author": "We Deftly LLC",
   "type": "module",
   "scripts": {

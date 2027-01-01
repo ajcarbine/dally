@@ -61,6 +61,15 @@ const knock = (pitch: number, loud = 1, at = 0): Tone[] => [
 const mixed = (one: (at: number, loud: number) => Tone[]) =>
   Array.from({ length: 16 }, (_, i) => one(i * 0.045 + between(0, 0.04), between(0.25, 0.7))).flat();
 
+/** A glass bead landing in a wooden pit: a hard tick, and a short knock from the board. */
+const clack = (pitch: number, loud = 1, at = 0): Tone[] => [
+  { wave: "noise", from: 3400, length: 0.012, loud: 0.5 * loud, at, rise: 0.001 },
+  { wave: "sine", from: pitch * 2.9, length: 0.035, loud: 0.16 * loud, at, rise: 0.001 },
+  { wave: "sine", from: pitch * 0.55, to: pitch * 0.45, length: 0.07, loud: 0.4 * loud, at, rise: 0.002 },
+];
+/** Stones put down together, where `one` is one of them. */
+const handful = (one: (at: number, loud: number) => Tone[]) => Array.from({ length: 6 }, (_, i) => one(i * 0.035 + between(0, 0.025), between(0.35, 0.8))).flat();
+
 /** Bubbles going one after another, each a little higher. */
 const pops = (count: number) => (): Tone[] =>
   Array.from({ length: count }, (_, i) => {
@@ -154,6 +163,11 @@ export const SOUNDS = {
     { wave: "triangle", from: 230, to: 190, length: 0.08, loud: 0.38, at: 0.085 },
   ],
 
+  /* Stones */
+  // One dropped in with the others, and a handful.
+  stone: () => clack(between(640, 760)),
+  stones: () => handful((at, loud) => clack(between(560, 880), loud, at)),
+
   /* Bubbles */
   shoot: [
     { wave: "sine", from: 240, to: 520, length: 0.09, loud: 0.34 },
@@ -216,6 +230,18 @@ const chink = (pitch: number, loud = 1, at = 0, long = 0.35): Tone[] => [{ wave:
 const plate = (pitch: number, loud = 1, at = 0, long = 0.25): Tone[] => [...hammer(0.4 * loud, at), ...anvil(pitch, 0.6 * loud, at, long)];
 const pebble = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "noise", from: pitch * 3.4, length: 0.02, loud: 0.8 * loud, at, rise: 0.001 }, ...bubble(pitch, 0.9 * loud, at)];
 
+/* One stone landing in Mancala. Ember's are coals, Ocean's are shells on sand, and Sage's are seeds in a clay dish. */
+const coal = (loud: number, at: number): Tone[] => [
+  { wave: "noise", from: between(1500, 2300), to: 700, length: 0.045, loud: 0.75 * loud, at, rise: 0.001, drive: 3, roil: 0.5 },
+  { wave: "rumble", from: 520, to: 170, length: 0.07, loud: 0.5 * loud, at, rise: 0.002, drive: 3 },
+  ...sizzle(0.14 * loud, at + 0.02, 0.1),
+];
+const shell = (pitch: number, loud = 1, at = 0): Tone[] => [
+  { wave: "noise", from: 2600, to: 1500, length: 0.03, loud: 0.5 * loud, at, rise: 0.002 },
+  { wave: "triangle", from: pitch, to: pitch * 0.94, length: 0.05, loud: 0.26 * loud, at, rise: 0.001 },
+];
+const seed = (pitch: number, loud = 1, at = 0): Tone[] => [{ wave: "noise", from: 2200, length: 0.014, loud: 0.4 * loud, at, rise: 0.001 }, ...wood(pitch, 0.55 * loud, at, 0.7)];
+
 /** `count` of them, quickly, each a little higher. */
 const rising = (count: number, pitch: number, one: (pitch: number, at: number) => Tone[], apart = 0.028) =>
   Array.from({ length: count }, (_, i) => one(pitch * 1.09 ** i * between(0.98, 1.02), i * apart)).flat();
@@ -242,6 +268,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     tile: () => chink(1318.51, 0.6),
     match: () => [...chink(1318.51, 0.9), ...chink(1760, 0.9, 0.07, 0.6)],
     tiles: () => mixed((at, loud) => chink(between(1050, 2100), loud, at)),
+    stone: () => chink(between(1480, 1760), 0.5, 0, 0.25),
+    stones: () => handful((at, loud) => chink(between(1250, 2200), 0.6 * loud, at, 0.3)),
     shoot: () => [{ wave: "sine", from: 520, to: 1150, length: 0.09, loud: 0.26, rise: 0.006 }, ...glass(1568, 0.3, 0.02, 0.4)],
     stick: () => glass(698.46, 0.7, 0, 0.35),
     pop: () => rising(3, 988, (p, at) => glass(p, 0.74, at, 0.35)),
@@ -277,6 +305,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     tile: () => plate(1396.91, 0.6),
     match: () => [...plate(1396.91), ...plate(1864.66, 0.9, 0.07, 0.5)],
     tiles: () => mixed((at, loud) => plate(between(1000, 2100), loud, at)),
+    stone: () => coal(1, 0),
+    stones: () => handful((at, loud) => coal(loud, at)),
     shoot: () => [...hammer(0.35), { wave: "noise", from: 500, to: 2100, length: 0.15, loud: 0.5, rise: 0.02, drive: 3 }],
     stick: () => [...hammer(0.55), ...anvil(622, 0.4, 0, 0.2)],
     pop: () => rising(3, 1109, (p, at) => anvil(p, 0.62, at, 0.25)),
@@ -322,6 +352,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     match: () => [...pebble(560, 0.9), ...pebble(750, 0.9, 0.07)],
     // Pebbles in the surf.
     tiles: () => [{ wave: "noise", from: 600, to: 1500, length: 0.8, loud: 0.3, rise: 0.2, drive: 2, roil: 0.5 }, ...mixed((at, loud) => pebble(between(380, 900), loud, at))],
+    stone: () => shell(between(1150, 1400)),
+    stones: () => handful((at, loud) => shell(between(950, 1700), loud, at)),
     shoot: () => [{ wave: "sine", from: 210, to: 640, length: 0.11, loud: 0.42, rise: 0.01 }, { wave: "noise", from: 700, to: 1500, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => pluck(330, 0.9, 0, 0.4),
     pop: () => rising(3, 300, (p, at) => bubble(p, 1.05, at), 0.036),
@@ -368,6 +400,8 @@ export const THEMED: Partial<Record<ThemeName, Partial<Record<Sound, () => Part[
     match: () => [...wood(587.33, 0.9), ...wood(783.99, 0.9, 0.07, 1.2)],
     tiles: () => mixed((at, loud) => wood(between(420, 950), loud, at)),
     // A string let go.
+    stone: () => seed(between(560, 680)),
+    stones: () => handful((at, loud) => seed(between(480, 820), loud, at)),
     shoot: () => [...string(220, 0.8, 0, 0.45), { wave: "noise", from: 900, to: 2400, length: 0.1, loud: 0.3, rise: 0.02 }],
     stick: () => wood(294, 0.75),
     pop: () => rising(3, 523.25, (p, at) => wood(p, 0.6, at)),

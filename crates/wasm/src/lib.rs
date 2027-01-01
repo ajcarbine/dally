@@ -7,6 +7,7 @@ use dally_corral as co;
 use dally_lightup as lu;
 use dally_loopy as lp;
 use dally_mahjong as mj;
+use dally_mancala as mc;
 use dally_minesweeper as ms;
 use dally_pinball as pb;
 use dally_rubble as rb;
@@ -2724,4 +2725,122 @@ impl Pinball {
 
 fn rounds(all: &[pb::Round]) -> Vec<f64> {
     all.iter().flat_map(|b| [b.at.0, b.at.1, b.r]).collect()
+}
+
+/// Hollows are numbered the way stones are sown: 0–5 are the first side's pits and 6 is its store,
+/// then 7–12 and 13 are the other side's. Against the computer, the first side is yours.
+#[wasm_bindgen]
+pub struct Mancala {
+    game: mc::Game,
+}
+
+/// The hollow it's sown from, how many stones it captures, whether it goes again, and then where
+/// each stone lands.
+fn mancala_move(m: &mc::game::Move) -> Vec<u8> {
+    let head = [m.from as u8, m.sown.captured, m.sown.again.into()];
+    head.into_iter().chain(m.path.iter().map(|&h| h as u8)).collect()
+}
+
+#[wasm_bindgen]
+impl Mancala {
+    /// `two`: two people. `level`: 0 easy, 1 medium, 2 hard. `stones`: 3–6 in each pit.
+    /// `first`: the side that goes first, 0 or 1.
+    #[wasm_bindgen(constructor)]
+    pub fn new(two: bool, level: u8, stones: u8, first: u8, seed_hi: u32, seed_lo: u32) -> Mancala {
+        let level = mc::Level::from_u8(level).unwrap_or(mc::Level::Easy);
+        let settings = mc::Settings { two, level, stones: stones.clamp(3, 6), first: first.min(1).into() };
+        Mancala { game: mc::Game::new(settings, seed(seed_hi, seed_lo)) }
+    }
+
+    /// Restore from `save()` output. Returns undefined if the data is bad.
+    pub fn load(data: &[u8]) -> Option<Mancala> {
+        mc::Game::load(data).map(|game| Mancala { game })
+    }
+    pub fn save(&self) -> Vec<u8> {
+        self.game.save()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn two(&self) -> bool {
+        self.game.settings().two
+    }
+    #[wasm_bindgen(getter)]
+    pub fn level(&self) -> u8 {
+        self.game.settings().level as u8
+    }
+    /// In each pit at the start.
+    #[wasm_bindgen(getter)]
+    pub fn stones(&self) -> u8 {
+        self.game.settings().stones
+    }
+    /// The side that went first.
+    #[wasm_bindgen(getter)]
+    pub fn first(&self) -> u8 {
+        self.game.settings().first as u8
+    }
+    /// The side whose turn it is, or -1 once the game is over.
+    #[wasm_bindgen(getter)]
+    pub fn turn(&self) -> i32 {
+        self.game.turn().map_or(-1, |side| side as i32)
+    }
+    /// Whether it's a person's turn.
+    #[wasm_bindgen(getter)]
+    pub fn yours(&self) -> bool {
+        self.game.yours()
+    }
+    #[wasm_bindgen(getter, js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.game.can_undo()
+    }
+    #[wasm_bindgen(getter, js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.game.can_redo()
+    }
+
+    /// How many stones are in each hollow.
+    pub fn hollows(&self) -> Vec<u8> {
+        self.game.board().0.to_vec()
+    }
+    /// The last move: the hollow it was sown from, how many stones it captured, whether it went
+    /// again, and then where each stone landed. Empty if there hasn't been one.
+    pub fn last(&self) -> Vec<u8> {
+        self.game.last().map_or(Vec::new(), mancala_move)
+    }
+    /// The same, for what sowing from one of the pits on the side whose turn it is would do. Pits
+    /// are 0–5, toward the store. Empty if it can't be sown.
+    pub fn look(&self, pit: u8) -> Vec<u8> {
+        self.game.look(pit.into()).as_ref().map_or(Vec::new(), mancala_move)
+    }
+
+    /// A person's move.
+    pub fn sow(&mut self, pit: u8) -> bool {
+        self.game.sow(pit.into())
+    }
+    /// The computer's move. Returns whether it was its turn.
+    pub fn step(&mut self) -> bool {
+        self.game.step()
+    }
+    pub fn restart(&mut self) -> bool {
+        self.game.restart()
+    }
+    pub fn undo(&mut self) -> bool {
+        self.game.undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.game.redo()
+    }
+
+    /// The best pit to sow from, why, and a number of stones. Why is 0 if it's only better further
+    /// ahead, 1 if it goes again, 2 if it captures that many, or 3 if it stops the other side from
+    /// capturing that many. Undefined if it's not a person's turn.
+    pub fn hint(&self) -> Option<Vec<u8>> {
+        let (pit, why) = self.game.hint()?;
+        let (why, stones) = match why {
+            mc::Why::Ahead => (0, 0),
+            mc::Why::Again => (1, 0),
+            mc::Why::Capture(n) => (2, n),
+            mc::Why::Save(n) => (3, n),
+        };
+        Some(vec![pit as u8, why, stones])
+    }
 }

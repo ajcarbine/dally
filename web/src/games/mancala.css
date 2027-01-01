@@ -1,0 +1,79 @@
+/* Everything on the board is placed by mancala.ts, which also sets --size, a stone's width. The
+   board is the same in light and dark, so what's drawn on it has colors of its own. */
+.mc-stage { position: relative; flex: 1; min-height: 0; touch-action: manipulation; --mc-ring: #ffd75e; }
+@media (max-width: 520px) { .mc-stage { margin-inline: -8px; } }
+.mc-slab {
+  position: absolute; overflow: hidden;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.3), 0 10px 26px rgba(0, 0, 0, 0.22);
+}
+.mc-slab svg, .mc-hollow svg { display: block; width: 100%; height: 100%; }
+/* The light comes from above, whichever way the board stands. */
+.mc-slab::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.35), inset 0 -5px 5px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------- Pits and stores ---------- */
+.mc-hollow { position: absolute; padding: 0; border: 0; border-radius: 50%; background: none; cursor: default; }
+.mc-hollow.store { border-radius: 999px; }
+.mc-hollow svg { border-radius: inherit; }
+.mc-hollow.open { cursor: pointer; }
+/* Carved: dark under the near edge, and light along the far one. */
+.mc-hollow::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: inset 0 5px 9px rgba(0, 0, 0, 0.55), inset 0 -2px 4px rgba(0, 0, 0, 0.15), 0 1.5px 0.5px rgba(255, 255, 255, 0.35);
+}
+/* What marks one: where the stones came from, where the last one went, and what it took. */
+.mc-hollow::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 3px solid transparent; pointer-events: none; }
+.mc-hollow.way::after { border: 3px dotted #fff; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.mc-hollow.from::after { border: 2.5px dashed #fff; filter: drop-shadow(0 0 1px #000); }
+.mc-hollow:is(.last, .taken)::after { border: 3.5px solid var(--mc-ring); filter: none; box-shadow: 0 0 0 1.5px #111, inset 0 0 0 1.5px #111; }
+.mc-hollow.taken::after { border-style: dashed; }
+.mc-hollow.hint::after { border: 4px solid #fff; filter: none; box-shadow: 0 0 0 2px #111, inset 0 0 0 2px #111; animation: mc-hint 1s ease-in-out infinite; }
+@keyframes mc-hint { 50% { transform: scale(1.07); } }
+.mc-hollow:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px #111; }
+.mc-hollow.won::after { border: 3.5px solid var(--mc-ring); box-shadow: 0 0 0 1.5px #111, inset 0 0 0 1.5px #111; animation: mc-hint 0.7s ease-in-out 3; }
+
+/* ---------- Stones ---------- */
+.mc-stones { position: absolute; inset: 0; pointer-events: none; }
+.mc-stone {
+  position: absolute; left: 0; top: 0; width: var(--size); height: var(--size);
+  transition: translate 0.2s var(--ease), scale 0.2s var(--ease);
+}
+.mc-stage.still .mc-stone { transition: none; }
+.mc-stone svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mc-stone.held { scale: 1.14; }
+
+/* ---------- Numbers and names ---------- */
+.mc-count, .mc-tag { position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none; font-variant-numeric: tabular-nums; }
+.mc-count { font-size: 17px; font-weight: 600; color: var(--ink-2); }
+.mc-count.turn { font-weight: 800; color: var(--ink); }
+.mc-count.none { opacity: 0.55; }
+.mc-tag { flex-direction: column; }
+.mc-tag span { padding: 1px 9px 2px; border-radius: 9px; font-size: 14px; font-weight: 650; color: var(--ink-2); white-space: nowrap; transition: background 0.2s, color 0.2s; }
+.mc-tag b { font-size: 24px; line-height: 1.2; font-weight: 800; }
+/* Whose turn it is. */
+.mc-tag.turn span { background: var(--accent); color: var(--accent-ink); }
+.upright .mc-tag { flex-direction: row; gap: 8px; }
+
+/* ---------- New game ---------- */
+.mancala .mc-kind { flex: none; gap: 4px; padding-right: 8px; white-space: nowrap; }
+.mancala .mc-kind svg { width: 16px; height: 16px; rotate: -90deg; color: var(--ink-2); }
+@media (max-width: 520px) { .mancala .mc-kind { margin-right: auto; } }
+.mc-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; font-size: 15px; }
+.mc-choice[hidden] { display: none; }
+.mc-new .btn.primary { margin-top: 10px; }
+.mancala .options:not(.mc-new) .options-row { grid-template-columns: 1fr; }
+@media (max-width: 380px) { .mc-choice .segmented button { padding: 0 9px; } }
+
+.mancala .message { min-height: 48px; }
+.mancala .message p:empty { display: none; }
+.mancala .message-actions .btn { flex: none; height: 40px; }
+/* Short windows: one row for the message and the buttons, to leave the board more room. */
+@media (max-height: 480px) and (min-width: 520px) {
+  .mancala { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+  .mancala .topbar, .mc-stage { grid-column: 1 / -1; }
+  .mancala .message { justify-content: flex-start; }
+  .mancala .toolbar { grid-column: 2; flex-wrap: nowrap; }
+  .mancala .toolbar .label { display: none; }
+}

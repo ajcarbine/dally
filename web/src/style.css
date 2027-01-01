@@ -209,6 +209,12 @@ button { font: inherit; color: inherit; }
 .art-lightup .wall { background: var(--lu-wall); }
 .art-lightup svg { width: 90%; height: 90%; }
 .art-mahjong { position: relative; --w: 34px; --h: 46px; --d: 5px; --left: 0px; --top: 5px; width: 107px; height: 56px; }
+/* The board is 8.4 pits by 2.4, with an edge of 0.2. Only the end with your store fits. */
+.art-mancala { container-type: inline-size; position: relative; justify-self: end; width: 186%; margin-right: 7%; aspect-ratio: 8.4 / 2.4; --u: calc(100cqw / 8.4); }
+.art-mancala > svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 16px; }
+.art-mancala i { position: absolute; left: calc((var(--x) + 0.26) * var(--u)); top: calc((var(--y) + 0.26) * var(--u)); width: calc(0.88 * var(--u)); height: calc(0.88 * var(--u)); border-radius: 50%; overflow: hidden; }
+.art-mancala .store { left: calc((var(--x) + 0.3) * var(--u)); top: calc(0.25 * var(--u)); width: calc(0.8 * var(--u)); height: calc(1.9 * var(--u)); border-radius: 99px; }
+.art-mancala i svg { display: block; width: 100%; height: 100%; }
 .art-loopy { width: 66%; height: 84%; fill: color-mix(in srgb, var(--ink) 62%, var(--open)); }
 .art-loopy path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .art-loopy .open { stroke: var(--lp-dots); stroke-width: 0.055; stroke-dasharray: 0 0.145; }
