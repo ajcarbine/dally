@@ -118,13 +118,13 @@ impl Game {
         changed
     }
 
-    /// Squares that break a rule together: too many side by side, too many in a
-    /// line, or two lines the same.
+    /// Squares that break a rule together: three together, too many in a line,
+    /// or two lines the same.
     pub fn clashes(&self) -> Vec<usize> {
         let rules = self.rules();
         let twins = rules.twins(&self.board).into_iter().flat_map(|(a, b)| [a, b]).flat_map(|l| rules.line(l));
         let mut out = rules.extras(&self.board);
-        out.extend(rules.runs(&self.board).into_iter().flatten().chain(twins));
+        out.extend(rules.crowded(&self.board).into_iter().chain(twins));
         out.sort_unstable();
         out.dedup();
         out

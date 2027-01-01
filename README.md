@@ -345,19 +345,26 @@ Balls bounce around a field, and you build walls to close off the parts they are
 
 ## Unruly
 
-Fill the grid so that every row and column has the same number of each color, with no three together. Or play with three colors, and no two together.
+Fill the grid so that every row and column has the same number of each color, with no three together in a line. Or play with three colors, and no three touching, even around a corner.
 
 - **Generation.** The puzzle is from Simon Tatham's Portable Puzzle Collection. The generator and solver in `crates/unruly/src/{solver,generator}.rs` are Dally's own, so that they can work with three colors too. A board is filled at random, then squares are taken away for as long as the solver can still finish. Every puzzle has one solution, and you can reach it by logic. The tests check this, and count the solutions of the smaller boards by brute force.
-- **Three colors.** Allowing no three together does little with three colors, since a pair rules out only one of them. Boards made that way needed 37% of their squares given, and only 6% of the rest could be filled by looking at their neighbors. Nearly all the others took counting. With no two together, a square between two different colors has to be the third, and boards play much like the original. For Medium puzzles in the middle size of each:
+- **Three colors.** No three of a color can touch, even around a corner. Other rules fell short:
+  - With no three in a line, as with two colors, a pair rules out only one color. Boards need over a third of their squares given, and nearly all the rest is counting.
+  - With no two together, every 2×2 block has a matching diagonal, so finished boards look striped. Choosing the least diagonal boards only trades that for zigzags.
+  - With pairs in rows but not columns, finished boards look like bricks.
 
-  | | Squares given | Filled from neighbors | By counting | From the whole line |
-  |---|---|---|---|---|
-  | Two colors, no three together | 22% | 62% | 21% | 17% |
-  | Three colors, no three together | 37% | 6% | 85% | 9% |
-  | Three colors, no two together | 14% | 50% | 31% | 18% |
+  For Medium puzzles, 10×10 with two colors and 9×9 with three. A long diagonal is four or more that match:
+
+  | | On a long diagonal | Squares given | Filled from neighbors | By counting | From the whole line |
+  |---|---|---|---|---|---|
+  | Two colors, no three in a line | 51% | 22% | 68% | 22% | 9% |
+  | Three colors, no three in a line | 13% | 38% | 6% | 87% | 7% |
+  | Three colors, no two together | 47% | 15% | 54% | 35% | 11% |
+  | Three colors, pairs only in rows | 19% | 26% | 28% | 62% | 10% |
+  | Three colors, no three touching | 10% | 33% | 21% | 75% | 4% |
 
 - **No notes.** The solver only ever fills in a color, working from the colors already on the board. So there's never a need to note what a square could be, even with three.
-- **Sizes.** 8×8, 10×10, and 10×14 with two colors, and 6×6, 9×9, and 9×12 with three. The longest ones turn sideways on wide screens. The number of colors is chosen with the size and level, and one puzzle is kept at a time.
+- **Sizes.** 8×8, 10×10, and 10×14 with two colors, and 9×9, 9×12, and 12×12 with three. At 6×6, three colors only make easy puzzles. The longest ones turn sideways on wide screens. The number of colors is chosen with the size and level, and one puzzle is kept at a time.
 - **Levels.** As in Sudoku, a puzzle's level is the hardest step it needs, not how many squares it starts with. The tests check that no easier level finishes it.
   - Easy: neighbors and counting.
   - Medium: also whole lines with one of a color left to place, or that would match another line.

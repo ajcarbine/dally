@@ -73,26 +73,11 @@ impl<'a> Solver<'a> {
         Solver { rules, lines: (0..rules.lines()).map(|l| rules.line(l)).collect() }
     }
 
-    /// The colors that wouldn't make too long a run with the squares around `cell`.
+    /// The colors that wouldn't be too many together with the squares around `cell`.
     fn beside(&self, board: &[u8], cell: usize) -> u8 {
         (1..=self.rules.colors as u8)
-            .filter(|&color| self.blockers(board, cell, color).is_empty())
+            .filter(|&color| self.rules.crowd(board, cell, color).is_empty())
             .fold(0, |set, color| set | 1 << (color - 1))
-    }
-
-    /// The squares that would make too long a run with `cell` in this color.
-    fn blockers(&self, board: &[u8], cell: usize, color: u8) -> Vec<usize> {
-        let mut out = Vec::new();
-        for (line, at) in self.rules.through(cell).into_iter().zip([cell % self.rules.w, cell / self.rules.w]) {
-            let line = &self.lines[line];
-            let same = |c: &&usize| board[**c] == color;
-            let behind = line[..at].iter().rev().take_while(same);
-            let ahead = line[at + 1..].iter().take_while(same);
-            if behind.clone().count() + ahead.clone().count() >= self.rules.run() {
-                out.extend(behind.chain(ahead));
-            }
-        }
-        out
     }
 
     fn left(&self, board: &[u8], line: usize, color: u8) -> usize {
@@ -115,6 +100,9 @@ impl<'a> Solver<'a> {
                     out.push(Step { cell, color, reason, line: None });
                 }
             }
+            return out;
+        }
+        if reason == Reason::Twin && !self.rules.unique {
             return out;
         }
         let wanted: Vec<u8> = (0..self.lines.len()).map(|l| self.wanted(board, l)).collect();
@@ -151,7 +139,7 @@ impl<'a> Solver<'a> {
                         }
                     }
                 }
-                Reason::Twin if self.rules.unique && open.len() == 2 => {
+                Reason::Twin if open.len() == 2 => {
                     for other in self.siblings(l).filter(|&m| self.nearly(board, l, m)) {
                         // Only the other way around is left.
                         let place = |c: usize| line.iter().position(|&x| x == c).unwrap_or(0);
@@ -167,7 +155,7 @@ impl<'a> Solver<'a> {
                         continue;
                     }
                     let here: Vec<u8> = line.iter().map(|&c| sets[c]).collect();
-                    let can = narrow(&here, self.rules.colors, self.rules.run(), self.rules.quota(l));
+                    let can = narrow(&here, self.rules.colors, self.rules.quota(l));
                     for (&cell, &set) in line.iter().zip(&can).filter(|(c, _)| empty(c)) {
                         if let Some(color) = one(set) {
                             out.push(Step { cell, color, reason, line: Some(l) });
@@ -203,7 +191,7 @@ impl<'a> Solver<'a> {
             _ => (1..=self.rules.colors as u8)
                 .filter(|&other| other != step.color)
                 .flat_map(|other| {
-                    let beside = self.blockers(board, step.cell, other);
+                    let beside = self.rules.crowd(board, step.cell, other);
                     if !beside.is_empty() {
                         return beside;
                     }
@@ -230,7 +218,16 @@ impl<'a> Solver<'a> {
 
     /// Fill in all that follows at this level. Returns whether that's everything.
     pub fn solve(&self, board: &mut [u8], level: Level) -> bool {
-        while board.contains(&EMPTY) {
+        self.solve_while(board, level, |board| board.contains(&EMPTY))
+    }
+
+    /// Whether `cell` gets filled in at this level.
+    pub fn settles(&self, board: &[u8], cell: usize, level: Level) -> bool {
+        self.solve_while(&mut board.to_vec(), level, |board| board[cell] == EMPTY)
+    }
+
+    fn solve_while(&self, board: &mut [u8], level: Level, unfinished: impl Fn(&[u8]) -> bool) -> bool {
+        while unfinished(board) {
             let reasons = REASONS.into_iter().filter(|&r| r <= level.hardest());
             let Some(steps) = reasons.map(|r| self.steps(board, r)).find(|s| !s.is_empty()) else {
                 return false;
