@@ -80,6 +80,22 @@ const MOUTH: f64 = 0.45;
 /// How long they blow, how hard, and the speed they blow a ball up to.
 const BLOW: (f64, f64, f64) = (0.5, 320.0, 25.0);
 
+/// Where the water is when the tide is all the way out, which is under the table.
+const LOW_WATER: f64 = HEIGHT + 0.5;
+/// How much of the tide a bank brings in, and the seconds until all of it has gone out again.
+const TIDE_IN: f64 = 0.6;
+pub const TIDE_OUT: f64 = 32.0;
+/// How fast the water rises to where it's going.
+const FLOOD: f64 = 6.0;
+/// Under water, the share of its weight that a ball has, and how much of its speed it loses over each unit
+/// of length.
+const SINKS: f64 = 0.5;
+const THICKER: f64 = 0.05;
+/// The speed that the water lifts a ball up to.
+const LIFT: f64 = 14.0;
+/// How fast a ball has to go through the surface to make a splash.
+const SPLASH: f64 = 3.0;
+
 /// Half turns a second for each unit of the ball's speed, and the share of it that takes.
 const SPIN: (f64, f64) = (0.8, 0.06);
 /// The share of its speed that a spinner loses in a second, and what it loses anyway.
@@ -186,6 +202,8 @@ pub enum What {
     Job,
     /// Another ball.
     Extra,
+    /// A ball went into the water, or came out of it if `which` is 1.
+    Splash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -323,6 +341,9 @@ pub struct Game {
     returned: bool,
     /// Nudges ready, counting part of the next.
     nudges: f64,
+    /// The share of the tide that's in, and where the top of the water is, which catches up with it.
+    tide: f64,
+    water: f64,
 }
 
 impl Game {
@@ -360,6 +381,8 @@ impl Game {
             grace: 0.0,
             returned: false,
             nudges: NUDGES,
+            tide: 0.0,
+            water: LOW_WATER,
         };
         game.wait();
         game
@@ -402,7 +425,19 @@ impl Game {
     }
     /// Whether each of the bellows is full, and whether it's blowing.
     pub fn bellows(&self) -> impl Iterator<Item = (bool, bool)> + '_ {
-        self.bellows.iter().map(|b| (b.full, b.blowing > 0.0))
+        (0..self.bellows.len()).map(|i| (self.full(i), self.bellows[i].blowing > 0.0))
+    }
+    fn full(&self, i: usize) -> bool {
+        let table = self.table();
+        if table.tide.is_some() { self.water < table.bellows[i].1 } else { self.bellows[i].full }
+    }
+    /// Where the top of the water is. It's past the bottom of the table when the tide is out.
+    pub fn water(&self) -> f64 {
+        self.water
+    }
+    /// There's no water in the lane that a ball is launched up.
+    fn under(&self, (x, y): Point) -> bool {
+        y > self.water && x < self.table().launch.0 - 2.0 * RADIUS
     }
     /// How far around each spinner is, in half turns.
     pub fn spinners(&self) -> impl Iterator<Item = f64> + '_ {
@@ -584,6 +619,11 @@ impl Game {
         self.let_go = (self.let_go - STEP).max(0.0);
         self.combo_left = (self.combo_left - STEP).max(0.0);
         self.rise();
+        if let Some(high) = self.table().tide {
+            self.tide = (self.tide - STEP / TIDE_OUT).max(0.0);
+            let to = LOW_WATER + (high - LOW_WATER) * self.tide;
+            self.water = (self.water - FLOOD * STEP).max(to);
+        }
         if self.hot > 0.0 {
             self.hot = (self.hot - STEP).max(0.0);
             if self.hot == 0.0 {
@@ -663,7 +703,11 @@ impl Game {
         if let Some(b) = self.bellows.get_mut(bank) {
             b.full = true;
         }
+        if self.table().tide.is_some() {
+            self.tide = (self.tide + TIDE_IN).min(1.0);
+        }
         self.score(What::Bank, i, hard, BANK, events);
+        self.work(Goal::Bank, hard, events);
     }
 
     fn roll_over(&mut self, i: usize, events: &mut Vec<Event>) {
@@ -786,15 +830,20 @@ impl Game {
     fn step(&mut self, events: &mut Vec<Event>) {
         let was = self.ball();
         self.blow(events);
+        let under = self.under(was);
         let b = &mut self.ball;
-        b.vy += GRAVITY * STEP;
-        let slowed = 1.0 - DRAG * STEP;
+        b.vy += GRAVITY * STEP * if under { SINKS } else { 1.0 };
         let speed = b.vx.hypot(b.vy);
+        let slowed = 1.0 - (DRAG + if under { THICKER * speed } else { 0.0 }) * STEP;
         let kept = if speed > FASTEST { FASTEST / speed } else { slowed };
         b.vx *= kept;
         b.vy *= kept;
         b.x += b.vx * STEP;
         b.y += b.vy * STEP;
+
+        if self.under(self.ball()) != under && self.ball.vy.abs() > SPLASH {
+            events.push(Event { what: What::Splash, which: under.into(), hard: self.ball.vy.abs(), points: 0 });
+        }
 
         let table = self.table();
         for (i, &(a, b)) in table.spinners.iter().enumerate() {
@@ -894,15 +943,16 @@ impl Game {
     /// Bellows blow for a moment once a ball falls into them, for as long as it's still there.
     fn blow(&mut self, events: &mut Vec<Event>) {
         let table = self.table();
+        let fastest = if table.tide.is_some() { LIFT } else { BLOW.2 };
         for (i, &(x, y)) in table.bellows.iter().enumerate() {
             self.bellows[i].blowing = (self.bellows[i].blowing - STEP).max(0.0);
             let above = (self.ball.x - x).abs() < MOUTH;
-            if self.bellows[i].full && above && self.ball.y > y && self.ball.vy > 0.0 {
+            if self.full(i) && above && self.ball.y > y && self.ball.vy > 0.0 {
                 self.bellows[i] = Bellows { full: false, blowing: BLOW.0 };
                 self.score(What::Blown, i, self.ball.vy, BLOWN, events);
             }
-            if self.bellows[i].blowing > 0.0 && above && self.ball.vy > -BLOW.2 {
-                self.ball.vy = (self.ball.vy - BLOW.1 * STEP).max(-BLOW.2);
+            if self.bellows[i].blowing > 0.0 && above && self.ball.vy > -fastest {
+                self.ball.vy = (self.ball.vy - BLOW.1 * STEP).max(-fastest);
             }
         }
     }
@@ -1017,6 +1067,7 @@ impl Game {
         let numbers = [b.x, b.y, b.vx, b.vy].into_iter().chain(swings.into_iter().flatten()).chain(rest).chain(hold).chain(self.rising.iter().copied());
         let numbers = numbers.chain(self.bellows.iter().map(|b| b.blowing));
         let numbers = numbers.chain(self.spinners.iter().flat_map(|s| [s.turned, s.speed]));
+        let numbers = numbers.chain(self.table().tide.iter().flat_map(|_| [self.tide, self.water]));
         out.extend(numbers.flat_map(f64::to_le_bytes));
         out
     }
@@ -1089,6 +1140,10 @@ impl Game {
             }
             for s in &mut game.spinners {
                 *s = Spinner { turned: data.number(0.0..=2.0)?, speed: data.number(0.0..=SPIN_FASTEST)? };
+            }
+            if game.table().tide.is_some() {
+                game.tide = data.number(0.0..=1.0)?;
+                game.water = data.number(0.0..=LOW_WATER)?;
             }
         }
         let needed = game.needed();

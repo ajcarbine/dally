@@ -107,8 +107,8 @@
 
 /* What the job needs next: the arrow to it is filled, or there's a ring around every bumper. */
 .pb-goal svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--pb-wall); stroke-width: 1.2; stroke-linejoin: round; }
-/* In the forge's paper, so they're part of the floor until they're wanted. */
-.forge .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
+/* In the table's own paper, so they're part of the floor until they're wanted. */
+:is(.forge, .reef) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
 .pb-board .pb-goal.on svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
 .pb-board.hammer .pb-bumper > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
 @media (prefers-reduced-motion: no-preference) {
@@ -166,6 +166,25 @@
 .pb-flipper circle { fill: var(--pb-floor); }
 .pb-ball, .pb-below i { position: absolute; left: 0; top: 0; width: 4.8cqw; height: 4.8cqw; margin: -2.4cqw; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--pb-ink) 45%, var(--pb-floor)), var(--pb-ink) 55%); }
 
+/* Water over the floor and the walls, from the top of it down. It's see-through, and under everything
+   that a ball can hit. */
+.pb-tide { left: 0; top: 0; height: 180cqw; will-change: transform; pointer-events: none; }
+.pb-tide svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pb-tide .near { stop-color: var(--pb-water-1, rgb(0 120 200 / 0.3)); }
+.pb-tide .far { stop-color: var(--pb-water-2, rgb(0 120 200 / 0.3)); }
+.pb-tide .foam { fill: none; stroke: var(--pb-foam, #fff); stroke-width: 0.11; stroke-linecap: round; }
+.pb-tide .back { opacity: 0.45; stroke-width: 0.07; }
+/* The lanes on the outside have nothing at the bottom but water. */
+.pb-board:has(.pb-tide) .pb-bag { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .pb-tide g { animation: pb-swell 3.2s linear infinite; }
+  .pb-tide .back { animation: pb-swell 5s linear infinite reverse; }
+  .pb-board.paused .pb-tide * { animation-play-state: paused; }
+}
+@keyframes pb-swell { to { transform: translateX(-2.3px); } }
+.pb-splashes { inset: 0; pointer-events: none; }
+.pb-splashes i { position: absolute; width: 9cqw; height: 5cqw; margin: -2.5cqw -4.5cqw; border-radius: 50%; border: 0.7cqw solid var(--pb-foam, currentColor); }
+
 /* In a tunnel, it only shows through the openings. */
 .pb-ball.gone, .pb-below i:not(.on) { visibility: hidden; }
 .pb-slots, .pb-rims, .pb-below { inset: 0; width: 100%; height: 100%; }
@@ -184,6 +203,8 @@
 .pb-ramps .rail { stroke: var(--pb-rail); stroke-width: 0.1; stroke-linejoin: round; stroke-linecap: round; }
 .pb-ramps .tie { stroke: var(--pb-rail); stroke-width: 0.045; }
 .pb-ramps stop { stop-color: color-mix(in srgb, var(--pb-rail) 45%, var(--pb-floor)); }
+/* The reef's is a wave. */
+.reef .pb-ramps { --pb-rail: var(--pb-wave); }
 .pb-gains, .pb-board > .pb-veil, .pb-over { z-index: 3; }
 
 /* It sits under the waiting ball, in the lane. */

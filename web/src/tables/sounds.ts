@@ -11,6 +11,8 @@ export interface Hit {
   run: number;
   /** How lit a light is, from 0 to 1, or how many ramps in a row this was, from 1. */
   high: number;
+  /** The ball is under water. */
+  under: boolean;
 }
 
 type Borrowed = Sound | ((hit: Hit) => [Sound, number]);
@@ -37,6 +39,7 @@ const BORROWED = {
   extra: () => ["catch", 1.5],
   blown: "sweep",
   hot: "win",
+  splash: undefined,
   burning: undefined,
   cooled: undefined,
   returned: "undo",
@@ -48,7 +51,7 @@ export type TableSound = keyof typeof BORROWED;
 export type TableSounds = Record<TableSound, (hit: Hit) => Part[]>;
 
 export function playHit(sounds: TableSounds | undefined, name: TableSound, hit: Partial<Hit> = {}) {
-  const all = { which: 0, hard: 0.5, run: 0, high: 0, ...hit };
+  const all = { which: 0, hard: 0.5, run: 0, high: 0, under: false, ...hit };
   if (sounds) return playParts(`table ${name}`, () => sounds[name](all));
   const borrowed: Borrowed | undefined = BORROWED[name];
   if (typeof borrowed === "function") play(...borrowed(all));

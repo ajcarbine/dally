@@ -697,7 +697,7 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
 
 ## Pinball
 
-Launch a ball, keep it in play with the flippers, and score points from everything it hits. The theme picks the table: Ember has the forge, and the others have a plain one until they get their own. It's in beta while the rest of the plan in [issue 67](https://github.com/ajcarbine/dally/issues/67) gets built.
+Launch a ball, keep it in play with the flippers, and score points from everything it hits. The theme picks the table: Ember has the forge, Ocean has the reef, and the others have a plain one until they get their own. It's in beta while the rest of the plan in [issue 67](https://github.com/ajcarbine/dally/issues/67) gets built.
 
 - **Play.**
   - Press the left or right half of the screen for that side's flippers, and hold to keep them up. The space around the table counts too.
@@ -713,14 +713,21 @@ Launch a ball, keep it in play with the flippers, and score points from everythi
   - *Bellows.* At the bottom of each outside lane, a full bellows blows the ball back up. Each new ball starts with both full, and knocking down the three targets on a side fills that side's again.
   - *Ramp and tunnel.* The ramp drops the ball above the anvils. The tunnel goes behind the furnace and comes out over the left flipper, with openings along the way that show the ball. Each one within 6 seconds of the last is worth more. A ball that's too slow rolls back down.
   - *Lanes.* Flippers also shift which lane lights are lit. The three on top double what the bumpers score, up to twice, until the ball is lost. The four at the bottom bring back a ball that's lost in the next 8 seconds.
+- **The reef.**
+  - *Tide.* Knocking down either bank of three targets brings the water in over the flippers, and a second brings it higher. It goes out by itself in about half a minute, so the top of it shows how long is left. Under water a ball is lighter and slower, which makes it easier to catch and harder to send far. While the water covers the lanes on the outside, it lifts a ball back up them.
+  - *Treasures.* The jobs work as in the forge: dive to the wreck, bounce off the jellyfish, float it on the tide, surf the wave, and haul it in at the lifebuoy. The treasures are an anchor, a ship's wheel, a diving helmet, a spyglass, and a chest.
+  - *Shells.* They work as the lanterns do. A lit one is open, with a pearl in it.
+  - *Wreck and lifebuoy.* Each has a roof, so a launch can't drop into it. The wreck throws the ball into the jellyfish, and the lifebuoy rolls it to the left flipper.
+  - *Wave and cave.* The wave is a ramp that lets go above the lanes. The cave is a tunnel that comes out over the right flipper.
+  - *Lanes.* There are four on top instead of three.
 - **Motion.** `crates/pinball/src/game.rs` moves the ball in steps of 1/1000 of a second, so a slow screen plays the same game as a fast one, and the fastest ball only moves a fifth of its radius in a step.
   - Slow contacts don't bounce, so a ball can roll along a flipper, and come to rest on one that's held up.
   - A straight flipper sends nearly every shot the same way. On its way up, it acts as if it were rounded, so the closer the ball is to the end, the further across the table it goes. Letting a held ball roll for another quarter of a second takes a shot from straight up to about 45° across.
   - Bumpers and slings send the ball off up to 5° from where they should, so it never settles into a loop. The numbers behind that are saved with the game.
   - A ball that hasn't got anywhere for 3 seconds, with no flipper held, gets a shove.
 - **Tables are text.** Each is a file in `crates/pinball/src/tables/`, and `plain.txt` explains the words they use, including the ones for jobs. The screen draws whatever the core reads from it, so a new layout takes no new code.
-- **How a table looks and sounds.** `web/src/tables/index.ts` has each table's artwork and sounds, and which of its ramps are drawn as tunnels. The drawings are symbols with ids such as `pb-bumper-0` in an `.svg` file named for the table. Anything without one gets a plain shape, which is all the plain table has. `theme` is the one a table is for. The forge has its own colors, light and dark, and its own sounds. A table without sounds borrows the theme's. The drawings aren't covered by the MIT license: see [License](#license).
-- **Nothing depends on color.** A lit lantern has a flame in it. A lit lane light has a dot in it, a target that's down is only a slot, and a full bellows stands open. A one-way gate is a thin metal door that stands a little open, the way a ball goes through. A ball on the other side pushes it shut.
+- **How a table looks and sounds.** `web/src/tables/index.ts` has each table's artwork and sounds, and which of its ramps are drawn as tunnels. The drawings are symbols with ids such as `pb-bumper-0` in an `.svg` file named for the table. Anything without one gets a plain shape, which is all the plain table has. `theme` is the one a table is for. The forge and the reef have their own colors, light and dark, and their own sounds. A table without sounds borrows the theme's. The drawings aren't covered by the MIT license: see [License](#license).
+- **Nothing depends on color.** A lit lantern has a flame in it, and a lit shell has a pearl. A lit lane light has a dot in it, a target that's down is only a slot, and a full bellows stands open. A one-way gate is a thin metal door that stands a little open, the way a ball goes through. A ball on the other side pushes it shut.
 - **Light.** It comes from the upper left on every table, so shadows fall to the lower right, and the edges of walls that face it are brighter. `FALLS` in `web/src/games/pinball.ts` is the direction, and a table's own drawings have to match it.
 - **Drawing.** The table is a few SVGs that are never drawn again. Everything that moves is an element of its own that's only ever transformed, as in Rubble.
 - **Saving.** A save has everything in motion, down to how far around a spinner is. One from before there were points still opens, on the plain table, with its ball where it was.
@@ -742,7 +749,7 @@ Dally can play short, quiet sounds for the things you do. They're off until you 
 
 - **Made in code.** `SOUNDS` in `web/src/sounds.ts` lists every sound, as a few tones or bursts of noise, and `web/src/sound.ts` plays them with Web Audio. So there's nothing to download or license, apart from cards. The pitch varies slightly each time.
 - **Each theme has its own.** Amethyst is glass, Ember is a forge, Ocean is water, and Sage is wood and strings. `THEMED` lists what each one changes: everything but cards, which sound real in all of them. Anything it leaves out comes from `SOUNDS`, which is also Dalliance's set, so a new sound or theme works before the rest is written. A win plays the same tune in all of them. Picking a theme plays a sound from it.
-- **Pinball's tables can have their own.** The forge's are in `web/src/tables/forge-sounds.ts`. They're made from Ember's hammer and anvil, and everything that rings is on the winning tune's scale. A harder hit is louder and brighter, and the anvils climb the scale as a run gets longer. `playParts` plays them.
+- **Pinball's tables can have their own.** The forge's are in `web/src/tables/forge-sounds.ts`. They're made from Ember's hammer and anvil, and everything that rings is on the winning tune's scale. A harder hit is louder and brighter, and the anvils climb the scale as a run gets longer. The reef's are in `reef-sounds.ts`: slaps on water, with drops landing a little way off, and only thumps and bubbles when the ball is under. `playParts` plays them.
 - **Explosions are all noise.** One clear note sliding down sounds like a drum, so `blast` has none. Low sounds are also squared off with `drive`, since a phone's speaker can't play deep bass but can play the overtones that adds.
 - **Starting cleanly.** A sound is set to start 15 ms ahead. Any later, and part of its soft start can be lost, which makes a click.
 - **Cards are recordings.** They're from Kenney's Casino Audio pack, which is CC0 (see the [notice](web/src/card-sounds/LICENSE)). `scripts/card-sounds.py` trims them, so they play right away. Dealing plays ten in a row, never quite the same way twice.

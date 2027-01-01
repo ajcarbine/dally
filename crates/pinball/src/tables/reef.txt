@@ -1,0 +1,82 @@
+// Ocean's table: a reef that the tide comes in over. `plain.txt` explains the words.
+//
+// The bottom is the plain table's, since that's where the feel is. The middle is open, so the
+// jellyfish are there to be shot at, and a ball goes past them on either side to the wreck and the
+// harbor. Outside those are the mouths of a cave on the left and a wave on the right, and then a lane
+// up each edge.
+
+middle 4.6
+
+// Around the outside, and the lane on the right that a ball is launched up.
+wall 0 18 0 5
+arc 5 5 5 180 360
+wall 10 5 10 18
+wall 9.2 18 9.2 5
+arc 5 5 4.2 320 360
+gate 8.217 2.3 8.83 1.786
+launch 9.6 15.6
+
+// Stops a long launch over the lanes. A ball that came up the left goes on around.
+gate 2 1 2.6 1.9
+
+// Four lanes on top. How far the plunger is pulled picks one.
+both wall 2.6 2.55 2.6 3.1
+both wall 3.6 2.55 3.6 3.1
+wall 4.6 2.55 4.6 3.1
+both roll 0 3.1 2.7
+both roll 0 4.1 2.7
+
+bumper 4.6 4.5 .5
+both bumper 3.8 5.9 .5
+bumper 4.6 7.3 .5
+
+// The rocks on each side, and the mouths in them.
+both wall 1.1 4 1.1 8.4 1.72 8.2 1.72 8.65
+both wall 1.1 6 2.88 7.9 2.88 8.65
+both wall 1.72 8.1 2.88 8.1
+both wall 1.72 8.1 1.72 8.2
+
+both light 1.4 8.7 .28
+both light 3.08 8.75 .25
+light 7.35 3.75 .32
+
+both spinner 0 7.7 1.1 7.7
+both lane 0 6.8 1.1 6.8
+
+// The wreck, which throws into the jellyfish, and the harbor, which rolls the ball off the rocks to the left
+// flipper. Each has a roof, so a launch can't drop in, and a ball that's shot at it can't go past.
+arc 2.5 5 .55 180 330
+hole 2.5 5 3 2.5
+arc 6.6 5.3 .55 210 360
+hole 6.6 5.3 1.5 1.5
+
+// The wave curls over the harbor, and lets go above the lanes. The cave goes behind the board and comes
+// out over the right flipper. The openings that show the ball are in web/src/tables/index.ts.
+ramp 2.9 6.9 8.45 6.98 7.8 7.55 6.9 8.3 5.7 8.45 4.3 7.8 3.05 6.85 2.2 5.9 1.85
+ramp 3 2.3 8.45 2.3 7.9 3 7.5 4 8 4.6 8.9 5.6 9.7 7.2 9.5 8.3 9.5 8.72 10.3 8.72 11.2 8.42 11.72 8 12.05 7.92 12.6
+
+// A bank on each side, and either one brings the tide in. A ball that comes down a lane is turned toward the
+// middle, and one going up goes through.
+both gate 0 9.4 .95 10.2
+both wall .95 10.2 .95 11.7
+both drop 0 1.1 10.2 1.1 10.66
+both drop 0 1.1 10.72 1.1 11.18
+both drop 0 1.1 11.24 1.1 11.7
+
+// As high as it comes. It lifts a ball back up the lanes on the outside.
+tide 6.6
+both wall .8 12.5 .8 14.27 2.5 15.174
+both wall .8 14.27 .8 18
+both bellows .4 15.6
+both roll 1 .4 13.2
+both roll 1 1.27 13.2
+
+both sling 1.75 12.2 2.95 14.2 1.75 13.55
+both flipper 2.65 15.5
+
+// An anchor, a ship's wheel, a diving helmet, a spyglass, and a chest.
+job hole0 1 bumper 5 hole1 1
+job hole0 1 bank 1 hole1 1
+job hole0 1 ramp 2 bumper 8 hole1 1
+job hole0 1 bumper 10 bank 1 hole1 1
+job hole0 1 ramp 3 bank 1 hole0 1 hole1 1

@@ -2,7 +2,7 @@
 //! launch gets, and how a few simulated players do, to judge the feel by numbers.
 //!
 //! `cargo run --release -p dally-pinball --example shots`, and then a table's number:
-//! 0 is the plain one, and 1 is the forge.
+//! 0 is the plain one, 1 is the forge, and 2 is the reef.
 
 use dally_pinball::{Event, Game, Side, What, FORGE, HEIGHT};
 use dally_rng::Rng;
@@ -82,9 +82,9 @@ fn main() {
     }
 }
 
-const ALL: [What; 20] = [
+const ALL: [What; 21] = [
     What::Bumper, What::Sling, What::Light, What::Hot, What::Drop, What::Bank, What::Spin, What::Lane, What::Roll, What::Set,
-    What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled,
+    What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled, What::Splash,
 ];
 const WORKERS: u64 = 3;
 const GAMES: u64 = 25;

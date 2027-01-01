@@ -58,11 +58,12 @@ const GAIN_SIZE = [2, 1.4];
 const FLICK = { far: 36, soon: 130 };
 
 /** What can happen, in the Rust core's order. */
-enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra }
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash }
 /** What a job's step can ask for. Any past these are holes, in order. */
 const GOAL_BUMPER = 0;
 const GOAL_RAMP = 1;
-const GOAL_HOLE = 2;
+const GOAL_BANK = 2;
+const GOAL_HOLE = 3;
 /** What points can be multiplied by. */
 const MULTIPLIERS = [2, 3, 4, 5];
 /** How far a ramp's rails are from its middle. */
@@ -92,6 +93,8 @@ const RAMP_HEIGHT = 0.4;
 const PART_HEIGHT = 0.17;
 const LIGHT_HEIGHT = 0.12;
 const GATE_HEIGHT = 0.1;
+/** There's no water past this, in the lane that a ball is launched up. */
+const SHORE = 9.2;
 /** How deep a tunnel's openings are. */
 const PIT_DEPTH = 0.2;
 
@@ -175,6 +178,16 @@ function beside(points: number[][], i: number, by: number) {
 const strip = (points: number[][], by: number) =>
   `M${points.map((_, i) => beside(points, i, by)).join("L")}L${points.map((_, i) => beside(points, i, -by)).reverse().join("L")}z`;
 
+/** Water from its top, at 0, down past the bottom of the table. The waves slide along by one of them and start again. */
+const tideHtml = (() => {
+  const wave = SHORE / 4;
+  const top = (high: number) => `M0 0${`q${wave / 4} ${-high} ${wave / 2} 0t${wave / 2} 0`.repeat(5)}`;
+  return `<svg viewBox="0 0 ${SHORE} ${HEIGHT}" aria-hidden="true">
+    <linearGradient id="pb-sea-depth" x1="0" y1="0" x2="0" y2="1"><stop class="near"/><stop class="far" offset=".65"/></linearGradient>
+    <path class="foam back" d="${top(-0.2)}" transform="translate(0 .24)"/>
+    <g><path fill="url(#pb-sea-depth)" d="${top(0.2)}V${HEIGHT}H0z"/><path class="foam" d="${top(0.2)}"/></g></svg>`;
+})();
+
 /** A ramp: its two rails, the ties between them, and a floor that's solid at its mouth and fades as it rises. */
 function rampHtml(points: number[][], which: number) {
   const rail = (by: number) => points.map((_, i) => beside(points, i, by)).join("L");
@@ -240,7 +253,7 @@ function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] 
 /** Everything on the table, in the order it's stacked. */
 function boardHtml(game: Pinball) {
   const slings = groups(game.slings(), 6);
-  const { id, arrows, jobs, tunnels, solids } = TABLES[game.table];
+  const { id, arrows, banks = [], jobs, tunnels, solids } = TABLES[game.table];
   const ramps = Array.from({ length: game.ramps }, (_, i) => groups(game.ramp(i), 2));
   // Where to send the ball for a job: in front of each ramp, and wherever the table says for the holes.
   const goals = [
@@ -249,6 +262,7 @@ function boardHtml(game: Pinball) {
       const way = [(nx - x) / length, (ny - y) / length];
       return [GOAL_RAMP, x - way[0] * 0.75, y - way[1] * 0.75, (Math.atan2(way[0], -way[1]) * 180) / Math.PI];
     }),
+    ...banks.map((at) => [GOAL_BANK, ...at]),
     ...arrows.map(([x, y], i) => [GOAL_HOLE + i, x, y, 0]),
   ];
   const { symbols, art } = drawing(id);
@@ -258,6 +272,12 @@ function boardHtml(game: Pinball) {
   const lines = walls.map(line).join("") + arcs.map(arc).join("");
   const sides = slings.flatMap(([ax, ay, bx, by, cx, cy]) => [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]);
   const edges = lines + sides.map(line).join("");
+  const bellows = groups(game.bellows(), 2)
+    .map(([x, y]) => `<div class="pb-bellows" style="left:${u(x)};top:${u(y)};--way:${x < WIDTH / 2 ? 1 : -1}">
+      <div class="pb-air">${chevrons}</div><div class="pb-bag"><i></i>${art("bag", "", "0 0 66 120")}</div>${art("cap", "", "0 0 66 120")}${art("base", "", "0 0 66 120")}</div>`)
+    .join("");
+  // It covers the floor and the walls, and what there is to hit stands out of it.
+  const tide = `<div class="pb-tide" style="width:${u(SHORE)}">${tideHtml}</div>${bellows}<div class="pb-splashes" aria-hidden="true"></div>`;
   return `${symbols}
     ${art("floor", "", `0 0 ${WIDTH} ${HEIGHT}`)}
     <div class="pb-heat">${art("heat", "", `0 0 ${WIDTH} ${HEIGHT}`)}</div>
@@ -273,15 +293,13 @@ function boardHtml(game: Pinball) {
     </svg>
     ${art("solids", `<svg class="pb-art pb-solids" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true"><path d="${solids}${slings.map(([ax, ay, bx, by, cx, cy]) => `M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z`).join("")}"/></svg>`, `0 0 ${WIDTH} ${HEIGHT}`)}
     ${tunnelHtml(ramps.flatMap((points, i) => (tunnels[i] ? [{ points, openings: tunnels[i] }] : [])))}
-    ${groups(game.bellows(), 2)
-      .map(([x, y]) => `<div class="pb-bellows" style="left:${u(x)};top:${u(y)};--way:${x < WIDTH / 2 ? 1 : -1}">
-        <div class="pb-air">${chevrons}</div><div class="pb-bag"><i></i>${art("bag", "", "0 0 66 120")}</div>${art("cap", "", "0 0 66 120")}${art("base", "", "0 0 66 120")}</div>`)
-      .join("")}
+    ${game.tidal ? "" : bellows}
     ${gates.map(gateHtml).join("")}
     <svg class="pb-table" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
       <path class="wall" d="${edges}"/>
       <path class="edge" transform="translate(-.027 -.035)" d="${edges}"/>
     </svg>
+    ${game.tidal ? tide : ""}
     ${groups(game.lanes(), 4).map((l) => `<div class="pb-lane" style="${along(l)}">${chevrons}</div>`).join("")}
     ${goals.map(([goal, x, y, turn]) => `<div class="pb-goal" data-goal="${goal}" style="${box(x, y, 0.3)};rotate:${turn}deg"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2L11 10.6H1z"/></svg></div>`).join("")}
     ${groups(game.rolls(), 3).map(([x, y]) => `<div class="pb-roll" style="${box(x, y, 0.2)}"><i></i></div>`).join("")}
@@ -416,6 +434,8 @@ export function mountPinball(root: HTMLElement): () => void {
     lanes: all(".pb-lane svg"),
     bellows: all(".pb-bellows"),
     nudges: all(".pb-nudges i"),
+    tide: root.querySelector<HTMLElement>(".pb-tide"),
+    splashes: root.querySelector<HTMLElement>(".pb-splashes"),
   });
   let els: ReturnType<typeof find>;
   /** Where each flipper turns, and 1 if it's on the right. */
@@ -472,6 +492,10 @@ export function mountPinball(root: HTMLElement): () => void {
       classList.toggle("open", push === "open");
       classList.toggle("shut", push === "shut");
     });
+    if (els.tide) {
+      els.tide.style.transform = `translateY(${u(game.water)})`;
+      paintAir();
+    }
     els.plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
     const { points, nudges, heat } = game;
     if (heat) timesEl.style.setProperty("--left", heat.toFixed(3));
@@ -482,6 +506,13 @@ export function mountPinball(root: HTMLElement): () => void {
     board.classList.toggle("ready", game.waiting && !game.over && !pull);
   }
 
+  function paintAir() {
+    game.air().forEach((air, i) => {
+      els.bellows[i].classList.toggle("full", air === 1);
+      els.bellows[i].classList.toggle("blowing", air === 2);
+    });
+  }
+
   /** What only changes when something happens. */
   function paintTable() {
     const times = game.over ? 1 : game.times;
@@ -489,10 +520,7 @@ export function mountPinball(root: HTMLElement): () => void {
       els.lights[i].style.setProperty("--lit", String(lit));
       els.lights[i].classList.toggle("on", lit === 1);
     });
-    game.air().forEach((air, i) => {
-      els.bellows[i].classList.toggle("full", air === 1);
-      els.bellows[i].classList.toggle("blowing", air === 2);
-    });
+    paintAir();
     const [down, rolled] = [game.down(), game.rolled()];
     [els.targets, els.targetCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("down", down[i] === 1)));
     els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
@@ -589,6 +617,17 @@ export function mountPinball(root: HTMLElement): () => void {
     el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0, transform: rise }], { duration: 900, easing: "ease-out" }).onfinish = () => el.remove();
   }
 
+  /** Where the ball went through the top of the water. */
+  function splash(x: number, hard: number) {
+    if (!els.splashes || reducedMotion()) return;
+    const el = document.createElement("i");
+    el.style.left = u(x);
+    el.style.top = u(game.water);
+    els.splashes.append(el);
+    const wide = 1 + 1.6 * hard;
+    el.animate([{ opacity: 1, transform: "scale(.4)" }, { opacity: 0, transform: `scale(${wide}, ${0.7 * wide})` }], { duration: 420, easing: "ease-out" }).onfinish = () => el.remove();
+  }
+
   /* ---------- Games ---------- */
   function open(next: Pinball) {
     game.free();
@@ -666,7 +705,8 @@ export function mountPinball(root: HTMLElement): () => void {
   const sound = (name: TableSound, hit?: Partial<Hit>) => playHit(TABLES[game.table].sounds, name, hit);
 
   function happened(what: What, which: number, hard: number, points: number) {
-    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run };
+    const [x, y] = game.ball();
+    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: y > game.water && x < SHORE };
     switch (what) {
       case What.Bumper:
         sound("bumper", hit);
@@ -734,6 +774,10 @@ export function mountPinball(root: HTMLElement): () => void {
         break;
       case What.Blown:
         sound("blown", hit);
+        break;
+      case What.Splash:
+        sound("splash", hit);
+        splash(x, hit.hard);
         break;
       case What.Hot:
         sound("hot");

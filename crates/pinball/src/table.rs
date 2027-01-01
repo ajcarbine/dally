@@ -78,6 +78,8 @@ pub struct Ramp {
 pub enum Goal {
     Bumper,
     Ramp,
+    /// A whole bank of targets.
+    Bank,
     Hole(usize),
 }
 
@@ -94,7 +96,7 @@ pub struct Table {
     pub flippers: Vec<Flipper>,
     /// Hitting one lights it, and lighting them all makes everything score more for a while.
     pub lights: Vec<Round>,
-    /// Knocking down a whole bank fills the bellows with its number.
+    /// Knocking down a whole bank fills the bellows with its number, or brings in the tide.
     pub drops: Vec<Drop>,
     /// Lighting all of the first set makes bumpers worth more. All of the second brings back
     /// the time in which a lost ball comes back.
@@ -109,17 +111,20 @@ pub struct Table {
     pub lanes: Vec<(Point, Point)>,
     /// The mouth of each. A ball that falls into a full one is blown back up.
     pub bellows: Vec<Point>,
+    /// How high the tide comes, if the table has one. Then the bellows are full while it's over them.
+    pub tide: Option<f64>,
     /// Where a ball waits to be launched.
     pub launch: Point,
 }
 
 /// Saved games refer to tables by their place here, so new ones go at the end.
 static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
-    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt")];
+    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt"), include_str!("tables/reef.txt")];
     files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
 });
 pub const PLAIN: usize = 0;
 pub const FORGE: usize = 1;
+pub const REEF: usize = 2;
 
 impl Table {
     pub fn all() -> &'static [Table] {
@@ -155,6 +160,7 @@ impl Table {
         let possible = goals.into_iter().all(|goal| match goal {
             Goal::Bumper => !table.bumpers.is_empty(),
             Goal::Ramp => !table.ramps.is_empty(),
+            Goal::Bank => !table.drops.is_empty(),
             Goal::Hole(i) => i < table.holes.len(),
         });
         (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
@@ -205,6 +211,7 @@ impl Table {
                 let side = if mirror.is_some() { Side::Right } else { Side::Left };
                 self.flippers.push(Flipper { side, at: (flip(x), y) });
             }
+            ("tide", &[y]) if (0.0..HEIGHT).contains(&y) && mirror.is_none() => self.tide = Some(y),
             ("launch", &[x, y]) if mirror.is_none() => self.launch = (x, y),
             _ => return None,
         }
@@ -223,6 +230,7 @@ fn job(words: &[&str]) -> Option<Job> {
         let goal = match what {
             "bumper" => Goal::Bumper,
             "ramp" => Goal::Ramp,
+            "bank" => Goal::Bank,
             _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
         };
         Some((goal, times.parse().ok().filter(|&n| n > 0)?))
