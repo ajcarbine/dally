@@ -1,5 +1,5 @@
-//! Shows a board for each level, and how many swaps different ways of playing take to reach the
-//! goal. Then it plays some endless games at random. Pass the first seed.
+//! Shows a board for each level, with a star for each layer over a square, and how many swaps different
+//! ways of playing take to uncover it all. Then it plays some endless games at random. Pass the first seed.
 //!
 //!     cargo run --release -p dally-tumble --example tumble -- 1
 
@@ -37,9 +37,12 @@ fn page(level: Level, first: u64) -> String {
     let mut rng = Rng::new(first);
     let (w, h) = level.size();
     let game = Game::new(level, first);
-    let mut out = format!("{level:?}, {w} by {h}, {} colors, a goal of {}\n", level.colors(), level.goal());
+    let mut out = format!("{level:?}, {w} by {h}, {} colors\n", level.colors(false));
     for y in (0..h).rev() {
-        out += &(0..w).map(|x| format!("{} ", game.board().color(Spot { x: x as u8, y: y as u8 }))).collect::<String>();
+        out += &(0..w).map(|x| {
+            let at = Spot { x: x as u8, y: y as u8 };
+            format!("{}{} ", game.board().color(at), ["  ", "* ", "**"][game.board().layers(at) as usize])
+        }).collect::<String>();
         out += "\n";
     }
     for picks in [1, 4, 30] {

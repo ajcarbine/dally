@@ -41,6 +41,19 @@
   background: conic-gradient(var(--ink) 25%, transparent 0 50%, var(--ink) 0 75%, transparent 0) 0 0 / calc(var(--u) * 2) calc(var(--u) * 2); opacity: 0.04;
 }
 
+/* ---------- Covered squares ---------- */
+/* A plate behind the tile, so its corners show. A second layer has a frame inside as well as more color. */
+.tb-covers { position: absolute; inset: 6px; pointer-events: none; }
+.tb-covers i, .tb-lift { position: absolute; width: var(--u); height: var(--u); }
+.tb-covers i { left: calc(var(--u) * var(--x)); bottom: calc(var(--u) * var(--y)); }
+.tb-covers i::before, .tb-covers i::after, .tb-lift::before { content: ""; position: absolute; inset: 3%; border-radius: 12%; }
+.tb-covers i::before, .tb-lift::before { background: color-mix(in srgb, var(--accent) 48%, var(--open)); }
+.tb-covers [data-layers="2"]::before { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.tb-covers [data-layers="2"]::after { inset: 9%; border: calc(var(--u) * 0.04) solid var(--open); }
+.tb-covers [data-layers="0"] { visibility: hidden; }
+.tb-lift { left: calc(var(--u) * var(--x)); bottom: calc(var(--u) * var(--y)); translate: -50% 50%; animation: tb-lift 0.4s ease-out forwards; }
+@keyframes tb-lift { from { opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+
 /* ---------- Tiles ---------- */
 .tb-tile {
   position: absolute; left: 0; bottom: 0; width: var(--u); height: var(--u); cursor: grab;
