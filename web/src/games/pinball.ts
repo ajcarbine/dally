@@ -702,11 +702,15 @@ export function mountPinball(root: HTMLElement): () => void {
 
   /** The two sounds a spinner makes in turn. */
   let spins = 0;
+  const ballUnder = () => {
+    const [x, y] = game.ball();
+    return y > game.water && x < SHORE;
+  };
   const sound = (name: TableSound, hit?: Partial<Hit>) => playHit(TABLES[game.table].sounds, name, hit);
 
   function happened(what: What, which: number, hard: number, points: number) {
-    const [x, y] = game.ball();
-    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: y > game.water && x < SHORE };
+    const [x] = game.ball();
+    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: ballUnder() };
     switch (what) {
       case What.Bumper:
         sound("bumper", hit);
@@ -865,7 +869,7 @@ export function mountPinball(root: HTMLElement): () => void {
   function steer() {
     [false, true].forEach((right, i) => {
       const now = held[right ? "ArrowRight" : "ArrowLeft"] || [...presses.values()].some((p) => p.right === right && !p.pulling);
-      if (now && !up[i]) sound("flip", { which: i });
+      if (now && !up[i]) sound("flip", { which: i, under: ballUnder() });
       up[i] = now;
       game.flip(right, now);
     });
