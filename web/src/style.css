@@ -68,8 +68,7 @@
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
-/* 100% leaves room for a phone browser's bars even while they're hidden. */
-html, body { margin: 0; height: 100%; height: 100dvh; }
+html, body { margin: 0; height: 100%; }
 body {
   font-family: var(--font);
   background: var(--bg);
@@ -318,7 +317,9 @@ button { font: inherit; color: inherit; }
 }
 
 /* ---------- Game screen ---------- */
-.game { gap: 10px; }
+/* Pinned, so it fills the screen when a phone browser hides its bars, and can't be scrolled out from under
+   its top bar. A page sized to do that can be left taller than the screen when the bars come back. */
+.game { position: fixed; inset: 0; height: auto; gap: 10px; }
 .topbar { display: flex; align-items: center; gap: 10px; }
 .topbar h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; flex: 1; min-width: 0; }
 
