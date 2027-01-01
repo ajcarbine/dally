@@ -71,3 +71,79 @@
   --pb-board-1: #9a6338;
   --pb-board-2: #2c180b;
 }
+
+/* Ocean's: sand at low tide by day, and glowing water by night. */
+.pb-board.reef {
+  --pb-floor: #f8f0de;
+  --pb-ink: #0c2f44;
+  --pb-wall: #2f6b82;
+  --pb-live: #d23f5c;
+  --pb-deep-live: #8f2140;
+  --pb-lit: #c87800;
+  --pb-rail: #5b7f8d;
+  --pb-pit: #7fa9b3;
+  --pb-deep: #2c5766;
+  --pb-cast: #3a4a3c;
+  --pb-dark: 0.24;
+  --pb-edge: #8fbccb;
+  --pb-near: rgb(255 255 250 / 0.55);
+  --pb-far: rgb(120 100 50 / 0.13);
+  --pb-shade: rgb(44 60 52 / 0.27);
+  --pb-paper-1: #f1e5c8;
+  --pb-paper-2: #ead9b2;
+  --pb-paper-3: #d6bc86;
+  --pb-sea-1: #dcebe5;
+  --pb-sea-2: #c3dfde;
+  --pb-sea-3: #a4cfd3;
+  --pb-rock-1: #e3cfa9;
+  --pb-rock-2: #d6bc8e;
+  --pb-rock-3: #c0a06d;
+  --pb-kelp-1: #d5e2c9;
+  --pb-kelp-2: #b5d0b3;
+  --pb-kelp-3: #8fb9a3;
+  --pb-glow-1: #d2f3ee;
+  --pb-glow-2: #8fe0dc;
+  --pb-glow-3: #48c2c8;
+  --pb-unlit: #fbf6ea;
+  --pb-wave: #1b86ba;
+  --pb-water-1: rgb(64 170 214 / 0.34);
+  --pb-water-2: rgb(16 104 160 / 0.5);
+  --pb-foam: #fff;
+}
+[data-mode="dark"] .pb-board.reef {
+  --pb-floor: #0c1a2c;
+  --pb-ink: #e6f6ff;
+  --pb-wall: #5d8fa8;
+  --pb-live: #ff7088;
+  --pb-deep-live: #7c1f3c;
+  --pb-lit: #ffcb5c;
+  --pb-rail: #93abb7;
+  --pb-pit: #030a14;
+  --pb-deep: #000204;
+  --pb-cast: #000;
+  --pb-dark: 0.5;
+  --pb-edge: color-mix(in srgb, var(--pb-wall) 55%, #fff);
+  --pb-near: rgb(110 190 255 / 0.08);
+  --pb-far: rgb(0 0 0 / 0.28);
+  --pb-shade: rgb(0 0 0 / 0.48);
+  --pb-paper-1: #14273c;
+  --pb-paper-2: #1a324b;
+  --pb-paper-3: #294a68;
+  --pb-sea-1: #12283f;
+  --pb-sea-2: #1a3b56;
+  --pb-sea-3: #22506e;
+  --pb-rock-1: #1b2f45;
+  --pb-rock-2: #243d57;
+  --pb-rock-3: #35546f;
+  --pb-kelp-1: #112e38;
+  --pb-kelp-2: #174148;
+  --pb-kelp-3: #205655;
+  --pb-glow-1: #104250;
+  --pb-glow-2: #177080;
+  --pb-glow-3: #26a5ab;
+  --pb-unlit: #15283d;
+  --pb-wave: #4fb7e6;
+  --pb-water-1: rgb(64 178 226 / 0.3);
+  --pb-water-2: rgb(20 96 160 / 0.42);
+  --pb-foam: #c6f1ff;
+}

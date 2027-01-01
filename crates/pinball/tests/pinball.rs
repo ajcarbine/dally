@@ -1,6 +1,6 @@
 use dally_pinball::game::{FLIPPER_LENGTH, FLIPPER_REST};
-use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES};
-use dally_pinball::{Event, Game, Goal, Side, Table, What, FORGE, HEIGHT, PLAIN, RADIUS, THICK, WIDTH};
+use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES, TIDE_OUT};
+use dally_pinball::{Event, Game, Goal, Side, Table, What, FORGE, HEIGHT, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -37,12 +37,16 @@ fn reads_tables() {
     let t = &Table::all()[FORGE];
     assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 7, 2));
     assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
+    let t = &Table::all()[REEF];
+    assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 8, 2));
+    assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
+    assert!(t.tide.is_some() && Table::all()[FORGE].tide.is_none());
     let needed = "flipper 2 15\nlaunch 9 15\n";
     assert!(Table::parse(needed).is_some());
     for bad in ["", "flipper 2 15", "wall 1 2 3 4", "launch 9 15"] {
         assert!(Table::parse(bad).is_none(), "{bad:?}");
     }
-    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1"] {
+    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5"] {
         assert!(Table::parse(&format!("{needed}{bad}")).is_none(), "{bad:?}");
     }
     let t = Table::parse(&format!("middle 4\n{needed}both arc 1 5 1 90 180")).unwrap();
@@ -92,7 +96,7 @@ fn a_harder_pull_goes_further() {
     // Any pull from a quarter up gets out.
     for pull in 5..=20 {
         for seed in 0..20 {
-            for table in [PLAIN, FORGE] {
+            for table in [PLAIN, FORGE, REEF] {
                 let mut g = Game::new(table, seed);
                 g.launch(pull as f64 / 20.0);
                 let out = (0..2000).any(|_| {
@@ -272,7 +276,9 @@ fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
         (What::Step, t.jobs.len().min(1)),
         (What::Spin, t.spinners.len()),
         (What::Lane, t.lanes.len()),
-        (What::Blown, t.bellows.len()),
+        // With a tide, it takes luck to be there while it's in, so that has a test of its own.
+        (What::Blown, if t.tide.is_some() { 0 } else { t.bellows.len() }),
+        (What::Splash, if t.tide.is_some() { 2 } else { 0 }),
     ];
     // Whichever of a bank goes down last counts for the bank instead.
     for which in 0..t.drops.len() {
@@ -299,6 +305,11 @@ fn nothing_goes_through_or_gets_stuck_in_the_forge() {
 #[test]
 fn nothing_goes_through_or_gets_stuck_in_the_forge_in_more_games() {
     soak_all(FORGE, 8..20);
+}
+#[test]
+fn nothing_goes_through_or_gets_stuck_on_the_reef() {
+    // All together, since a ball seldom gets to the lanes on the outside.
+    soak_all(REEF, 0..24);
 }
 
 /// Bounce the ball straight into a light until it counts.
@@ -351,7 +362,10 @@ fn lighting_them_all_makes_everything_score_more_for_a_while() {
 
 /// Let the ball fall into the bellows on the left, and see how high it gets.
 fn fall(g: &mut Game) -> (f64, bool) {
-    g.place((0.4, 13.0), (0.0, 4.0));
+    fall_at(g, 0.4)
+}
+fn fall_at(g: &mut Game, x: f64) -> (f64, bool) {
+    g.place((x, 13.0), (0.0, 4.0));
     let (mut top, mut blown) = (HEIGHT, false);
     for _ in 0..3000 {
         blown |= has(&g.advance(MS), What::Blown);
@@ -383,11 +397,16 @@ fn full_bellows_blow_a_ball_back_up() {
     assert_eq!(g.bellows().next(), Some((true, false)));
 }
 
-/// Send the ball straight into a target on the left.
+/// Send the ball straight into a target.
 fn shoot_drop(g: &mut Game, i: usize) -> Vec<Event> {
+    knock_over(g, i).into_iter().filter(|e| matches!(e.what, What::Drop | What::Bank)).collect()
+}
+/// And everything that comes of it.
+fn knock_over(g: &mut Game, i: usize) -> Vec<Event> {
     let (a, b) = g.table().drops[i].line;
-    g.place((a.0 + 0.4, (a.1 + b.1) / 2.0), (-8.0, 0.0));
-    (0..60).flat_map(|_| g.advance(MS)).filter(|e| matches!(e.what, What::Drop | What::Bank)).collect()
+    let way = if a.0 < 4.6 { 1.0 } else { -1.0 };
+    g.place((a.0 + 0.4 * way, (a.1 + b.1) / 2.0), (-8.0 * way, 0.0));
+    (0..60).flat_map(|_| g.advance(MS)).collect()
 }
 
 #[test]
@@ -411,6 +430,111 @@ fn targets_go_down_and_come_back_up() {
     assert!(g.down().iter().all(|d| !d));
 }
 
+/// Knock down all of a bank.
+fn clear(g: &mut Game, bank: usize) -> Vec<Event> {
+    let all: Vec<usize> = (0..g.table().drops.len()).filter(|&i| g.table().drops[i].bank == bank).collect();
+    all.into_iter().flat_map(|i| shoot_drop(g, i)).collect()
+}
+/// Keep the ball still somewhere dry for this long.
+fn hover(g: &mut Game, seconds: f64) {
+    for _ in 0..(seconds / MS).round() as usize {
+        g.place((4.6, 10.0), (0.0, 0.0));
+        g.advance(MS);
+    }
+}
+
+#[test]
+fn a_bank_brings_the_tide_in_and_it_goes_out_by_itself() {
+    let mut g = Game::new(REEF, 1);
+    assert!(g.water() > HEIGHT, "it starts out");
+    assert!(has(&clear(&mut g, 0), What::Bank));
+    hover(&mut g, 2.0);
+    let first = g.water();
+    assert!(first < g.table().flippers[0].at.1 - 2.0, "over the flippers: {first}");
+    // The other one brings it higher, but never past where it's meant to come.
+    clear(&mut g, 1);
+    hover(&mut g, 2.0);
+    let high = g.table().tide.unwrap();
+    assert!(g.water() < first - 2.0 && g.water() >= high);
+    for bank in [0, 1] {
+        clear(&mut g, bank);
+        hover(&mut g, 2.0);
+    }
+    assert!(g.water() >= high && g.water() < high + 1.5);
+    // It goes out steadily, so the top of it says how long is left.
+    let mut last = g.water();
+    for _ in 0..TIDE_OUT as usize {
+        hover(&mut g, 1.0);
+        assert!(g.water() >= last && g.water() - last < 0.5);
+        last = g.water();
+    }
+    assert!(g.water() > HEIGHT);
+    // No other table has one.
+    let mut g = Game::new(FORGE, 1);
+    clear(&mut g, 0);
+    hover(&mut g, 2.0);
+    assert!(g.water() > HEIGHT);
+}
+
+#[test]
+fn a_ball_is_slower_under_water_and_can_still_get_up_the_table() {
+    let fall = |wet: bool| {
+        let mut g = Game::new(REEF, 1);
+        if wet {
+            clear(&mut g, 0);
+            clear(&mut g, 1);
+            hover(&mut g, 2.0);
+        }
+        g.place((4.6, 10.0), (0.0, 8.0));
+        let mut ms = 0;
+        while g.ball().1 < 15.0 {
+            g.advance(MS);
+            ms += 1;
+        }
+        (ms, speed(&g))
+    };
+    let (dry, wet) = (fall(false), fall(true));
+    assert!(wet.0 as f64 > dry.0 as f64 * 1.25 && wet.1 < dry.1 * 0.7, "{dry:?} {wet:?}");
+
+    let mut g = Game::new(REEF, 1);
+    clear(&mut g, 0);
+    hover(&mut g, 2.0);
+    let water = g.water();
+    // Up the lane on the left, about as fast as a flipper sends it.
+    g.place((0.55, 14.0), (0.0, -24.0));
+    let mut splashes = Vec::new();
+    let mut top = HEIGHT;
+    for _ in 0..1200 {
+        splashes.extend(g.advance(MS).into_iter().filter(|e| e.what == What::Splash));
+        top = top.min(g.ball().1);
+    }
+    assert!(top < 5.0, "{top} from under {water}");
+    assert_eq!((splashes[0].which, splashes[0].points), (1, 0), "it came out");
+    // A ball that's launched never gets wet.
+    let mut g = Game::new(REEF, 1);
+    clear(&mut g, 0);
+    hover(&mut g, 2.0);
+    g.place((9.6, 15.5), (0.0, -30.0));
+    assert!((0..300).all(|_| !has(&g.advance(MS), What::Splash)));
+}
+
+#[test]
+fn the_tide_lifts_a_ball_back_up_the_outside_lanes() {
+    let mut g = Game::new(REEF, 1);
+    assert!(g.bellows().all(|b| !b.0));
+    assert!(!fall(&mut g).1, "there's no water there");
+    for bank in [0, 1] {
+        clear(&mut g, bank);
+        hover(&mut g, 2.0);
+    }
+    assert!(g.bellows().all(|b| b.0));
+    // For as long as it's there.
+    for x in [0.4, 8.8, 0.4, 8.8] {
+        let (top, blown) = fall_at(&mut g, x);
+        assert!(blown && top < 9.4, "back past the targets: {top}");
+    }
+}
+
 /// Straight into a ramp's mouth, and what happens until it's back on the table.
 fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
     let (mouth, way) = g.table().ramps[ramp].at(0.0);
@@ -428,8 +552,8 @@ fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
 
 #[test]
 fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
-    for ramp in 0..2 {
-        let mut g = Game::new(FORGE, 1);
+    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1)] {
+        let mut g = Game::new(table, 1);
         let events = ride(&mut g, ramp, 8.0);
         assert!(has(&events, What::Climb) && !has(&events, What::Ramp));
         assert!(g.ball().1 > 8.0 && g.velocity().1 > 0.0, "back out of its mouth");
@@ -461,8 +585,8 @@ fn drop_in(g: &mut Game, hole: usize) -> Vec<Event> {
 
 #[test]
 fn holes_hold_the_ball_and_throw_it_out() {
-    for hole in 0..2 {
-        let mut g = Game::new(FORGE, 1);
+    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1)] {
+        let mut g = Game::new(table, 1);
         let events = drop_in(&mut g, hole);
         assert_eq!(events.iter().filter(|e| e.what == What::Caught).count(), 1);
         let from = g.ball();
@@ -505,7 +629,11 @@ fn flippers_move_the_lights_in_lanes() {
 
 #[test]
 fn jobs_go_step_by_step() {
-    let mut g = Game::new(FORGE, 1);
+    for table in [FORGE, REEF] {
+        does_every_job(Game::new(table, 1));
+    }
+}
+fn does_every_job(mut g: Game) {
     let jobs = &g.table().jobs;
     for n in 0..jobs.len() * 2 {
         let job = &jobs[n % jobs.len()];
@@ -520,8 +648,14 @@ fn jobs_go_step_by_step() {
                 let events = match goal {
                     Goal::Hole(hole) => drop_in(&mut g, hole),
                     Goal::Ramp => ride(&mut g, 1, 16.0),
+                    Goal::Bank => {
+                        hover(&mut g, 2.0);
+                        let all: Vec<usize> = (0..g.table().drops.len()).filter(|&i| g.table().drops[i].bank == 0).collect();
+                        all.into_iter().flat_map(|i| knock_over(&mut g, i)).collect()
+                    }
                     Goal::Bumper => {
-                        g.place((4.6, 4.0 - 0.55 - RADIUS + 0.01), (0.0, 1.0));
+                        let b = g.table().bumpers[0];
+                        g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));
                         g.advance(MS)
                     }
                 };
@@ -538,7 +672,7 @@ fn jobs_go_step_by_step() {
 
 #[test]
 fn a_game_ends_with_the_last_ball() {
-    for table in [PLAIN, FORGE] {
+    for table in [PLAIN, FORGE, REEF] {
         let mut g = Game::new(table, 1);
         let drain = |g: &mut Game| {
             g.place((4.6, 16.8), (0.0, 5.0));
@@ -599,7 +733,7 @@ fn a_stuck_ball_gets_free() {
 
 #[test]
 fn saves_everything_in_motion() {
-    for table in [PLAIN, FORGE] {
+    for table in [PLAIN, FORGE, REEF] {
         saves_all_of(Game::new(table, 9));
     }
 }
@@ -617,6 +751,10 @@ fn saves_all_of(mut g: Game) {
         }
         if g.waiting() {
             g.launch(0.8);
+        }
+        // With the tide in, too.
+        if g.table().tide.is_some() && rng.below(10) == 0 {
+            clear(&mut g, 0);
         }
         // On ramps and in holes too.
         if !g.table().ramps.is_empty() && rng.below(4) == 0 {
@@ -654,9 +792,14 @@ fn reads_saves_from_before_there_were_points() {
 
 #[test]
 fn rejects_damaged_saves() {
-    let mut g = Game::new(FORGE, 9);
-    g.launch(0.6);
-    wait(&mut g, 0.8);
+    for table in [FORGE, REEF] {
+        let mut g = Game::new(table, 9);
+        g.launch(0.6);
+        wait(&mut g, 0.8);
+        damages(&g);
+    }
+}
+fn damages(g: &Game) {
     let good = g.save();
     for length in 0..good.len() {
         assert!(Game::load(&good[..length]).is_none());

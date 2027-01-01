@@ -6,6 +6,7 @@
 // LICENSE in this folder. A table whose file is missing gets plain shapes.
 import { appearance, type ThemeName } from "../theme";
 import { forgeSounds } from "./forge-sounds";
+import { reefSounds } from "./reef-sounds";
 import type { TableSounds } from "./sounds";
 import "./tables.css";
 
@@ -20,10 +21,12 @@ export interface TableLook {
   made: string;
   /** What each job makes, and a plain shape for it, drawn 48 across. */
   jobs: { name: string; shape: string }[];
-  /** What a job asks for, for bumpers, ramps, and then each hole. */
+  /** What a job asks for, for bumpers, ramps, banks of targets, and then each hole. */
   steps: string[];
   /** In front of each hole, where the arrow to it goes. */
   arrows: [number, number][];
+  /** And in front of each bank, if a job asks for one, with how far it's turned from pointing up, in degrees. */
+  banks?: [number, number, number][];
   /** The ramps that are tunnels, and the openings that show the ball, as how far along each starts and ends. One that ends where it starts is round. */
   tunnels: Record<number, [number, number][]>;
   /** What's walled in, where no ball can get, as a path. It's as high as the walls. A table with artwork draws its own. */
@@ -46,11 +49,30 @@ export const TABLES: TableLook[] = [
       { name: "Bell", shape: "M21 5h6v4c7 2 9 8 9 15 0 6 2 9 6 12H6c4-3 6-6 6-12 0-7 2-13 9-15zM19 38h10a5 5 0 01-10 0z" },
       { name: "Sword", shape: "M24 2l4.5 7v20H35v5h-7.5v5a4 4 0 11-7 0v-5H13v-5h6.5V9z" },
     ],
-    steps: ["Hammer", "Bend", "Heat", "Quench"],
+    steps: ["Hammer", "Bend", "", "Heat", "Quench"],
     arrows: [[4.6, 9.45], [8.5, 8.8]],
     tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [11, Infinity]] },
     solids: "M1.2 7.6L4.6 6.1L8 7.6V8.5L7 8.2H5.2V7.2H4V8.2H2.2L1.2 8.5z",
     sounds: forgeSounds,
+  },
+  {
+    id: "reef",
+    theme: "ocean",
+    lit: "Pearls found",
+    made: "Treasures raised",
+    jobs: [
+      { name: "Anchor", shape: "M24 3a5 5 0 012 9.600V17h7v4h-7v19c6-1 10-4 12-9l-4 1 6-9 5 10-3-1c-2 8-9 13-18 13S8 40 6 32l-3 1 5-10 6 9-4-1c2 5 6 8 12 9V21h-7v-4h7v-4.400A5 5 0 0124 3z" },
+      { name: "Wheel", shape: "M24 8a16 16 0 100 32 16 16 0 000-32zM24 14a10 10 0 110 20 10 10 0 010-20z" },
+      { name: "Helmet", shape: "M24 5c11 0 16 8 16 17v9h4v10H4V31h4v-9C8 13 13 5 24 5zM24 14a8 8 0 100 16 8 8 0 000-16z" },
+      { name: "Spyglass", shape: "M5 34l16-13 4 5L9 39zM23 18l9-7 5 7-9 7zM35 8l5-4 6 9-5 4z" },
+      { name: "Chest", shape: "M4 22c0-9 4-13 10-13h20c6 0 10 4 10 13zM4 25h15v6h10v-6h15v15H4z" },
+    ],
+    steps: ["Bounce", "Surf", "Float", "Dive", "Haul"],
+    arrows: [[3.05, 6.6], [6.15, 6.85]],
+    banks: [[1.8, 10.95, -90], [7.4, 10.95, 90]],
+    tunnels: { 1: [[0, 0.45], [3.6, 3.6], [8.8, 9.5], [10.62, Infinity]] },
+    solids: "M1.1 6L2.88 7.9V8.100H1.72V8.2L1.1 8.4zM8.1 6L6.32 7.9V8.100H7.48V8.2L8.1 8.4z",
+    sounds: reefSounds,
   },
 ];
 

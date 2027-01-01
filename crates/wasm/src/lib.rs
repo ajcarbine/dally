@@ -2544,7 +2544,7 @@ impl Pinball {
         self.game.table().flippers.iter().flat_map(one).collect()
     }
 
-    /// The table's number. 0 is the plain one, and 1 is the forge.
+    /// The table's number. 0 is the plain one, 1 is the forge, and 2 is the reef.
     #[wasm_bindgen(getter)]
     pub fn table(&self) -> usize {
         self.game.table_number()
@@ -2609,6 +2609,16 @@ impl Pinball {
     pub fn rolled(&self) -> Vec<u8> {
         self.game.rolled().iter().map(|&on| on.into()).collect()
     }
+    /// The table has a tide.
+    #[wasm_bindgen(getter)]
+    pub fn tidal(&self) -> bool {
+        self.game.table().tide.is_some()
+    }
+    /// Where the top of the water is. It's past the bottom of the table when the tide is out.
+    #[wasm_bindgen(getter)]
+    pub fn water(&self) -> f64 {
+        self.game.water()
+    }
     /// How many times bumpers have gone up.
     #[wasm_bindgen(getter)]
     pub fn level(&self) -> u8 {
@@ -2630,13 +2640,14 @@ impl Pinball {
         self.game.tally().jobs
     }
     /// What to do next: the job's place on the table, the step's place in it, how many times it
-    /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, and then the holes, in
-    /// order. Empty if the table has no jobs.
+    /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, 2 for a bank of targets, and
+    /// then the holes, in order. Empty if the table has no jobs.
     pub fn task(&self) -> Vec<u32> {
         let goal = |g: pb::Goal| match g {
             pb::Goal::Bumper => 0,
             pb::Goal::Ramp => 1,
-            pb::Goal::Hole(i) => 2 + i as u32,
+            pb::Goal::Bank => 2,
+            pb::Goal::Hole(i) => 3 + i as u32,
         };
         self.game.task().map_or(Vec::new(), |t| vec![t.job as u32, t.step as u32, t.times.into(), t.left.into(), goal(t.goal)])
     }
