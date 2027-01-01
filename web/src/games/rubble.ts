@@ -73,6 +73,8 @@ const OPTIONS_KEY = "dally.rubble.options";
 // The board's geometry, as in the Rust core. Lengths are in bricks' widths.
 const WIDTH = 10;
 const MOST_BALLS = 27;
+/** The most spare balls drawn one by one. Past that, it's one and a number. */
+const MOST_SPARES = 8;
 /** Seconds that each wider paddle lasts, as they add up. The last one runs out first. */
 const WIDE_FOR = [15, 10, 5];
 const ROW = 0.6;
@@ -381,7 +383,7 @@ export function mountRubble(root: HTMLElement): () => void {
     boardEl.classList.toggle("paused", paused);
     pad.classList.toggle("off", over);
     const spare = Math.max(0, game.balls - 1);
-    spares.innerHTML = "<i></i>".repeat(spare);
+    spares.innerHTML = spare > MOST_SPARES ? `<i></i><b>${spare}</b>` : "<i></i>".repeat(spare);
     spares.setAttribute("aria-label", `${spare} spare`);
     drawTop();
     place();

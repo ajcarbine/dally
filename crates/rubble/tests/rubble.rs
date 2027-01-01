@@ -936,6 +936,19 @@ fn wider_paddles_add_up() {
     }
 }
 
+/// However many are left, an extra ball is one more, as far as a save can count.
+#[test]
+fn extra_balls_keep_adding_up() {
+    for (left, then) in [(8, 9), (9, 10), (99, 100), (u8::MAX, u8::MAX)] {
+        let mut save = about_to_catch(Power::Extra, &[(2.5, 9.0, 0.0)]).save();
+        save[3] = left;
+        let mut g = Game::load(&save).expect("a good save");
+        until(&mut g, |e| *e == Event::Caught(Power::Extra));
+        assert_eq!(g.balls(), then);
+        assert_eq!(Game::load(&g.save()).map(|g| g.balls()), Some(then));
+    }
+}
+
 /// A board with this many balls, and a power-up about to be caught.
 fn about_to_catch(power: Power, balls: &[(f64, f64, f64)]) -> Game {
     let speed = 9.5;

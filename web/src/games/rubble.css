@@ -169,8 +169,10 @@
   background: radial-gradient(circle, color-mix(in srgb, var(--ink) 68%, var(--open)) 0.6cqw, transparent 0.65cqw) 0 100% / 1.3cqw 4.2cqw;
 }
 
-.rb-field > .rb-spares { top: auto; bottom: 2.6cqw; left: 3cqw; display: flex; gap: 1.6cqw; }
+.rb-field > .rb-spares { top: auto; bottom: 2.6cqw; left: 3cqw; display: flex; align-items: center; gap: 1.6cqw; }
 .rb-spares i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--ink-2); }
+/* No taller than a ball, so the row stays where it is. */
+.rb-spares b { font-size: 4.4cqw; line-height: 2.6cqw; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 
 /* What's still active, and how much of it is left. */
 .rb-field > .rb-effects { left: auto; top: auto; right: 3cqw; bottom: 1cqw; display: flex; gap: 2.4cqw; }
