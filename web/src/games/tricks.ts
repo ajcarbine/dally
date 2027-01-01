@@ -24,10 +24,10 @@ export interface Rules {
   spades: boolean;
   /** The score that ends the game, and a shorter one. */
   ends: [number, number];
-  /** What a seat shows under its name. */
+  /** What a seat shows under its name. It's only ever about this hand. */
   status: (game: Tricks, seat: number) => { html: string; label: string };
-  /** Scores that belong to partners rather than seats. */
-  sides?: (game: Tricks) => { name: string; score: number; extra: number }[];
+  /** The score for the game, which goes in the top corners: the left one, then the right if there are two. */
+  scores: (game: Tricks) => { html: string; label: string }[];
   /** How the hand came out. */
   result: (game: Tricks) => string;
   message: (game: Tricks) => string;
@@ -88,7 +88,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
       </div>
       <div class="tr-table" role="application" aria-label="${rules.name} table" tabindex="0">
         ${NAMES.map((name, s) => `<div class="tr-seat" data-seat="${s}" role="img"><span class="name">${name}${s ? `<i class="tr-bars"><i></i><i></i><i></i></i>` : ""}</span><span class="status"></span></div>`).join("")}
-        ${rules.sides ? `<div class="tr-side" role="img"></div><div class="tr-side" role="img"></div>` : ""}
+        ${`<div class="tr-score" role="img"></div>`.repeat(rules.spades ? 2 : 1)}
         ${rules.spades ? `<div class="tr-dealer" aria-hidden="true">D</div>` : ""}
         <div class="tr-bids" role="group" aria-label="Your bid">${Array.from({ length: 14 }, (_, n) => `<button class="btn" data-bid="${n}">${n || "Nil"}</button>`).join("")}</div>
         <div class="tr-result"></div>
@@ -113,7 +113,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   const liveEl = $("[data-live]");
   const logEl = $("[data-log]");
   const seatEls = [...root.querySelectorAll<HTMLElement>(".tr-seat")];
-  const sideEls = [...root.querySelectorAll<HTMLElement>(".tr-side")];
+  const scoreEls = [...root.querySelectorAll<HTMLElement>(".tr-score")];
   const dealerEl = root.querySelector<HTMLElement>(".tr-dealer");
   const levelBtns = [...root.querySelectorAll<HTMLButtonElement>("[data-level]")];
   const bidBtns = [...root.querySelectorAll<HTMLButtonElement>("[data-bid]")];
@@ -154,7 +154,10 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   // Measurements, in pixels.
   let W = 0, H = 0, w = 0, h = 0, perRow = 13, strip = 0, rowStep = 0, lift = 0, handTop = 0;
   const MINI = 0.42;
-  const PLATE_W = 88, PLATE_H = 44;
+  const PLATE_W = 88;
+  /** What the scores in the corners take up when they go across, and when Hearts' go down. */
+  const ACROSS = 42, DOWN = 78;
+  let plateH = 44;
   let fanStep = 5;
   /** Short and wide, as on a phone held sideways: cards go beside the names, not above. */
   let flat = false;
@@ -174,6 +177,12 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     handTop = H - h - rowStep;
     fanStep = (PLATE_W - w * MINI) / (FAN - 1);
     flat = H < 420 && W >= 500;
+    // With hardly any height, names and what's under them share a line, or the scores get smaller.
+    plateH = 44;
+    const cramped = flat ? middle().bottom < ACROSS + plateH * 2 : fan(1).y < DOWN;
+    if (flat && cramped) plateH = 28;
+    tableEl.classList.toggle("flat", flat);
+    tableEl.classList.toggle("cramped", cramped);
     tableEl.style.setProperty("--w", `${w}px`);
     tableEl.style.setProperty("--h", `${h}px`);
     seatEls.forEach((el, s) => {
@@ -188,17 +197,17 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
   const miniH = () => h * MINI;
   /** The middle of the table: what's between North and your hand. */
   function middle() {
-    const top = (flat ? Math.max(PLATE_H, miniH()) : PLATE_H + miniH() + 4) + 6;
+    const top = (flat ? Math.max(plateH, miniH()) : plateH + miniH() + 4) + 6;
     return { top, bottom: handTop - lift - 6 };
   }
   function plate(seat: number) {
     const { top, bottom } = middle();
-    if (seat === 0) return { x: 0, y: bottom - PLATE_H };
+    if (seat === 0) return { x: 0, y: bottom - plateH };
     if (seat === 2) return flat ? { x: W / 2 + 4, y: 0 } : { x: (W - PLATE_W) / 2, y: miniH() + 4 };
     const x = seat === 1 ? 0 : W - PLATE_W;
     // Clear of the scores in the corners, and of your own name.
-    if (flat) return { x, y: rules.sides ? 42 : (bottom - PLATE_H * 2) / 2 };
-    return { x, y: Math.max(top - 6, (top + bottom) / 2 - PLATE_H - 20) + miniH() / 2 };
+    if (flat) return { x, y: ACROSS };
+    return { x, y: Math.max(top - 6, (top + bottom) / 2 - plateH - 20) + miniH() / 2 };
   }
   const CHIP = 22;
   /** On the outer corner of the dealer's name, where no card is played. */
@@ -206,13 +215,14 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     const seat = game.dealer;
     const { x, y } = plate(seat);
     // The bids cover your name, so go above them.
-    if (seat === 0 && yours() && game.phase === BID) return { x: (W - bidsEl.offsetWidth) / 2, y: y + PLATE_H - bidsEl.offsetHeight - CHIP - 6 };
-    return { x: seat > 1 ? x + PLATE_W - CHIP + 5 : x - 5, y: flat ? y + PLATE_H - CHIP + 7 : y - 7 };
+    if (seat === 0 && yours() && game.phase === BID) return { x: (W - bidsEl.offsetWidth) / 2, y: y + plateH - bidsEl.offsetHeight - CHIP - 6 };
+    const out = plateH < 44 ? 12 : 5; // further, where the name takes up the whole height
+    return { x: seat > 1 ? x + PLATE_W - CHIP + out : x - out, y: flat ? y + plateH - CHIP + 7 : y - 7 };
   }
   function fan(seat: number) {
     const { x, y } = plate(seat);
     if (!flat) return { x, y: y - miniH() - 4 };
-    return { x: seat === 1 ? PLATE_W + 6 : x - 6 - fanW(), y: y + (PLATE_H - miniH()) / 2 };
+    return { x: seat === 1 ? PLATE_W + 6 : x - 6 - fanW(), y: y + (plateH - miniH()) / 2 };
   }
   /** Where a card in your hand goes. */
   function spot(i: number, n: number) {
@@ -282,7 +292,7 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     });
     // The rest have been taken. The last ones go to whoever took them.
     const to = plate(Math.max(0, game.taker));
-    for (let c = 0; c < 52; c++) if (!placed.has(c)) put(c, to.x + (PLATE_W - w) / 2, to.y + (PLATE_H - h) / 2, 0, "gone", 0.3);
+    for (let c = 0; c < 52; c++) if (!placed.has(c)) put(c, to.x + (PLATE_W - w) / 2, to.y + (plateH - h) / 2, 0, "gone", 0.3);
     wasDown = down;
 
     // Only worth showing if they differ.
@@ -296,10 +306,9 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
       if (s) el.dataset.plays = String(game.level(s));
       el.classList.toggle("turn", !linger && game.phase < SCORED && game.turn === s);
     });
-    rules.sides?.(game).forEach(({ name, score, extra }, i) => {
-      const more = `${extra} extra`;
-      sideEls[i].innerHTML = `<span>${name}</span><b>${number(score)}</b>${extra ? `<small>${more}</small>` : ""}`;
-      sideEls[i].setAttribute("aria-label", `${name}, score ${score}${extra ? `, ${more}` : ""}`);
+    rules.scores(game).forEach(({ html, label }, i) => {
+      scoreEls[i].innerHTML = html;
+      scoreEls[i].setAttribute("aria-label", label);
     });
     const ended = !linger && game.phase >= SCORED;
     tableEl.classList.toggle("bidding", yours() && game.phase === BID);
@@ -440,27 +449,30 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     }
   }
 
-  /** Call after any move, with who made it. */
-  function moved(seat: number, before: number) {
-    if (before === PLAY) {
+  /** Call before any move, for what `moved` needs to know. */
+  const before = () => ({ seat: game.turn, phase: game.phase, broken: game.broken });
+  /** Call after it, with what `before` said. */
+  function moved({ seat, phase, broken }: ReturnType<typeof before>) {
+    if (phase === PLAY) {
       playSound("card");
+      if (game.broken && !broken) playSound("break");
       const now = game.trick();
       linger = !now.length;
       const flat = linger ? game.lastTrick() : now;
       if (seat) log(`${NAMES[seat]}: ${spoken(flat.at(-1)!)}`);
       if (linger) log(`${NAMES[game.taker]} took the trick`);
-    } else if (before === BID && seat) {
+    } else if (phase === BID && seat) {
       playSound("place");
       log(`${NAMES[seat]} bid ${game.bids()[seat] || "nil"}`);
     }
   }
 
   function step() {
-    const [seat, phase] = [game.turn, game.phase];
+    const was = before();
     if (!game.step()) return;
-    moved(seat, phase);
+    moved(was);
     // Nothing to see until all three have passed.
-    if (phase !== PASS || game.phase !== PASS) paint();
+    if (was.phase !== PASS || game.phase !== PASS) paint();
     persist();
     carryOn();
   }
@@ -478,9 +490,9 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
     if (game.turn <= 0) return;
     clearTimeout(timer);
     while (!linger && game.turn > 0) {
-      const [seat, phase] = [game.turn, game.phase];
+      const was = before();
       if (!game.step()) break;
-      moved(seat, phase);
+      moved(was);
     }
     paint();
     persist();
@@ -510,9 +522,10 @@ export function mountTricks(root: HTMLElement, rules: Rules): () => void {
       }
       return false;
     }
+    const was = before();
     if (!game.play(card)) return false;
     if (cursor >= hand.length - 1) cursor = hand.length - 2;
-    moved(0, PLAY);
+    moved(was);
     return did(true);
   }
 

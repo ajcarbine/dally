@@ -13,13 +13,16 @@ const rules: Rules = {
   ends: [100, 50],
 
   status(game, seat) {
-    const score = game.scores()[seat];
-    // Once the hand is over, they're in the score.
-    const now = game.phase === 2 ? game.points()[seat] : 0;
-    return {
-      html: `<b>${score}</b>${now ? `<span>${suits[HEARTS]}${now}</span>` : ""}`,
-      label: `score ${score}${now ? `, ${now} this hand` : ""}`,
-    };
+    const points = game.points()[seat];
+    return { html: `${suits[HEARTS]}<b>${points}</b>`, label: `${points} ${points === 1 ? "point" : "points"} this hand` };
+  },
+
+  scores(game) {
+    const scores = [...game.scores()];
+    return [{
+      html: `<span>Score</span><div class="tr-scores">${scores.map((n, s) => `<span>${NAMES[s]}</span><b>${n}</b>`).join("")}</div>`,
+      label: `Score: ${scores.map((n, s) => `${NAMES[s]} ${n}`).join(", ")}`,
+    }];
   },
 
   result(game) {

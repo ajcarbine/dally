@@ -5,7 +5,7 @@ import { best, mountTricks, NAMES, number, type Rules, signed, table } from "./t
 
 const SPADES = 0;
 const SIDES = [`${NAMES[0]} and ${NAMES[2]}`, `${NAMES[1]} and ${NAMES[3]}`];
-const bidName = (n: number) => (n ? String(n) : "Nil");
+const bidName = (n: number) => (n ? String(n) : "nil");
 
 /** What a side bid, and the tricks that count toward it. A nil bidder's don't. */
 function contract(game: Tricks, side: number) {
@@ -23,13 +23,19 @@ const rules: Rules = {
   status(game, seat) {
     const bid = game.bids()[seat], took = game.tricks()[seat];
     if (bid < 0) return { html: "", label: "no bid yet" };
-    if (game.phase === 1) return { html: `<b>${bidName(bid)}</b>`, label: `bid ${bidName(bid)}` };
-    return { html: `<b>${took}</b><span>of ${bidName(bid)}</span>`, label: `took ${took}, bid ${bidName(bid)}` };
+    if (game.phase === 1) return { html: `<span>Bid</span><b>${bidName(bid)}</b>`, label: `bid ${bidName(bid)}` };
+    return { html: `<b>${took}</b><span>of ${bidName(bid)}</span>`, label: `bid ${bidName(bid)}, took ${took} this hand` };
   },
 
-  sides(game) {
+  scores(game) {
     const scores = game.scores(), bags = game.bags();
-    return SIDES.map((name, s) => ({ name, score: scores[s], extra: bags[s] }));
+    return SIDES.map((name, s) => {
+      const extra = bags[s] ? `${bags[s]} extra` : "";
+      return {
+        html: `<span class="side">${name}</span><span>Score <b>${number(scores[s])}</b></span>${extra && `<small>${extra}</small>`}`,
+        label: `${name}, score ${scores[s]}${extra && `, ${extra}`}`,
+      };
+    });
   },
 
   result(game) {
