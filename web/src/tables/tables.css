@@ -6,16 +6,16 @@
   --pb-live: var(--accent);
   --pb-lit: var(--gold);
   --pb-rail: var(--ink-2);
-  /* Shadows, the low side of a gate, and what faces the light. */
+  /* Shadows, and what faces the light. */
   --pb-cast: #000;
   --pb-dark: 0.16;
   --pb-shade: rgb(0 0 0 / 0.2);
-  --pb-low: rgb(0 0 0 / 0.35);
   --pb-edge: color-mix(in srgb, var(--pb-wall) 55%, #fff);
   --pb-near: rgb(255 255 255 / 0.05);
   --pb-far: rgb(0 0 0 / 0.07);
-  /* Under the table, where a ball in a tunnel still has to stand out. */
+  /* Under the table, where a ball in a tunnel still has to stand out, and the part of it in shadow. */
   --pb-pit: color-mix(in srgb, var(--ink) 22%, var(--open));
+  --pb-deep: rgb(0 0 0 / 0.35);
 }
 
 /* Ember's: paper and iron by day, and coals by night. */
@@ -26,10 +26,11 @@
   --pb-live: #c2431a;
   --pb-lit: #dd7208;
   --pb-rail: #7d736c;
-  --pb-pit: #f0a04b;
+  --pb-pit: #cf8242;
+  --pb-deep: #8a4519;
   --pb-cast: #5e2a0c;
   --pb-dark: 0.26;
-  --pb-low: rgb(94 42 12 / 0.6);
+  --pb-edge: #b9835e;
   --pb-near: rgb(255 252 244 / 0.55);
   --pb-far: rgb(140 70 24 / 0.16);
   --pb-paper-1: #f7e0c6;
@@ -51,10 +52,11 @@
   --pb-live: #f2733a;
   --pb-lit: #ffb443;
   --pb-rail: #a79a90;
-  --pb-pit: #0c0402;
+  --pb-pit: #1a0a05;
+  --pb-deep: #060201;
   --pb-cast: #000;
   --pb-dark: 0.55;
-  --pb-low: rgb(0 0 0 / 0.85);
+  --pb-edge: color-mix(in srgb, var(--pb-wall) 55%, #fff);
   --pb-near: rgb(255 160 90 / 0.09);
   --pb-far: rgb(0 0 0 / 0.3);
   --pb-paper-1: #301b12;

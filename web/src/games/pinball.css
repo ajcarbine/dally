@@ -8,20 +8,33 @@
 .pinball .topbar h1 { display: block; visibility: visible; }
 @media (max-width: 520px) { .pb-play { margin-inline: -8px; } }
 
-/* The points and the balls are in the corners that the round top of the table leaves. */
-.pb-cabinet { position: relative; --status: 32px; width: min(100cqw, (100cqh - var(--status)) * 10 / 18); padding-top: var(--status); container-type: inline-size; }
-.pb-status { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: start; justify-content: space-between; }
+.pb-play > * { --status: 12px; --wide: min(100cqw, (100cqh - var(--status)) * 10 / 18); grid-area: 1 / 1; }
+.pb-cabinet { position: relative; width: var(--wide); padding-top: var(--status); container-type: inline-size; }
+/* The points and the balls are in the corners that the round top of the table leaves, and out past its
+   sides where there's room. */
+.pb-status { --past: 120px; z-index: 1; width: min(100cqw, var(--wide) + var(--past)); height: calc(var(--wide) * 1.8 + var(--status)); display: flex; align-items: start; justify-content: space-between; pointer-events: none; }
 .pb-status p { margin: 0; }
-.pb-points { flex: 1; font-size: 24px; line-height: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.pb-times { --left: 0; position: relative; padding: 0 2px; font-size: 20px; line-height: 24px; font-weight: 800; color: var(--accent); visibility: hidden; }
+.pb-points { font-size: 24px; line-height: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pb-times { --left: 0; position: relative; width: 40px; font-size: 20px; line-height: 24px; font-weight: 800; color: var(--accent); visibility: hidden; }
 .pb-times.on { visibility: visible; }
 /* How much of it is left. */
-.pb-times::before, .pb-times::after { content: ""; position: absolute; left: -16px; right: -16px; bottom: -3px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
-.pb-times::after { opacity: 1; transform: scaleX(var(--left)); }
-.pb-balls { flex: 1; display: flex; justify-content: end; gap: 6px; padding-top: 7px; }
+.pb-times::before, .pb-times::after { content: ""; position: absolute; inset: auto 0 -3px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.pb-times::after { opacity: 1; transform: scaleX(var(--left)); transform-origin: 0; }
+.pb-balls { display: flex; gap: 6px; padding-top: 7px; }
 .pb-balls i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--ink) 45%, var(--card)), var(--ink) 55%); }
-.pb-status .btn { flex: none; height: 32px; padding: 0 14px; font-size: 14px; }
-.pb-status .btn:not([hidden]) + .pb-balls { min-width: 0; }
+/* A short screen leaves no corners to speak of, but there's room on either side. */
+@container (max-height: 460px) and (min-aspect-ratio: 1) {
+  .pb-play > * { --status: 2px; }
+  .pb-status { --past: 260px; }
+}
+/* It takes the title's place on a phone. */
+.pinball .topbar [data-act="restore"] { height: 36px; white-space: nowrap; font-size: 14px; }
+@media (max-width: 520px) {
+  .pinball .topbar h1:has(+ .btn:not([hidden])) { display: none; }
+  .pinball .topbar [data-act="restore"] { margin-right: auto; }
+}
+/* Every bit of height makes the table bigger. */
+.pinball { gap: 4px; padding-bottom: calc(var(--safe-b) + 8px); }
 
 .pinball .options .segmented button { flex: 1; }
 
@@ -32,37 +45,43 @@
   position: relative; container-type: inline-size; overflow: hidden;
   width: 100%; aspect-ratio: 10 / 18;
   border-radius: 50cqw 50cqw 12px 12px; background: var(--pb-floor); color: var(--pb-ink);
+  /* The outside half of the wall around it. */
+  box-shadow: 0 0 0 0.7cqw var(--pb-wall);
 }
 .pb-board:focus-visible { outline-offset: -2px; }
 .pb-board > * { position: absolute; }
 .pb-symbols { width: 0; height: 0; overflow: hidden; }
 .pb-art { display: block; width: 100%; height: 100%; overflow: visible; }
-.pb-table, .pb-art.floor, .pb-heat { inset: 0; width: 100%; height: 100%; }
+.pb-table, .pb-art.floor, .pb-solids, .pb-art.solids, .pb-heat { inset: 0; width: 100%; height: 100%; }
 .pb-table { fill: none; stroke: var(--pb-wall); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
-.pb-table .sling { fill: color-mix(in srgb, var(--pb-ink) 16%, var(--pb-floor)); }
-/* The forge's are part of its floor. */
-.forge .pb-table .sling { fill: none; }
-.pb-table .gate { stroke-width: 0.07; }
+/* What's walled in is as high as the walls, so there are no shadows on it. */
+.pb-solids { fill: color-mix(in srgb, var(--pb-ink) 16%, var(--pb-floor)); }
 /* The light is to the upper left, so every shadow falls to the lower right, and the edges that face the
-   light are brighter. A gate is a step down, so its low side is dark whichever way it faces. */
+   light are brighter. They're all in one group, so they don't get darker where they meet. */
 .pb-shades { inset: 0; width: 100%; height: 100%; }
 .pb-shades .lamp { fill: url(#pb-lamp); }
 .pb-shades .near { stop-color: var(--pb-near); }
 .pb-shades .mid { stop-color: var(--pb-near); stop-opacity: 0; }
 .pb-shades .far { stop-color: var(--pb-far); }
-.pb-shades .cast { opacity: var(--pb-dark); fill: none; stroke: var(--pb-cast); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-shades .cast { opacity: var(--pb-dark); fill: var(--pb-cast); stroke: var(--pb-cast); stroke-width: 0.14; stroke-linecap: round; stroke-linejoin: round; }
+.pb-shades .part { stroke-width: 0.2; }
+.pb-shades .solid { stroke: none; }
+.pb-shades .down { visibility: hidden; }
 .pb-table .edge { stroke: var(--pb-edge); stroke-width: 0.04; }
-.pb-table .drop { stroke: none; }
-.pb-table stop { stop-color: var(--pb-low); }
-/* Under the walls, so what's fixed to one doesn't darken it. */
-.pb-cast { height: 0; transform-origin: 0 0; }
-.pb-cast::before { content: ""; position: absolute; inset: -1cqw 0 auto; height: 2cqw; border-radius: 1cqw; background: var(--pb-shade); translate: var(--x) var(--y); transition: opacity 0.12s; }
-.pb-cast.down::before { opacity: 0; }
-.pb-plunger::before { box-shadow: 0.5cqw 1.5cqw 0.2cqw var(--pb-shade); }
+.pb-plunger::before { box-shadow: 0.5cqw 0.84cqw 0.2cqw var(--pb-shade); }
 .pb-bumper > div > i { box-shadow: 1.2cqw 2cqw 0.2cqw var(--pb-shade); }
 .pb-ball { box-shadow: 0.9cqw 1.5cqw 0.6cqw var(--pb-shade); }
 .pb-heat { opacity: 0; transition: opacity 0.6s; }
 .pb-board.hot .pb-heat { opacity: 1; }
+
+/* A metal door, like the ramps, and thinner than a wall. */
+.pb-gate { width: 0; height: 0; color: var(--pb-rail); }
+.pb-gate::after { content: ""; position: absolute; inset: -1cqw; border-radius: 50%; background: currentColor; }
+.pb-gate div { position: absolute; left: 0; top: 0; height: 0; transform-origin: 0 0; }
+.pb-gate .shade { color: var(--pb-shade); }
+.pb-gate i { display: block; height: 1cqw; margin-top: -0.5cqw; border-radius: 0.5cqw; background: currentColor; transform-origin: 0 50%; transform: rotate(-15deg); transition: transform 0.3s var(--ease); }
+.pb-gate.open i { transform: rotate(-75deg); transition-duration: 0.08s; }
+.pb-gate.shut i { transform: none; transition-duration: 0.08s; }
 
 .pb-kicker, .pb-target, .pb-spinner, .pb-lane { height: 0; transform-origin: 0 0; }
 .pb-kicker i { position: absolute; left: 6%; right: 6%; top: -0.7cqw; height: 1.4cqw; border-radius: 0.7cqw; background: var(--pb-live); }
@@ -154,6 +173,8 @@
 .pb-slots, .pb-rims, .pb-below { inset: 0; width: 100%; height: 100%; }
 .pb-slots { color: var(--pb-pit); fill: currentColor; }
 .pb-slots stop { stop-color: currentColor; }
+.pb-slots mask { mask-type: alpha; }
+.pb-slots .deep { fill: var(--pb-deep); fill-rule: evenodd; }
 .pb-below { clip-path: url(#pb-openings); }
 .pb-rims { fill: none; stroke: var(--pb-rail); stroke-width: 0.08; stroke-linecap: round; }
 
@@ -161,7 +182,7 @@
 
 /* Over everything on the table, and see-through, so a ball underneath still shows. */
 .pb-ramps { z-index: 1; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
-.pb-ramps .shadow { fill: var(--pb-shade); opacity: 0.6; transform: translate(0.24px, 0.4px); }
+.pb-ramps .shadow { fill: var(--pb-shade); opacity: 0.6; }
 .pb-ramps .rail { stroke: var(--pb-rail); stroke-width: 0.1; stroke-linejoin: round; stroke-linecap: round; }
 .pb-ramps .tie { stroke: var(--pb-rail); stroke-width: 0.045; }
 .pb-ramps stop { stop-color: color-mix(in srgb, var(--pb-rail) 45%, var(--pb-floor)); }
