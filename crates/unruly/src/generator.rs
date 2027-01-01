@@ -20,12 +20,15 @@ pub fn generate(rules: &Rules, level: Level, rng: &mut Rng) -> Puzzle {
     loop {
         // Now and then it gets stuck, and starting again is quicker than going back.
         let mut solution = vec![EMPTY; rules.len()];
-        if !fill(rules, &mut solution, 0, &mut 2000, rng) {
+        if !fill(rules, &mut solution, 0, &mut (rules.len() * 7), rng) {
             continue;
         }
-        let givens = strip(&solver, &solution, level, rng);
-        if solver.level(&givens) == Some(level) {
-            return Puzzle { rules: *rules, level, givens, solution };
+        // Few boards with three colors turn out hard, and filling another takes longer.
+        for _ in 0..4 {
+            let givens = strip(&solver, &solution, level, rng);
+            if solver.level(&givens) == Some(level) {
+                return Puzzle { rules: *rules, level, givens, solution };
+            }
         }
     }
 }
@@ -39,7 +42,8 @@ fn strip(solver: &Solver, solution: &[u8], level: Level, rng: &mut Rng) -> Vec<u
     let mut givens = solution.to_vec();
     for cell in order {
         givens[cell] = EMPTY;
-        if !solver.solve(&mut givens.clone(), level) {
+        // Once this square is back, the rest follow as they did before.
+        if !solver.settles(&givens, cell, level) {
             givens[cell] = solution[cell];
         }
     }
@@ -51,20 +55,16 @@ fn fill(rules: &Rules, board: &mut [u8], cell: usize, tries: &mut usize, rng: &m
     if cell == board.len() {
         return rules.twins(board).is_empty();
     }
-    let mut colors: Vec<u8> = (1..=rules.colors as u8).collect();
-    for i in (1..colors.len()).rev() {
-        colors.swap(i, rng.below(i + 1));
-    }
-    for color in colors {
+    for color in draw(rules, board, cell, rng) {
         if *tries == 0 {
             break;
         }
         *tries -= 1;
         board[cell] = color;
-        let fits = rules.through(cell).into_iter().all(|l| {
+        let fits = rules.crowd(board, cell, color).is_empty() && rules.through(cell).into_iter().all(|l| {
             let set = |c: usize| if board[c] == EMPTY { rules.all() } else { 1 << (board[c] - 1) };
             let sets: Vec<u8> = rules.line(l).into_iter().map(set).collect();
-            narrow(&sets, rules.colors, rules.run(), rules.quota(l))[0] != 0
+            narrow(&sets, rules.colors, rules.quota(l))[0] != 0
         });
         if fits && fill(rules, board, cell + 1, tries, rng) {
             return true;
@@ -72,4 +72,20 @@ fn fill(rules: &Rules, board: &mut [u8], cell: usize, tries: &mut usize, rng: &m
     }
     board[cell] = EMPTY;
     false
+}
+
+/// The colors to try in a square, in a random order that favors the ones its row
+/// and column need most, like tiles drawn from a bag. With even odds, the last
+/// rows often have no way to finish.
+fn draw(rules: &Rules, board: &[u8], cell: usize, rng: &mut Rng) -> Vec<u8> {
+    let left = |l: usize, color: u8| rules.quota(l) - rules.line(l).into_iter().filter(|&c| board[c] == color).count();
+    let needs = |color| rules.through(cell).into_iter().map(|l| left(l, color)).product();
+    let mut bag: Vec<(u8, usize)> = (1..=rules.colors as u8).map(|color| (color, needs(color))).filter(|t| t.1 > 0).collect();
+    let mut out = Vec::new();
+    while !bag.is_empty() {
+        let mut at = rng.below(bag.iter().map(|t| t.1).sum());
+        let pick = bag.iter().position(|t| at < t.1 || { at -= t.1; false });
+        out.push(bag.swap_remove(pick.unwrap_or(0)).0);
+    }
+    out
 }

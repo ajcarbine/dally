@@ -1259,8 +1259,8 @@ pub struct Unruly {
 
 #[wasm_bindgen]
 impl Unruly {
-    /// `colors` is 2 or 3, and has to go into both sides, which are 6 to 14.
-    /// Anything else gets a small board with two. With `unique`, no two rows are
+    /// `colors` is 2 or 3, and has to go into both sides, which are 6 to 14, or
+    /// 9 to 14 with three. Anything else gets a small board with two. With `unique`, no two rows are
     /// the same, and no two columns. `level`: 0 easy, 1 medium, 2 hard.
     #[wasm_bindgen(constructor)]
     pub fn new(width: u8, height: u8, colors: u8, level: u8, unique: bool, seed_hi: u32, seed_lo: u32) -> Unruly {

@@ -1,17 +1,17 @@
 //! The shape of a board, and what makes it right.
 //!
 //! Every line (a row or a column) has the same number of each color. With two
-//! colors, no three squares in a line match, as in the original. That rule does
-//! little with three colors, since a pair only rules out one of them: boards
-//! need over a third of their squares given, and nearly all the rest is
-//! counting. So with three, no two squares side by side match. Then a square
-//! between two different colors has to be the third, and boards play much like
-//! the original.
+//! colors, no three squares in a line match, as in the original. With three, no
+//! three that touch can match, even around a corner. Going by lines alone does
+//! little there, since a pair only rules out one color of three. Allowing no
+//! pairs at all leaves every 2×2 block with a matching diagonal, and allowing
+//! them only in rows makes boards look like bricks.
 
 /// Squares hold 0 for empty, or a color from 1.
 pub const EMPTY: u8 = 0;
 
-const SIDES: std::ops::RangeInclusive<usize> = 6..=14;
+/// The most squares of one color allowed together.
+const TOGETHER: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -24,16 +24,14 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// `None` if the colors can't be shared out evenly, or the size is out of range.
+    /// `None` if the colors can't be shared out evenly, or the size is out of
+    /// range. Three colors need more room: at 6×6, only easy puzzles turn up.
     pub fn new(w: usize, h: usize, colors: usize, unique: bool) -> Option<Self> {
-        let fits = |side: usize| SIDES.contains(&side) && side.is_multiple_of(colors);
+        let least = if colors == 3 { 9 } else { 6 };
+        let fits = |side: usize| (least..=14).contains(&side) && side.is_multiple_of(colors);
         ((2..=3).contains(&colors) && fits(w) && fits(h)).then_some(Rules { w, h, colors, unique })
     }
 
-    /// The most squares of one color allowed side by side.
-    pub fn run(&self) -> usize {
-        if self.colors == 2 { 2 } else { 1 }
-    }
     pub fn len(&self) -> usize {
         self.w * self.h
     }
@@ -64,15 +62,48 @@ impl Rules {
         (if line < self.h { self.w } else { self.h }) / self.colors
     }
 
-    /// Runs of one color that are too long, each as its squares.
-    pub fn runs(&self, board: &[u8]) -> Vec<Vec<usize>> {
+    /// The squares that would be too many together with `cell` in this color.
+    /// Empty if it's fine there.
+    pub fn crowd(&self, board: &[u8], cell: usize, color: u8) -> Vec<usize> {
+        let (w, h) = (self.w, self.h);
         let mut out = Vec::new();
-        for l in 0..self.lines() {
-            let line = self.line(l);
-            let runs = line.chunk_by(|&a, &b| board[a] == board[b]);
-            out.extend(runs.filter(|r| board[r[0]] != EMPTY && r.len() > self.run()).map(<[usize]>::to_vec));
+        if self.colors == 2 {
+            let (x, y) = (cell % w, cell / w);
+            let walk = |step: isize, most: usize| {
+                let ahead = (1..=most as isize).map(move |k| cell.wrapping_add_signed(step * k));
+                ahead.take_while(|&c| board[c] == color)
+            };
+            let down = w as isize;
+            for (back, on) in [(walk(-1, x), walk(1, w - 1 - x)), (walk(-down, y), walk(down, h - 1 - y))] {
+                if back.clone().count() + on.clone().count() >= TOGETHER {
+                    out.extend(back.chain(on));
+                }
+            }
+            return out;
+        }
+        // Everything of this color that it would touch, directly or through others.
+        let mut next = Some(cell);
+        let mut done = 0;
+        while let Some(c) = next {
+            let (x, y) = (c % w, c / w);
+            let beside = [(x > 0, 1, 0), (y > 0, w, 0), (x + 1 < w, 0, 1), (y + 1 < h, 0, w)];
+            for n in beside.into_iter().filter(|b| b.0).map(|(_, less, more)| c + more - less) {
+                if n != cell && board[n] == color && !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+            next = out.get(done).copied();
+            done += 1;
+        }
+        if out.len() < TOGETHER {
+            out.clear();
         }
         out
+    }
+
+    /// Squares of one color that are too many together.
+    pub fn crowded(&self, board: &[u8]) -> Vec<usize> {
+        (0..board.len()).filter(|&c| board[c] != EMPTY && !self.crowd(board, c, board[c]).is_empty()).collect()
     }
 
     /// Squares of a color that a line has too many of.
@@ -110,14 +141,15 @@ impl Rules {
 
     /// Nothing so far breaks a rule. A full board that follows them is finished.
     pub fn follows(&self, board: &[u8]) -> bool {
-        self.runs(board).is_empty() && self.extras(board).is_empty() && self.twins(board).is_empty()
+        self.crowded(board).is_empty() && self.extras(board).is_empty() && self.twins(board).is_empty()
     }
 }
 
 /// Which colors each square of a line can still be, given what every square
 /// could be to begin with. All empty if the line can't be finished.
-pub fn narrow(sets: &[u8], colors: usize, run: usize, quota: usize) -> Vec<u8> {
-    let mut search = Search { sets, colors, run, quota, memo: vec![0; (sets.len() + 1) << 12], out: vec![0; sets.len()] };
+pub fn narrow(sets: &[u8], colors: usize, quota: usize) -> Vec<u8> {
+    let memo = vec![0; sets.len() * (quota + 1) * (quota + 1) * 4 * (TOGETHER + 1)];
+    let mut search = Search { sets, colors, quota, memo, out: vec![0; sets.len()] };
     search.finishes(0, &mut [0; 3], 0, 0);
     search.out
 }
@@ -125,7 +157,6 @@ pub fn narrow(sets: &[u8], colors: usize, run: usize, quota: usize) -> Vec<u8> {
 struct Search<'a> {
     sets: &'a [u8],
     colors: usize,
-    run: usize,
     quota: usize,
     /// 0 not tried, 1 can't finish, 2 can.
     memo: Vec<u8>,
@@ -138,14 +169,15 @@ impl Search<'_> {
             return true;
         }
         // The other color's count follows from these.
-        let key = (at << 12) | (used[0] << 8) | (used[1] << 4) | (last << 2) | streak;
+        let counts = (at * (self.quota + 1) + used[0]) * (self.quota + 1) + used[1];
+        let key = (counts * 4 + last) * (TOGETHER + 1) + streak;
         if self.memo[key] != 0 {
             return self.memo[key] == 2;
         }
         let mut any = false;
         for c in 0..self.colors {
             let streak = if last == c + 1 { streak + 1 } else { 1 };
-            if self.sets[at] & (1 << c) == 0 || used[c] == self.quota || streak > self.run {
+            if self.sets[at] & (1 << c) == 0 || used[c] == self.quota || streak > TOGETHER {
                 continue;
             }
             used[c] += 1;

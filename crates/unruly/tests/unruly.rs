@@ -3,13 +3,13 @@ use dally_unruly::solver::LEVELS;
 use dally_unruly::{generate, Game, Level, Puzzle, Reason, Rules, Solver, EMPTY};
 
 const TWO: [(usize, usize); 4] = [(8, 8), (10, 10), (10, 14), (14, 10)];
-const THREE: [(usize, usize); 4] = [(6, 6), (9, 9), (9, 12), (12, 9)];
+const THREE: [(usize, usize); 4] = [(9, 9), (9, 12), (12, 9), (12, 12)];
 
 fn kind(sizes: [(usize, usize); 4], colors: usize, unique: bool) -> Vec<Rules> {
     sizes.into_iter().map(|(w, h)| Rules::new(w, h, colors, unique).unwrap()).collect()
 }
-/// Every size the game offers, both ways up. The extra rule is only for two
-/// colors: with three, it never settles a square that nothing else does.
+/// Every size the game offers, both ways up. The extra rule is only offered
+/// with two colors.
 fn shapes() -> Vec<Rules> {
     [kind(TWO, 2, false), kind(TWO, 2, true), kind(THREE, 3, false)].concat()
 }
@@ -25,21 +25,27 @@ fn count_solutions(p: &Puzzle) -> usize {
             let same = |v: &Vec<Vec<u8>>| (0..v.len()).any(|i| v[..i].contains(&v[i]));
             return usize::from(!unique || !(same(&rows) || same(&columns)));
         }
-        let (x, y) = (at % w, at / w);
+        if p.givens[at] != 0 {
+            return go(p, b, at + 1);
+        }
+        let (x, y) = ((at % w) as isize, (at / w) as isize);
         let mut found = 0;
         for color in 1..=colors as u8 {
-            if p.givens[at] != 0 && p.givens[at] != color {
-                continue;
-            }
-            let across = (0..x).filter(|&i| b[y * w + i] == color).count();
-            let down = (0..y).filter(|&i| b[i * w + x] == color).count();
-            let (left, up) = (|k: usize| x >= k && b[at - k] == color, |k: usize| y >= k && b[at - k * w] == color);
-            let run = if colors == 2 { left(1) && left(2) || up(1) && up(2) } else { left(1) || up(1) };
-            if across == w / colors || down == h / colors || run {
-                continue;
-            }
             b[at] = color;
-            found += go(p, b, at + 1);
+            let is = |dx: isize, dy: isize| {
+                let (x, y) = (x + dx, y + dy);
+                (0..w as isize).contains(&x) && (0..h as isize).contains(&y) && b[y as usize * w + x as usize] == color
+            };
+            let across = (0..w as isize).filter(|&i| is(i - x, 0)).count();
+            let down = (0..h as isize).filter(|&i| is(0, i - y)).count();
+            // Every way for this square to be one of three in a line, or around a corner.
+            let line = |x, y| is(x, y) && (is(2 * x, 2 * y) || is(-x, -y));
+            let corner = |x, y| [is(x, 0), is(0, y), is(x, y)].into_iter().filter(|&b| b).count() > 1;
+            let three = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(x, y)| line(x, y))
+                || colors == 3 && [(1, 1), (1, -1), (-1, 1), (-1, -1)].into_iter().any(|(x, y)| corner(x, y));
+            if across <= w / colors && down <= h / colors && !three {
+                found += go(p, b, at + 1);
+            }
             b[at] = 0;
             if found > 1 {
                 break;
@@ -47,7 +53,7 @@ fn count_solutions(p: &Puzzle) -> usize {
         }
         found
     }
-    go(p, &mut vec![0; p.givens.len()], 0)
+    go(p, &mut p.givens.clone(), 0)
 }
 
 fn one_solution(shapes: Vec<Rules>) {
@@ -188,8 +194,8 @@ fn random_play_holds_together() {
 
 #[test]
 fn damaged_saves_never_panic() {
-    for colors in [2, 3] {
-        let mut game = Game::new(Rules::new(6, 6, colors, true).unwrap(), Level::Medium, 3);
+    for (side, colors) in [(6, 2), (9, 3)] {
+        let mut game = Game::new(Rules::new(side, side, colors, true).unwrap(), Level::Medium, 3);
         for _ in 0..8 {
             let step = game.hint().unwrap().step;
             game.fill(&[step.cell], step.color);
@@ -280,16 +286,29 @@ fn refilling_leaves_other_squares_alone() {
 #[test]
 fn rules_are_told_apart() {
     let two = Rules::new(6, 6, 2, true).unwrap();
-    let three = Rules::new(6, 6, 3, true).unwrap();
+    let three = Rules::new(9, 9, 3, true).unwrap();
     let row = |r: &[u8]| [r, &[0; 30]].concat();
-    // Two side by side is fine with two colors, and not with three.
-    assert!(two.follows(&row(&[1, 1, 2, 0, 0, 0])));
-    assert_eq!(three.runs(&row(&[1, 1, 2, 0, 0, 0])), [[0, 1]]);
-    assert_eq!(two.runs(&row(&[0, 1, 1, 1, 0, 0])), [[1, 2, 3]]);
+    let crowded = |rules: &Rules, squares: &[(usize, usize)]| {
+        let mut board = vec![EMPTY; rules.len()];
+        squares.iter().for_each(|(x, y)| board[y * rules.w + x] = 1);
+        rules.crowded(&board).len()
+    };
+    for rules in [&two, &three] {
+        // Two together is fine either way, and so is a gap or a diagonal.
+        assert_eq!(crowded(rules, &[(0, 0), (1, 0), (3, 0), (4, 1), (5, 2), (5, 3)]), 0);
+        // Three in a line never are.
+        assert_eq!(crowded(rules, &[(3, 0), (4, 0), (5, 0), (0, 1)]), 3);
+        assert_eq!(crowded(rules, &[(2, 3), (2, 4), (2, 5)]), 3);
+    }
+    // Around a corner, it depends on the colors.
+    for corner in [[(1, 1), (2, 1), (1, 2)], [(1, 1), (2, 1), (2, 2)], [(1, 1), (1, 2), (2, 2)], [(2, 1), (1, 2), (2, 2)]] {
+        assert_eq!((crowded(&two, &corner), crowded(&three, &corner)), (0, 3));
+    }
     assert_eq!(two.extras(&row(&[1, 1, 0, 1, 0, 1])), [0, 1, 3, 5]);
     let twin = [vec![1, 1, 2, 2, 1, 2], vec![0; 6], vec![1, 1, 2, 2, 1, 2], vec![0; 18]].concat();
     assert_eq!(two.twins(&twin), [(0, 2)]);
     assert!(Rules { unique: false, ..two }.twins(&twin).is_empty());
     assert!(Rules::new(8, 8, 3, false).is_none() && Rules::new(9, 9, 2, false).is_none());
+    assert!(Rules::new(6, 6, 3, false).is_none());
     assert!(Rules::new(6, 6, 1, false).is_none() && Rules::new(6, 6, 0, false).is_none());
 }

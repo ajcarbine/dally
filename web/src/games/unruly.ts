@@ -14,7 +14,7 @@ const COLORS: Record<Count, string[]> = { 2: ["light", "dark"], 3: ["light", "da
 /** Short side first. Long boards turn sideways where the screen is wide. */
 const SIZES: Record<Count, [number, number][]> = {
   2: [[8, 8], [10, 10], [10, 14]],
-  3: [[6, 6], [9, 9], [9, 12]],
+  3: [[9, 9], [9, 12], [12, 12]],
 };
 const LEVELS = ["Easy", "Medium", "Hard"]; // codes from the Rust core
 const WIDE = "(min-width: 760px), (orientation: landscape) and (max-height: 520px)"; // as in unruly.css
@@ -178,8 +178,8 @@ export function mountUnruly(root: HTMLElement): () => void {
   }
 
   function explain({ reason, line }: Hint): string {
-    if (reason === NEIGHBORS) return count === 2 ? "Otherwise three together" : "Touches both other colors";
-    if (reason === FULL) return line < 0 ? "Other colors used up or adjacent" : `Only color left in the ${lineName(line)}`;
+    if (reason === NEIGHBORS) return count === 2 ? "Otherwise three together" : "Otherwise three touching";
+    if (reason === FULL) return line < 0 ? "Other colors used up or blocked" : `Only color left in the ${lineName(line)}`;
     if (reason === NEEDED) return `${LineName(line)} needs it everywhere it fits`;
     if (reason === TWIN) return `Otherwise matches another ${lineName(line)}`;
     return `Otherwise the ${lineName(line)} can't be finished`;
@@ -341,7 +341,7 @@ export function mountUnruly(root: HTMLElement): () => void {
       mark(b, k === pick.size);
     });
     root.querySelectorAll<HTMLElement>("[data-level]").forEach((b, k) => mark(b, k === pick.level));
-    // With three colors, matching lines never come into it.
+    // With three colors, matching lines are always fine.
     newDialog.querySelector("label")!.hidden = pick.colors === 3;
   }
 
