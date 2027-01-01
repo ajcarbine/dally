@@ -6,7 +6,8 @@ use crate::generate::{self, Board, DEEPEST};
 use crate::paint::Paint;
 use dally_rng::Rng;
 
-const SAVE_VERSION: u8 = 4;
+/// Version 4 was one board at a time, with no points.
+const SAVE_VERSION: u8 = 5;
 
 /// Lengths are in bricks' widths. The top is at 0, and down is positive.
 pub const WIDTH: usize = 10;
@@ -20,7 +21,7 @@ pub const ROWS: usize = HIDDEN + DEEPEST;
 pub const CELLS: usize = WIDTH * ROWS;
 /// Rows between the top and the line.
 pub const VIEW: usize = 16;
-/// A brick past this ends the board, unless it can't be broken.
+/// A brick past this ends the game, unless it can't be broken.
 pub const LINE: f64 = VIEW as f64 * ROW;
 /// The paddle's upper side.
 pub const PADDLE_Y: f64 = 11.7;
@@ -61,6 +62,8 @@ pub const DROP: (f64, f64) = (0.42, 0.26);
 pub const MOST_BALLS: usize = 9;
 /// How many can be left, however many are caught.
 const MOST_LEFT: u8 = 9;
+/// For each hit a brick takes, whatever it came from.
+const POINTS: u32 = 10;
 /// Degrees between the balls that one splits into.
 const SPLIT: f64 = 22.0;
 /// Wider paddles add up. Each makes the paddle this much wider, as a share of its
@@ -114,6 +117,21 @@ pub enum Event {
     Bounced(i8),
 }
 
+/// What a game had when its current board began.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
+    /// Boards cleared before this one.
+    cleared: u16,
+    balls: u8,
+    points: u32,
+}
+
+impl Run {
+    fn new(level: u8) -> Self {
+        Run { cleared: 0, balls: LEVELS[level as usize].balls, points: 0 }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Ball {
     x: f64,
@@ -158,6 +176,8 @@ enum Target {
 pub struct Game {
     level: u8,
     style: u8,
+    run: Run,
+    points: u32,
     /// Moving bricks are in here too, where they start.
     start: Bricks,
     /// The color of each of those, as a `Paint`. 0 where there's none.
@@ -203,6 +223,13 @@ impl Game {
         Game::new(level, seed)
     }
 
+    /// The next board, once this one is cleared. Balls and points carry over.
+    pub fn next(&self, seed: u64) -> Self {
+        let run = Run { cleared: self.run.cleared.saturating_add(1), balls: self.balls, points: self.points };
+        let next = self.another(self.level, seed);
+        Game { run, balls: run.balls, points: run.points, ..next }
+    }
+
     /// The seed decides which bricks hold power-ups. With `None`, none do.
     pub fn with_board(level: u8, board: &Board, seed: Option<u64>) -> Self {
         let level = level.min(LEVELS.len() as u8 - 1);
@@ -212,10 +239,10 @@ impl Game {
             // Not the numbers that made the board.
             fill(&mut start, rules, &mut Rng::new(seed ^ 0x5275_6262_6c65));
         }
-        Game::begin(level, board.style as u8, start, board.paints)
+        Game::begin(level, board.style as u8, start, board.paints, Run::new(level))
     }
 
-    fn begin(level: u8, style: u8, start: Bricks, paints: [u8; CELLS]) -> Self {
+    fn begin(level: u8, style: u8, start: Bricks, paints: [u8; CELLS], run: Run) -> Self {
         let mut bricks = start;
         let mut movers = Vec::new();
         for (cell, slot) in bricks.iter_mut().enumerate() {
@@ -227,6 +254,8 @@ impl Game {
         Game {
             level,
             style,
+            run,
+            points: run.points,
             start,
             paints,
             bricks,
@@ -236,7 +265,7 @@ impl Game {
             flying: Vec::new(),
             drops: Vec::new(),
             dropped: 0,
-            balls: LEVELS[level as usize].balls,
+            balls: run.balls,
             bounces: 0,
             since: APART,
             lowered: 0,
@@ -246,9 +275,9 @@ impl Game {
         }
     }
 
-    /// The same board from the start.
+    /// The same board from the start, with the balls and points it began with.
     pub fn restart(&mut self) {
-        *self = Game::begin(self.level, self.style, self.start, self.paints);
+        *self = Game::begin(self.level, self.style, self.start, self.paints, self.run);
     }
 
     fn rules(&self) -> &'static Level {
@@ -284,6 +313,13 @@ impl Game {
     /// Balls left. However many are in play, they count as one.
     pub fn balls(&self) -> u8 {
         self.balls
+    }
+    pub fn points(&self) -> u32 {
+        self.points
+    }
+    /// Boards cleared before this one.
+    pub fn cleared(&self) -> u16 {
+        self.run.cleared
     }
     /// Rows the bricks have come down.
     pub fn lowered(&self) -> usize {
@@ -351,7 +387,7 @@ impl Game {
     }
     /// Something has happened that a new board would lose.
     pub fn started(&self) -> bool {
-        *self != Game::begin(self.level, self.style, self.start, self.paints)
+        *self != Game::begin(self.level, self.style, self.start, self.paints, self.run)
     }
 
     /// Put the middle of the paddle here, or as near as it can go. It can slide
@@ -460,7 +496,7 @@ impl Game {
     }
 
     /// Bricks that can't be broken fall apart at the line. Nobody could have kept
-    /// them from getting there, so they don't end the board.
+    /// them from getting there, so they don't end the game.
     fn shed(&mut self, events: &mut Vec<Event>) {
         for cell in self.past_line() * WIDTH..CELLS {
             if self.bricks[cell].take_if(|b| b.kind == Kind::Solid).is_some() {
@@ -600,6 +636,9 @@ impl Game {
             };
             let Some(brick) = *slot else { continue };
             *slot = brick.hit();
+            if brick.kind != Kind::Solid {
+                self.points = self.points.saturating_add(POINTS);
+            }
             events.push(match target {
                 Target::Cell(c) => Event::Hit(c, *slot),
                 Target::Mover(m) => Event::HitMover(m, *slot),
@@ -741,6 +780,9 @@ impl Game {
     pub fn save(&self) -> Vec<u8> {
         let mut out = vec![SAVE_VERSION, self.level, self.style, self.balls, self.bounces, self.lowered, self.dropped];
         out.extend([self.movers.len(), self.flying.len(), self.drops.len()].map(|n| n as u8));
+        out.extend(self.run.cleared.to_le_bytes());
+        out.push(self.run.balls);
+        out.extend([self.run.points, self.points].iter().flat_map(|n| n.to_le_bytes()));
         out.extend(self.start.map(Brick::pack));
         out.extend(self.paints);
         out.extend(self.bricks.map(Brick::pack));
@@ -760,12 +802,23 @@ impl Game {
         let mut r = Reader(data);
         let [version, level, style, balls, bounces, lowered, dropped, movers, flying, drops] = r.bytes()?;
         let rules = LEVELS.get(level as usize)?;
-        if version != SAVE_VERSION
+        if !(4..=SAVE_VERSION).contains(&version)
             || balls > MOST_LEFT
             || (bounces > 0 && bounces >= rules.patience)
             || lowered as usize > HIDDEN + VIEW
             || flying as usize > MOST_BALLS
         {
+            return None;
+        }
+        let (run, points) = if version == 4 {
+            (Run::new(level), 0)
+        } else {
+            let cleared = u16::from_le_bytes(r.bytes()?);
+            let [balls] = r.bytes()?;
+            let [before, now] = [r.bytes()?, r.bytes()?].map(u32::from_le_bytes);
+            (Run { cleared, balls, points: before }, now)
+        };
+        if !(1..=MOST_LEFT).contains(&run.balls) || points < run.points {
             return None;
         }
         let start = r.bricks()?;
@@ -774,13 +827,13 @@ impl Game {
             return None;
         }
         let bricks = r.bricks()?;
-        let fresh = Game::begin(level, style, start, paints);
+        let fresh = Game::begin(level, style, start, paints, run);
         // Bricks only ever lose hits.
         let worn = |now: Option<Brick>, was: Option<Brick>| now.is_none_or(|n| was.is_some_and(|w| n.worn_from(w)));
         if fresh.solved() || movers as usize != fresh.movers.len() || !bricks.iter().zip(&fresh.bricks).all(|(&n, &w)| worn(n, w)) {
             return None;
         }
-        let mut game = Game { balls, bounces, lowered, dropped, bricks, ..fresh };
+        let mut game = Game { balls, points, bounces, lowered, dropped, bricks, ..fresh };
         for m in &mut game.movers {
             let [brick, row] = r.bytes()?;
             let brick = Brick::unpack(brick)?;

@@ -27,8 +27,8 @@
 
 /* ---------- Layout ---------- */
 /* Narrow: board above, buttons below. */
-.rb-play { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
-.rb-stage { container-type: size; display: grid; place-items: center; min-height: 0; touch-action: none; }
+.rb-play { --status: 30px; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.rb-stage { container-type: size; display: grid; justify-items: center; align-content: center; min-height: 0; touch-action: none; }
 .rb-panel { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
 .rb-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .rb-tools .btn { flex-direction: column; gap: 3px; height: 56px; min-width: 0; padding: 0; font-size: 12px; }
@@ -36,24 +36,24 @@
 /* Phones have a pad for the thumb instead, which takes the room the board leaves. Pause goes
    at the top, and the rest in Options. */
 @media (pointer: coarse) {
-  .rb-play { grid-template-rows: minmax(0, calc((100vw - 16px) * 1.32)) minmax(160px, 1fr); }
+  .rb-play { grid-template-rows: minmax(0, calc((100vw - 16px) * 1.32 + var(--status))) minmax(160px, 1fr); }
   /* Clear of the swipe at the bottom of the screen, and the ones at its sides. */
   .rb-panel { padding: 0 8px 12px; }
   .rb-tools { display: none; }
 }
 @media (max-width: 520px) {
-  .rb-stage { margin-inline: -8px; place-items: end center; }
+  .rb-stage { margin-inline: -8px; align-content: end; }
 }
 
 /* Wide: panel beside the board. */
 @media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
   .rb-play {
     --panel: 260px;
-    --stage: minmax(0, min(620px, (100dvh - 78px) * 0.757));
+    --stage: minmax(0, min(620px, (100dvh - 78px - var(--status)) * 0.757));
     grid-template: minmax(0, 1fr) / var(--stage) var(--panel);
     justify-content: center; align-items: center; gap: 24px;
   }
-  .rb-stage { height: 100%; place-items: center; margin-inline: 0; }
+  .rb-stage { height: 100%; align-content: center; margin-inline: 0; }
   .rubble.left .rb-play { grid-template-columns: var(--panel) var(--stage); }
   .rubble.left .rb-panel { order: -1; }
   .rubble .message { min-height: 112px; flex-direction: column; align-items: stretch; justify-content: flex-end; }
@@ -69,9 +69,14 @@
 /* ---------- Board ---------- */
 /* 10cqw is the width of a brick. What moves is only ever transformed, so nothing is
    laid out or painted again while the ball is in motion. */
+.rb-board, .rb-status { width: min(100cqw, (100cqh - var(--status)) * 10 / 13.2); }
+.rb-status { display: flex; justify-content: space-between; align-items: baseline; height: var(--status); padding: 0 6px; line-height: 26px; font-variant-numeric: tabular-nums; }
+.rb-status p { margin: 0; }
+.rb-points { font-size: 18px; font-weight: 750; }
+.rb-points small { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.rb-number { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .rb-board {
-  position: relative; container-type: inline-size; overflow: hidden;
-  width: min(100cqw, 100cqh * 10 / 13.2); aspect-ratio: 10 / 13.2;
+  position: relative; container-type: inline-size; overflow: hidden; aspect-ratio: 10 / 13.2;
   border-radius: 12px; background: var(--open);
 }
 .rb-board::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--rb-line); pointer-events: none; }
@@ -185,4 +190,15 @@
 .rb-veil { position: absolute; inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--open) 55%, transparent); }
 .rb-board.paused .rb-veil { display: grid; }
 .rb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--ink); color: var(--open); }
+/* How the game ended, clear of the line and of the bricks nearest the top. */
+.rb-over { position: absolute; display: none; left: 20cqw; right: 20cqw; top: 46cqw; padding: 20px; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); text-align: center; }
+.rb-board.over .rb-over { display: block; }
+.rb-over p { margin: 0 0 16px; font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rb-over small { font-size: 15px; font-weight: 650; letter-spacing: 0; color: var(--ink-2); }
+.rb-over .btn { width: 100%; background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+/* A phone on its side has a small board. */
+@container (max-width: 260px) {
+  .rb-over { left: 6cqw; right: 6cqw; top: 36cqw; padding: 12px; }
+  .rb-over p { margin-bottom: 10px; font-size: 24px; }
+}
 .rb-veil svg { width: 55%; height: 55%; }

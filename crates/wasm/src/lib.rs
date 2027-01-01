@@ -925,9 +925,14 @@ impl Rubble {
     pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: rb::Game::new(level, seed(seed_hi, seed_lo)) }
     }
-    /// A new board, in a different style from this one.
+    /// A new game, on a board in a different style from this one.
     pub fn another(&self, level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: self.game.another(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// The next board, once this one is cleared. Balls and points carry over.
+    pub fn next(&self, seed_hi: u32, seed_lo: u32) -> Rubble {
+        Rubble { game: self.game.next(seed(seed_hi, seed_lo)) }
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -968,6 +973,15 @@ impl Rubble {
     #[wasm_bindgen(getter)]
     pub fn balls(&self) -> u8 {
         self.game.balls()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.game.points()
+    }
+    /// Boards cleared before this one.
+    #[wasm_bindgen(getter)]
+    pub fn cleared(&self) -> u16 {
+        self.game.cleared()
     }
     /// Rows the bricks have come down.
     #[wasm_bindgen(getter)]
