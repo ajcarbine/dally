@@ -2,7 +2,7 @@
 //!
 //! The screen says where the paddle is and how much time has passed. Time is
 //! taken in small steps of one size, so a slow screen plays the same game as a
-//! fast one. There's no score.
+//! fast one. Clearing a board leads to another, until the balls run out.
 
 pub mod brick;
 pub mod game;

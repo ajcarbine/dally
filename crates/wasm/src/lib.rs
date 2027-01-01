@@ -925,9 +925,14 @@ impl Rubble {
     pub fn new(level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: rb::Game::new(level, seed(seed_hi, seed_lo)) }
     }
-    /// A new board, in a different style from this one.
+    /// A new game, on a board in a different style from this one.
     pub fn another(&self, level: u8, seed_hi: u32, seed_lo: u32) -> Rubble {
         Rubble { game: self.game.another(level, seed(seed_hi, seed_lo)) }
+    }
+
+    /// The next board, once this one is cleared. Balls and points carry over.
+    pub fn next(&self, seed_hi: u32, seed_lo: u32) -> Rubble {
+        Rubble { game: self.game.next(seed(seed_hi, seed_lo)) }
     }
 
     /// Restore from `save()` output. Returns undefined if the data is bad.
@@ -946,11 +951,12 @@ impl Rubble {
     pub fn solved(&self) -> bool {
         self.game.solved()
     }
-    /// Out of balls, or a brick is past the line.
+    /// Out of balls.
     #[wasm_bindgen(getter)]
     pub fn over(&self) -> bool {
         self.game.over()
     }
+    /// The last ball was lost to a brick past the line.
     #[wasm_bindgen(getter)]
     pub fn crushed(&self) -> bool {
         self.game.crushed()
@@ -968,6 +974,15 @@ impl Rubble {
     #[wasm_bindgen(getter)]
     pub fn balls(&self) -> u8 {
         self.game.balls()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn points(&self) -> u32 {
+        self.game.points()
+    }
+    /// Boards cleared before this one.
+    #[wasm_bindgen(getter)]
+    pub fn cleared(&self) -> u16 {
+        self.game.cleared()
     }
     /// Rows the bricks have come down.
     #[wasm_bindgen(getter)]
@@ -1046,14 +1061,16 @@ impl Rubble {
     }
     /// Let time pass. Returns what happened, in threes: 0, a cell, and what's
     /// left of its brick; 1, a moving brick's place in `movers`, and what's left
-    /// of it; 2, the power-up caught, and 0; or 3, where a ball came down on the
-    /// paddle, from 0 at the left end to 200 at the right, and 0.
+    /// of it; 2, the power-up caught, and 0; 3, where a ball came down on the
+    /// paddle, from 0 at the left end to 200 at the right, and 0; or 4, 0, and 0
+    /// when a brick went past the line.
     pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
         let numbers = |e| match e {
             rb::Event::Hit(cell, left) => [0, cell as u8, rb::Brick::pack(left)],
             rb::Event::HitMover(i, left) => [1, i as u8, rb::Brick::pack(left)],
             rb::Event::Caught(power) => [2, power as u8, 0],
             rb::Event::Bounced(spot) => [3, (spot + 100) as u8, 0],
+            rb::Event::Crushed => [4, 0, 0],
         };
         self.game.advance(seconds).into_iter().flat_map(numbers).collect()
     }

@@ -6,7 +6,7 @@ import { play } from "../sound";
 import { bindOptions, loadOptions, messageHtml, messageStrip, optionsHtml, store } from "../ui";
 import { randomSeed, Rubble } from "../wasm";
 
-// No timer, score, or record of past boards: only the one in play is saved.
+// No timer, and no record of past games: only the one in play is saved, with its points.
 
 const LEVELS = ["Easy", "Medium", "Hard"];
 const SAVE_KEY = "dally.rubble.v1";
@@ -118,14 +118,14 @@ const KEYS = [
   ["← / →", "Aim, then move"],
   ["Shift+← / →", "Aim or move finely"],
   ["Space", "Launch, pause, or resume"],
-  ["N", "New board"],
+  ["N", "New game"],
   ["Esc", "Pause"],
 ];
 
 /** What phones have in Options instead of as buttons. */
 const PHONE_ACTIONS = `
-  <button class="btn phone" data-act="restart">Start over</button>
-  <button class="btn phone" data-act="new">New board</button>`;
+  <button class="btn phone" data-act="restart">Restart board</button>
+  <button class="btn phone" data-act="new">New game</button>`;
 
 /** A length in bricks' widths, as CSS. */
 const u = (n: number) => `${n * 10}cqw`;
@@ -139,8 +139,8 @@ export function mountRubble(root: HTMLElement): () => void {
       <div class="topbar">
         <button class="btn ghost" data-act="home" aria-label="Back to games">${icons.back}</button>
         <h1>Rubble</h1>
-        <div class="segmented" role="group" aria-label="New board by level">
-          ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} board">${name}</button>`).join("")}
+        <div class="segmented" role="group" aria-label="New game by level">
+          ${LEVELS.map((name, i) => `<button data-level="${i}" title="New ${name.toLowerCase()} game">${name}</button>`).join("")}
         </div>
         <button class="btn ghost phone" data-act="pause"></button>
         <button class="btn ghost" data-act="options" aria-label="Options" title="Options">${icons.options}</button>
@@ -148,6 +148,7 @@ export function mountRubble(root: HTMLElement): () => void {
       </div>
       <div class="rb-play">
         <div class="rb-stage">
+          <div class="rb-status"><p class="rb-points"></p><p class="rb-number"></p></div>
           <div class="rb-board" role="application" tabindex="0" aria-label="Rubble board">
             <div class="rb-field">
               <div class="rb-line" style="top:${u(LINE)}"></div>
@@ -163,14 +164,15 @@ export function mountRubble(root: HTMLElement): () => void {
               <div class="rb-balls">${`<div class="rb-ball" hidden><i></i></div>`.repeat(MOST_BALLS)}</div>
             </div>
             <div class="rb-veil"><span>${icons.play}</span></div>
+            <div class="rb-over"><p></p><button class="btn" data-act="new">Play again</button></div>
           </div>
         </div>
         <div class="rb-panel">
           ${messageHtml}
           <div class="rb-tools">
             ${tool("pause", icons.pause, "Pause", "Space")}
-            ${tool("restart", icons.restart, "Start over")}
-            ${tool("new", icons.refresh, "New", "N")}
+            ${tool("restart", icons.restart, "Restart board")}
+            ${tool("new", icons.refresh, "New game", "N")}
           </div>
           <div class="pad" aria-hidden="true"></div>
         </div>
@@ -188,6 +190,7 @@ export function mountRubble(root: HTMLElement): () => void {
     ".rb-top", ".rb-bricks", ".rb-spares", ".rb-bits", ".rb-aim", ".rb-paddle",
   ].map((sel) => $(sel));
   const ballEls = [...root.querySelectorAll<HTMLElement>(".rb-ball")];
+  const pointsEl = $(".rb-points");
   const wideEl = $(".rb-effects > span");
   const wideBars = [...wideEl.querySelectorAll<HTMLElement>("b")];
   const say = messageStrip(root);
@@ -308,8 +311,16 @@ export function mountRubble(root: HTMLElement): () => void {
 
   const move = (el: HTMLElement, x: number, y: number, more = "") => (el.style.transform = `translate(${u(x)}, ${u(y)})${more}`);
 
-  /** Only what moves, so it can run every frame. */
+  /** As last put on the screen. */
+  let shown = -1;
+  const pointsHtml = () => `${game.points.toLocaleString()} <small>points</small>`;
+
+  /** Only what changes as the ball moves, so it can run every frame. */
   function place() {
+    if (game.points !== shown) {
+      shown = game.points;
+      pointsEl.innerHTML = pointsHtml();
+    }
     move(wall, 0, game.depth);
     move(paddleEl, game.paddle - game.width / 2, PADDLE_Y);
     paddleEl.style.width = u(game.width);
@@ -362,7 +373,10 @@ export function mountRubble(root: HTMLElement): () => void {
     const over = done();
     boardEl.classList.toggle("done", over);
     boardEl.classList.toggle("solved", game.solved);
+    boardEl.classList.toggle("over", game.over);
     boardEl.classList.toggle("crushed", game.crushed);
+    $(".rb-number").textContent = `Board ${game.cleared + 1}`;
+    $(".rb-over p").innerHTML = pointsHtml();
     boardEl.classList.toggle("live", live());
     boardEl.classList.toggle("paused", paused);
     pad.classList.toggle("off", over);
@@ -389,8 +403,8 @@ export function mountRubble(root: HTMLElement): () => void {
 
   /** What to say about the board as it now is. */
   function report() {
-    if (game.solved) say("Cleared!", { label: "New board", run: () => newGame() });
-    else if (game.over) say(game.crushed ? "Over the line" : "Out of balls", { label: "Try again", run: restart });
+    if (game.solved) say("Cleared!", { label: "Next board", run: nextBoard });
+    else if (game.over) say(game.crushed ? "Over the line" : "Out of balls");
     else say("");
   }
 
@@ -419,26 +433,30 @@ export function mountRubble(root: HTMLElement): () => void {
     show();
   }
 
-  /** There's no undo, so make it easy to go back after leaving a board by accident. */
+  /** There's no undo, so make it easy to go back after leaving a game by accident. */
   function leave(change: () => void, news: string) {
-    const previous = game.started && !done() ? game.save() : null;
+    const previous = (game.started || game.cleared) && !game.over ? game.save() : null;
     change();
     announce(news);
     if (!previous) return;
     say("", {
-      label: "Restore last board",
+      label: "Restore last game",
       run: () => {
         const old = Rubble.load(previous);
         if (old) open(old);
       },
     });
   }
-  const newGame = (level = game.level) => leave(() => open(game.another(level, ...randomSeed())), "New board");
+  const newGame = (level = game.level) => leave(() => open(game.another(level, ...randomSeed())), "New game");
+  function nextBoard() {
+    open(game.next(...randomSeed()));
+    announce(`Board ${game.cleared + 1}. ${game.balls} ${game.balls === 1 ? "ball" : "balls"}`);
+  }
   const restart = () =>
     leave(() => {
       game.restart();
       show();
-    }, "Started over");
+    }, "Board restarted");
 
   /* ---------- Time ---------- */
   let frameId = 0;
@@ -464,16 +482,18 @@ export function mountRubble(root: HTMLElement): () => void {
     else if (way && !game.flying) turn((aim ?? 0) + way * (fine ? KEY_TURN_FINE : KEY_TURN) * seconds);
     if (live()) {
       if (froze) resumedAt = now;
-      const { lowered, bounces, paddle, width } = game;
+      const { lowered, bounces, depth, paddle, width } = game;
+      let crushed = false;
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
       for (let i = 0; i < events.length; i += 3) {
         const [what, which, left] = events.subarray(i, i + 3);
         if (what === 3) play("paddle", bounce(which));
         else if (what === 2) caught(which, width);
+        else if (what === 4) crushed = true;
         else hit(what ? movers : bricks, which, left);
       }
-      if (!game.flying) stopped(paddle);
+      if (!game.flying) stopped(paddle, crushed ? depth : null);
       else if (game.bounces !== bounces) drawTop();
       if (game.lowered > lowered && !done()) announce("The bricks came down");
       if (now - savedAt > SAVE_EVERY) persist();
@@ -502,15 +522,22 @@ export function mountRubble(root: HTMLElement): () => void {
   }
   let naming = 0;
 
-  /** The ball was lost, or the board is finished. `from` is where the paddle was. */
-  function stopped(from: number) {
+  /** The ball was lost, or the board is finished. `from` is where the paddle was. If a brick went
+      past the line, `depth` is how far down they all were. */
+  function stopped(from: number, depth: number | null) {
     // Whatever was steering has to be let go and pressed again, so it doesn't aim or launch.
     press = null;
     held.clear();
     aim = 0;
     report();
     play(game.solved ? "win" : "lost");
+    if (game.over) announce(`Game over. ${game.points.toLocaleString()} points`);
     if (!done()) {
+      if (depth !== null) {
+        say("Over the line");
+        const at = (y: number) => ({ transform: `translate(0, ${u(y)})` });
+        if (!reducedMotion()) wall.animate([at(depth), at(game.depth)], { duration: 450, easing: "ease-in-out" });
+      }
       announce(`Ball lost. ${game.balls} left`);
       if (!reducedMotion()) {
         const at = (x: number) => ({ transform: `translate(${u(x - game.width / 2)}, ${u(PADDLE_Y)})` });
@@ -574,6 +601,7 @@ export function mountRubble(root: HTMLElement): () => void {
   }
 
   function onDown(this: HTMLElement, e: PointerEvent) {
+    if ((e.target as Element).closest("button")) return;
     if (press || e.button !== 0 || !e.isPrimary) return;
     this.setPointerCapture(e.pointerId);
     press = { id: e.pointerId, x: e.clientX, onPad: this === pad, aim: aim ?? 0 };
@@ -611,7 +639,7 @@ export function mountRubble(root: HTMLElement): () => void {
   }
 
   // Clicking controls shouldn't take focus: Space would then press the button again.
-  for (const el of [$(".topbar"), $(".rb-panel")]) el.addEventListener("mousedown", (e) => e.preventDefault());
+  for (const el of [$(".topbar"), $(".rb-panel"), $(".rb-over")]) el.addEventListener("mousedown", (e) => e.preventDefault());
 
   // On the screen, not `root`, which outlives it.
   screen.addEventListener("click", (e) => {
@@ -661,7 +689,8 @@ export function mountRubble(root: HTMLElement): () => void {
       case "Enter":
         if (paused) resume();
         else if (game.flying) pause();
-        else if (game.over) restart();
+        else if (game.over) newGame();
+        else if (game.solved) nextBoard();
         else launch();
         break;
       case "n": newGame(); break;
@@ -700,7 +729,7 @@ export function mountRubble(root: HTMLElement): () => void {
   }
   const saved = restore();
   if (saved?.solved) {
-    open(saved.another(saved.level, ...randomSeed()));
+    open(saved.next(...randomSeed()));
     saved.free();
   } else {
     open(saved ?? new Rubble(0, ...randomSeed()));
