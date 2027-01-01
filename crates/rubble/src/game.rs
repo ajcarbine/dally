@@ -21,7 +21,7 @@ pub const ROWS: usize = HIDDEN + DEEPEST;
 pub const CELLS: usize = WIDTH * ROWS;
 /// Rows between the top and the line.
 pub const VIEW: usize = 16;
-/// A brick past this costs a ball, unless it can't be broken.
+/// A brick past this ends the game, unless it can't be broken.
 pub const LINE: f64 = VIEW as f64 * ROW;
 /// The paddle's upper side.
 pub const PADDLE_Y: f64 = 11.7;
@@ -115,8 +115,6 @@ pub enum Event {
     /// A ball came down on the paddle, and went back up. This is where it hit,
     /// from -100 at the left end to 100 at the right.
     Bounced(i8),
-    /// A brick went past the line.
-    Crushed,
 }
 
 /// What a game had when its current board began.
@@ -375,14 +373,13 @@ impl Game {
         let sliding = self.movers.iter().filter(|m| m.brick.is_some()).map(|m| m.row as usize).max();
         still.max(sliding)
     }
-    /// A brick is past the line. They go back up if there's a ball left, so this is
-    /// only ever how the game ended.
+    /// A brick is past the line.
     pub fn crushed(&self) -> bool {
         self.lowest().is_some_and(|row| row >= self.past_line())
     }
-    /// Out of balls.
+    /// Lost: out of balls, or a brick is past the line.
     pub fn over(&self) -> bool {
-        self.balls == 0
+        self.balls == 0 || self.crushed()
     }
     /// A ball is in motion.
     pub fn flying(&self) -> bool {
@@ -465,29 +462,16 @@ impl Game {
         balls.retain(|b| b.y - RADIUS <= HEIGHT);
         self.fill_in();
         self.shed(events);
-        if self.solved() {
+        if self.solved() || self.crushed() {
             self.rest();
-        } else if self.crushed() {
-            events.push(Event::Crushed);
-            self.lose();
         } else if balls.is_empty() {
-            self.lose();
+            self.balls -= 1;
+            self.rest();
         } else {
             self.flying = balls;
             self.catch(from, events);
             self.wear_off();
         }
-    }
-
-    /// One ball fewer. Bricks past the line go back up to where they started, or as
-    /// near as they can be without leaving the view empty.
-    fn lose(&mut self) {
-        self.balls -= 1;
-        if self.crushed() && !self.over() {
-            (self.lowered, self.bounces) = (0, 0);
-            self.fill_in();
-        }
-        self.rest();
     }
 
     /// Nothing is in motion any more, and nothing caught carries over.
@@ -512,7 +496,7 @@ impl Game {
     }
 
     /// Bricks that can't be broken fall apart at the line. Nobody could have kept
-    /// them from getting there, so they don't cost a ball.
+    /// them from getting there, so they don't end the game.
     fn shed(&mut self, events: &mut Vec<Event>) {
         for cell in self.past_line() * WIDTH..CELLS {
             if self.bricks[cell].take_if(|b| b.kind == Kind::Solid).is_some() {
@@ -886,18 +870,12 @@ impl Game {
             }
             game.drops.push(Drop { id, power: Power::from(power)?, x, y });
         }
-        if !r.0.is_empty() || (game.flying() && (game.over() || game.solved() || game.crushed())) {
+        if !r.0.is_empty() || (game.flying() && (game.over() || game.solved())) {
             return None;
         }
         if game.flying() {
             game.steer(goal);
             game.paddle = game.goal;
-        } else if game.crushed() && !game.over() {
-            if version == SAVE_VERSION {
-                return None;
-            }
-            // This used to end the board, whatever balls were left.
-            game.lose();
         } else {
             game.rest();
         }

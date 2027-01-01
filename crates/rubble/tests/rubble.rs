@@ -511,26 +511,20 @@ fn about_to_be_crushed(level: u8, balls: u8) -> Vec<u8> {
     save
 }
 
-/// A brick past the line costs a ball, and they all go back up. With no ball
-/// left, they stay, to show how the game ended.
+/// A brick past the line ends the game, whatever balls are left.
 #[test]
-fn bricks_past_the_line_cost_a_ball() {
+fn bricks_past_the_line_end_the_game() {
     for level in [1, 2] {
         for balls in [1, 2, 9] {
             let mut g = Game::load(&about_to_be_crushed(level, balls)).expect("a good save");
             while g.flying() {
+                assert!(!g.over());
                 g.steer(ball(&g).0 + 0.5);
-                let crushed = g.advance(1.0 / 240.0 + 1e-9).contains(&Event::Crushed);
-                assert_eq!(crushed, !g.flying(), "level {level}, {balls} balls");
+                g.advance(1.0 / 240.0 + 1e-9);
             }
-            assert_eq!((g.balls(), g.over(), g.crushed()), (balls - 1, balls == 1, balls == 1));
-            assert_eq!(Game::load(&g.save()), Some(g.clone()));
-            if balls == 1 {
-                assert!(!g.launch(0.0));
-            } else {
-                assert_eq!((g.lowered(), g.bounces().0, g.depth()), (0, 0, 0.0));
-                assert!(g.launch(0.0));
-            }
+            assert!(g.over() && g.crushed() && !g.solved() && !g.launch(0.0));
+            assert_eq!(g.balls(), balls);
+            assert_eq!(Game::load(&g.save()), Some(g));
         }
     }
 }
@@ -617,16 +611,6 @@ fn reads_saves_from_before_there_were_points() {
     let (x, y) = ball(&g);
     assert!((x - 4.838843762198712).hypot(y - 11.134052943010266) < 1e-9);
     assert!(Game::load(&old[..old.len() - 1]).is_none());
-
-    // A board that ended at the line, with balls left. Now it only costs one.
-    let mut save = about_to_be_crushed(1, 3);
-    (save[0], save[5], save[8]) = (4, (VIEW - 8) as u8, 0);
-    save.drain(10..HEAD);
-    let moving = save.len() - 8 * 4;
-    save.truncate(moving);
-    save.remove(moving - 8 * 4 - 1); // what the ball last hit
-    let g = Game::load(&save).expect("a good save");
-    assert_eq!((g.balls(), g.lowered(), g.crushed(), g.over()), (2, 0, false, false));
 }
 
 #[test]
@@ -1052,9 +1036,9 @@ fn hidden_rows_come_into_view() {
     }
 }
 
-/// Bricks that can't be broken don't cost a ball. They fall apart.
+/// Bricks that can't be broken don't end the game. They fall apart.
 #[test]
-fn solid_bricks_dont_cost_a_ball() {
+fn solid_bricks_dont_end_the_game() {
     let mut save = board(1, &["", "1.........", "", "", "", "", "", "", "....##...."], &[], 1.5).save();
     // One bounce short of going past the line.
     (save[4], save[5]) = (5, (VIEW - 9) as u8);

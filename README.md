@@ -258,9 +258,9 @@ A bubble shooter played in turns. Shoot a bubble at the ones hanging from the ce
 
 ## Rubble
 
-A brick breaker. Move the paddle to keep the ball up, and break every brick. Each board you clear leads to another, until you run out of balls. It's played in real time, like Corral.
+A brick breaker. Move the paddle to keep the ball up, and break every brick. Each board you clear leads to another, until you run out of balls or a brick gets past the line. It's played in real time, like Corral.
 
-- **A game.** The balls you have left and your points carry over to the next board. When you lose the last ball, the game is over, and it shows your points.
+- **A game.** The balls you have left and your points carry over to the next board. When the game is over, it shows your points.
 - **Points.** Every hit a brick takes is worth 10, whether it's from a ball or a burst.
 
 - **Levels.** Harder levels have a faster ball, a narrower paddle, and fewer balls.
@@ -275,7 +275,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. Eac
   - Up to four more rows start out of sight above the top. The next one shows through it, so you can tell when more are coming. They count toward clearing the board.
   - On Medium and Hard, marks on the top fill with each bounce off the paddle, and turn red when the next one brings the bricks down a row. With several balls in play, only one bounce every second and a half counts, so more balls don't bring them down faster. They also come down by themselves when only the top few rows have any left.
   - On Easy, they only come down to where the lowest ones started, so they never reach the line.
-  - A brick pushed past the line costs a ball, and the bricks go back up to where they started. Striped bricks fall apart there instead.
+  - A brick pushed past the line ends the game, whatever balls are left, and so does losing the last ball. Striped bricks fall apart there instead.
   - Bricks push a ball that's in their way. When they go back up, they wait for any ball that wouldn't have room above them.
 - **Bricks.** A number is how many hits a brick still takes. One without a number takes one. A brick that takes two has an inner outline, and one that takes three has a heavy one, so you can tell without color. Color only makes the board look good. Some do more:
   - A spark bursts when it breaks, and hits every brick around it once. One burst can set off another.

@@ -951,12 +951,11 @@ impl Rubble {
     pub fn solved(&self) -> bool {
         self.game.solved()
     }
-    /// Out of balls.
+    /// Out of balls, or a brick is past the line.
     #[wasm_bindgen(getter)]
     pub fn over(&self) -> bool {
         self.game.over()
     }
-    /// The last ball was lost to a brick past the line.
     #[wasm_bindgen(getter)]
     pub fn crushed(&self) -> bool {
         self.game.crushed()
@@ -1061,16 +1060,14 @@ impl Rubble {
     }
     /// Let time pass. Returns what happened, in threes: 0, a cell, and what's
     /// left of its brick; 1, a moving brick's place in `movers`, and what's left
-    /// of it; 2, the power-up caught, and 0; 3, where a ball came down on the
-    /// paddle, from 0 at the left end to 200 at the right, and 0; or 4, 0, and 0
-    /// when a brick went past the line.
+    /// of it; 2, the power-up caught, and 0; or 3, where a ball came down on the
+    /// paddle, from 0 at the left end to 200 at the right, and 0.
     pub fn advance(&mut self, seconds: f64) -> Vec<u8> {
         let numbers = |e| match e {
             rb::Event::Hit(cell, left) => [0, cell as u8, rb::Brick::pack(left)],
             rb::Event::HitMover(i, left) => [1, i as u8, rb::Brick::pack(left)],
             rb::Event::Caught(power) => [2, power as u8, 0],
             rb::Event::Bounced(spot) => [3, (spot + 100) as u8, 0],
-            rb::Event::Crushed => [4, 0, 0],
         };
         self.game.advance(seconds).into_iter().flat_map(numbers).collect()
     }

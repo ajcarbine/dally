@@ -482,18 +482,16 @@ export function mountRubble(root: HTMLElement): () => void {
     else if (way && !game.flying) turn((aim ?? 0) + way * (fine ? KEY_TURN_FINE : KEY_TURN) * seconds);
     if (live()) {
       if (froze) resumedAt = now;
-      const { lowered, bounces, depth, paddle, width } = game;
-      let crushed = false;
+      const { lowered, bounces, paddle, width } = game;
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
       for (let i = 0; i < events.length; i += 3) {
         const [what, which, left] = events.subarray(i, i + 3);
         if (what === 3) play("paddle", bounce(which));
         else if (what === 2) caught(which, width);
-        else if (what === 4) crushed = true;
         else hit(what ? movers : bricks, which, left);
       }
-      if (!game.flying) stopped(paddle, crushed ? depth : null);
+      if (!game.flying) stopped(paddle);
       else if (game.bounces !== bounces) drawTop();
       if (game.lowered > lowered && !done()) announce("The bricks came down");
       if (now - savedAt > SAVE_EVERY) persist();
@@ -522,9 +520,8 @@ export function mountRubble(root: HTMLElement): () => void {
   }
   let naming = 0;
 
-  /** The ball was lost, or the board is finished. `from` is where the paddle was. If a brick went
-      past the line, `depth` is how far down they all were. */
-  function stopped(from: number, depth: number | null) {
+  /** The ball was lost, or the board is finished. `from` is where the paddle was. */
+  function stopped(from: number) {
     // Whatever was steering has to be let go and pressed again, so it doesn't aim or launch.
     press = null;
     held.clear();
@@ -533,11 +530,6 @@ export function mountRubble(root: HTMLElement): () => void {
     play(game.solved ? "win" : "lost");
     if (game.over) announce(`Game over. ${game.points.toLocaleString()} points`);
     if (!done()) {
-      if (depth !== null) {
-        say("Over the line");
-        const at = (y: number) => ({ transform: `translate(0, ${u(y)})` });
-        if (!reducedMotion()) wall.animate([at(depth), at(game.depth)], { duration: 450, easing: "ease-in-out" });
-      }
       announce(`Ball lost. ${game.balls} left`);
       if (!reducedMotion()) {
         const at = (x: number) => ({ transform: `translate(${u(x - game.width / 2)}, ${u(PADDLE_Y)})` });
