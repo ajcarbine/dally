@@ -304,7 +304,7 @@ A brick breaker. Move the paddle to keep the ball up, and break every brick. Eac
   - On an upright phone, Pause is at the top, and Restart board and New game are in Options. Everywhere else, they're buttons.
   - Where the ball lands on the paddle decides where it goes: the closer to an end, the wider the angle. The paddle slides partly past the walls, so that works beside them too.
   - All of the paddle is solid. If an end catches the ball from the side, even at the last moment, it knocks it back up.
-  - The small balls in the corner are the ones left after this one.
+  - The small balls in the corner are the ones left after this one. With more than eight, it's one ball and a number.
   - It pauses when you open Options or look away, and picks up in the same place after closing the app. The ball takes a second to get back up to speed, and does the same if the game freezes for a moment.
   - There's no undo or hint. Restart board is always free, and gives back the balls and points you began it with. Restore last game brings back one you left by accident.
   - Options include a slower ball. It starts out on if your device asks for reduced motion, which also leaves out the falling pieces.
@@ -671,7 +671,7 @@ Card games for you and three computer players: West, North, and East. They share
 
 ## Mancala
 
-Pick up all the stones in one of your pits, and drop them one at a time into the pits that follow. Whoever has more stones in their store at the end wins. Mancala is a whole family of games. This is the version most people know from a folding wooden board, also called Kalah. It's in beta until it's been tried on real phones.
+Pick up all the stones in one of your pits, and drop them one at a time into the pits that follow. Whoever has more stones in their store at the end wins. Mancala is a whole family of games. This is the version most people know from a folding wooden board, also called Kalah.
 
 - **Rules.**
   - Stones go counterclockwise, one in each pit and one in your own store as you pass it. The other store is skipped.

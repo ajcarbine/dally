@@ -61,8 +61,6 @@ pub const DROP: (f64, f64) = (0.42, 0.26);
 
 /// How many balls can be in play at once: one, split three times over.
 pub const MOST_BALLS: usize = 27;
-/// How many can be left, however many are caught.
-const MOST_LEFT: u8 = 9;
 /// For each hit a brick takes, whatever it came from.
 const POINTS: u32 = 10;
 /// Each board cleared makes the balls this much faster, as a share of the level's own
@@ -751,7 +749,7 @@ impl Game {
             events.push(Event::Caught(power));
             match power {
                 Power::Wide => self.wide = wide_for(self.widened() + 1),
-                Power::Extra => self.balls = (self.balls + 1).min(MOST_LEFT),
+                Power::Extra => self.balls = self.balls.saturating_add(1),
                 Power::Split => self.split(),
                 Power::Raise => {
                     self.lowered = self.lowered.saturating_sub(1);
@@ -814,7 +812,6 @@ impl Game {
         let [version, level, style, balls, bounces, lowered, dropped, movers, flying, drops] = r.bytes()?;
         let rules = LEVELS.get(level as usize)?;
         if !(4..=SAVE_VERSION).contains(&version)
-            || balls > MOST_LEFT
             || (bounces > 0 && bounces >= rules.patience)
             || lowered as usize > HIDDEN + VIEW
             || flying as usize > MOST_BALLS
@@ -829,7 +826,7 @@ impl Game {
             let [before, now] = [r.bytes()?, r.bytes()?].map(u32::from_le_bytes);
             (Run { cleared, balls, points: before }, now)
         };
-        if !(1..=MOST_LEFT).contains(&run.balls) || points < run.points {
+        if run.balls == 0 || points < run.points {
             return None;
         }
         let start = r.bricks()?;
