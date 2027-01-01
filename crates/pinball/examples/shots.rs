@@ -2,7 +2,8 @@
 //! launch gets, and how a few simulated players do, to judge the feel by numbers.
 //!
 //! `cargo run --release -p dally-pinball --example shots`, and then a table's number:
-//! 0 is the plain one, 1 is the forge, and 2 is the reef.
+//! 0 is the plain one, 1 is the forge, 2 is the reef, and 3 is the kitchen. After that, `aim` leaves out
+//! the players, which take most of the time, and `play` leaves out everything else.
 
 use dally_pinball::{Event, Game, Side, What, FORGE, HEIGHT};
 use dally_rng::Rng;
@@ -27,21 +28,33 @@ fn first_hits(g: &mut Game, seconds: f64) -> (f64, String) {
 
 fn main() {
     let table = std::env::args().nth(1).map_or(FORGE, |n| n.parse().expect("a table's number"));
-    println!("wait ms | from x | angle from straight up | speed | gets up to y | hits");
+    let only = std::env::args().nth(2);
+    if only.as_deref() != Some("play") {
+        aim(table, Side::Left, 2.4);
+        aim(table, Side::Right, 6.8);
+        launches(table);
+    }
+    if only.as_deref() != Some("aim") {
+        players(table);
+    }
+}
+
+fn aim(table: usize, side: Side, from: f64) {
+    println!("\n{side:?}: wait ms | from x | angle from straight up | speed | gets up to y | hits");
     for wait in (470..800).step_by(10) {
         let mut g = Game::new(table, 1);
-        g.flip(Side::Left, true);
+        g.flip(side, true);
         g.advance(0.2);
-        g.place((2.4, 14.3), (0.0, 0.0));
+        g.place((from, 14.3), (0.0, 0.0));
         for _ in 0..3000 {
             g.advance(MS);
         }
-        g.flip(Side::Left, false);
+        g.flip(side, false);
         for _ in 0..wait {
             g.advance(MS);
         }
         let x = g.ball().0;
-        g.flip(Side::Left, true);
+        g.flip(side, true);
         for _ in 0..75 {
             g.advance(MS);
         }
@@ -50,6 +63,9 @@ fn main() {
         println!("{wait:7} | {x:6.2} | {:6.1} | {:5.1} | {top:5.1} | {hits}", vx.atan2(-vy).to_degrees(), vx.hypot(vy));
     }
 
+}
+
+fn launches(table: usize) {
     println!("\npull | gets up to y | hits");
     for pull in 0..=20 {
         let mut g = Game::new(table, 1);
@@ -58,6 +74,9 @@ fn main() {
         println!("{:4.2} | {top:5.1} | {hits}", f64::from(pull) / 20.0);
     }
 
+}
+
+fn players(table: usize) {
     let players = [("no flipping", 0), ("flips when it's close", 1), ("now and then late", 2), ("catches it, then shoots", 3)];
     let runs: Vec<_> = players.into_iter().map(|p| (p.0, (0..WORKERS).map(|w| thread::spawn(move || play(table, p.1, w))).collect::<Vec<_>>())).collect();
     for (name, workers) in runs {
@@ -82,9 +101,9 @@ fn main() {
     }
 }
 
-const ALL: [What; 21] = [
+const ALL: [What; 24] = [
     What::Bumper, What::Sling, What::Light, What::Hot, What::Drop, What::Bank, What::Spin, What::Lane, What::Roll, What::Set,
-    What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled, What::Splash,
+    What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled, What::Splash, What::Chop, What::Chopped, What::Cleared,
 ];
 const WORKERS: u64 = 3;
 const GAMES: u64 = 25;

@@ -1,6 +1,6 @@
 use dally_pinball::game::{FLIPPER_LENGTH, FLIPPER_REST};
 use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES, TIDE_OUT};
-use dally_pinball::{Event, Game, Goal, Side, Table, What, FORGE, HEIGHT, PLAIN, RADIUS, REEF, THICK, WIDTH};
+use dally_pinball::{Event, Game, Goal, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -41,12 +41,16 @@ fn reads_tables() {
     assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 8, 2));
     assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
     assert!(t.tide.is_some() && Table::all()[FORGE].tide.is_none());
+    let t = &Table::all()[KITCHEN];
+    assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 4, 7, 2));
+    assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
+    assert_eq!(t.vegs.len(), 3);
     let needed = "flipper 2 15\nlaunch 9 15\n";
     assert!(Table::parse(needed).is_some());
     for bad in ["", "flipper 2 15", "wall 1 2 3 4", "launch 9 15"] {
         assert!(Table::parse(bad).is_none(), "{bad:?}");
     }
-    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5"] {
+    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5", "veg 1 2 3", "veg 1 2 0 3", "job chop 1"] {
         assert!(Table::parse(&format!("{needed}{bad}")).is_none(), "{bad:?}");
     }
     let t = Table::parse(&format!("middle 4\n{needed}both arc 1 5 1 90 180")).unwrap();
@@ -96,7 +100,7 @@ fn a_harder_pull_goes_further() {
     // Any pull from a quarter up gets out.
     for pull in 5..=20 {
         for seed in 0..20 {
-            for table in [PLAIN, FORGE, REEF] {
+            for table in [PLAIN, FORGE, REEF, KITCHEN] {
                 let mut g = Game::new(table, seed);
                 g.launch(pull as f64 / 20.0);
                 let out = (0..2000).any(|_| {
@@ -278,6 +282,9 @@ fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
         (What::Lane, t.lanes.len()),
         // With a tide, it takes luck to be there while it's in, so that has a test of its own.
         (What::Blown, if t.tide.is_some() { 0 } else { t.bellows.len() }),
+        (What::Chop, t.vegs.len() * PIECES),
+        (What::Chopped, t.vegs.len()),
+        (What::Cleared, t.vegs.len().min(1)),
         (What::Splash, if t.tide.is_some() { 2 } else { 0 }),
     ];
     // Whichever of a bank goes down last counts for the bank instead.
@@ -310,6 +317,12 @@ fn nothing_goes_through_or_gets_stuck_in_the_forge_in_more_games() {
 fn nothing_goes_through_or_gets_stuck_on_the_reef() {
     // All together, since a ball seldom gets to the lanes on the outside.
     soak_all(REEF, 0..24);
+}
+
+#[test]
+fn nothing_goes_through_or_gets_stuck_in_the_kitchen() {
+    // All together, as on the reef.
+    soak_all(KITCHEN, 0..24);
 }
 
 /// Bounce the ball straight into a light until it counts.
@@ -435,10 +448,10 @@ fn clear(g: &mut Game, bank: usize) -> Vec<Event> {
     let all: Vec<usize> = (0..g.table().drops.len()).filter(|&i| g.table().drops[i].bank == bank).collect();
     all.into_iter().flat_map(|i| shoot_drop(g, i)).collect()
 }
-/// Keep the ball still somewhere dry for this long.
+/// Keep the ball still, out of the way of everything, for this long.
 fn hover(g: &mut Game, seconds: f64) {
     for _ in 0..(seconds / MS).round() as usize {
-        g.place((4.6, 10.0), (0.0, 0.0));
+        g.place((4.6, 11.0), (0.0, 0.0));
         g.advance(MS);
     }
 }
@@ -535,6 +548,90 @@ fn the_tide_lifts_a_ball_back_up_the_outside_lanes() {
     }
 }
 
+/// Roll the ball gently onto the first piece that's left of a vegetable, from above.
+fn chop(g: &mut Game, veg: usize) -> Vec<Event> {
+    hover(g, 0.15);
+    let on = g.pieces().nth(veg).unwrap();
+    let v = g.table().vegs[veg];
+    let (x, y) = v.middle((0..PIECES).find(|&i| on >> i & 1 == 1).expect("there's some left"));
+    let (sin, cos) = v.turn.to_radians().sin_cos();
+    let away = v.r + RADIUS + 0.01;
+    g.place((x + sin * away, y - cos * away), (-sin * 2.0, cos * 2.0));
+    (0..30).flat_map(|_| g.advance(MS)).collect()
+}
+
+#[test]
+fn a_vegetable_is_chopped_in_two_and_in_two_again() {
+    let mut g = Game::new(KITCHEN, 1);
+    let bits = |g: &Game| g.pieces().next().unwrap();
+    assert_eq!(bits(&g), 1);
+    for (n, left) in [0b110, 0b11100, 0b1111000, 0b1110000, 0b1100000, 0b1000000, 0].into_iter().enumerate() {
+        let events = chop(&mut g, 0);
+        assert_eq!(events.iter().filter(|e| e.what == What::Chop).map(|e| e.which).collect::<Vec<_>>(), [n]);
+        assert_eq!(has(&events, What::Chopped), left == 0);
+        assert_eq!(bits(&g), left);
+        assert!(g.velocity().0.hypot(g.velocity().1) > 2.0, "it hops off");
+    }
+    // The others are still whole, so there's nothing fresh yet.
+    hover(&mut g, 5.0);
+    assert_eq!(g.pieces().collect::<Vec<_>>(), [0, 1, 1]);
+}
+
+#[test]
+fn the_pieces_of_a_vegetable_lie_where_it_was() {
+    for v in &Table::all()[KITCHEN].vegs {
+        let ends = |i: usize| {
+            let Shape::Line(a, b) = v.line(i) else { panic!() };
+            let (sin, cos) = v.turn.to_radians().sin_cos();
+            [a, b].map(|p| (p.0 - v.at.0) * cos + (p.1 - v.at.1) * sin)
+        };
+        let [from, to] = ends(0);
+        for row in [[1, 2].as_slice(), &[3, 4, 5, 6]] {
+            let all: Vec<[f64; 2]> = row.iter().map(|&i| ends(i)).collect();
+            assert!((all[0][0] - from).abs() < 1e-5 && (all[all.len() - 1][1] - to).abs() < 1e-5);
+            // So one that's just been chopped never has a ball in it, and there's no room for one between them.
+            for two in all.windows(2) {
+                let gap = two[1][0] - two[0][1] - 2.0 * v.r;
+                assert!(gap > 0.05 && gap < RADIUS, "{gap}");
+            }
+        }
+    }
+}
+
+#[test]
+fn chopping_turns_up_the_steam() {
+    let mut g = Game::new(KITCHEN, 1);
+    let full = |g: &Game| g.bellows().map(|b| b.0).collect::<Vec<_>>();
+    let empty = |g: &mut Game| {
+        for x in [0.4, 8.8] {
+            fall_at(g, x);
+        }
+        assert_eq!(full(g), [false, false]);
+    };
+    let all_of = |g: &mut Game, veg: usize| (0..PIECES).flat_map(|_| chop(g, veg)).collect::<Vec<_>>();
+    empty(&mut g);
+    // The spice rack is for the left, and a vegetable is for the right.
+    clear(&mut g, 0);
+    assert_eq!(full(&g), [true, false]);
+    all_of(&mut g, 0);
+    assert_eq!(full(&g), [true, true]);
+    empty(&mut g);
+    all_of(&mut g, 1);
+    assert_eq!(full(&g), [false, true]);
+    // All three are for both, and then there are more.
+    let events = all_of(&mut g, 2);
+    assert!(has(&events, What::Cleared));
+    assert_eq!(full(&g), [true, true]);
+    assert!(g.pieces().all(|on| on == 0));
+    for _ in 0..5000 {
+        g.place((4.6, 9.9), (0.0, 0.0));
+        g.advance(MS);
+    }
+    assert!(g.pieces().all(|on| on == 0), "not under the ball");
+    hover(&mut g, 0.1);
+    assert!(g.pieces().all(|on| on == 1));
+}
+
 /// Straight into a ramp's mouth, and what happens until it's back on the table.
 fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
     let (mouth, way) = g.table().ramps[ramp].at(0.0);
@@ -552,7 +649,7 @@ fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
 
 #[test]
 fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
-    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1)] {
+    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1)] {
         let mut g = Game::new(table, 1);
         let events = ride(&mut g, ramp, 8.0);
         assert!(has(&events, What::Climb) && !has(&events, What::Ramp));
@@ -585,13 +682,13 @@ fn drop_in(g: &mut Game, hole: usize) -> Vec<Event> {
 
 #[test]
 fn holes_hold_the_ball_and_throw_it_out() {
-    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1)] {
+    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1)] {
         let mut g = Game::new(table, 1);
         let events = drop_in(&mut g, hole);
         assert_eq!(events.iter().filter(|e| e.what == What::Caught).count(), 1);
         let from = g.ball();
         wait(&mut g, 0.3);
-        assert!(g.in_hole().is_none() && g.ball().1 > from.1 + 0.5, "it doesn't fall back in");
+        assert!(g.in_hole().is_none() && (g.ball().0 - from.0).hypot(g.ball().1 - from.1) > 0.5, "it doesn't fall back in");
     }
 }
 
@@ -629,7 +726,7 @@ fn flippers_move_the_lights_in_lanes() {
 
 #[test]
 fn jobs_go_step_by_step() {
-    for table in [FORGE, REEF] {
+    for table in [FORGE, REEF, KITCHEN] {
         does_every_job(Game::new(table, 1));
     }
 }
@@ -653,6 +750,13 @@ fn does_every_job(mut g: Game) {
                         let all: Vec<usize> = (0..g.table().drops.len()).filter(|&i| g.table().drops[i].bank == 0).collect();
                         all.into_iter().flat_map(|i| knock_over(&mut g, i)).collect()
                     }
+                    Goal::Chop => {
+                        let veg = g.pieces().position(|on| on != 0);
+                        if veg.is_none() {
+                            hover(&mut g, 4.1);
+                        }
+                        chop(&mut g, veg.unwrap_or(0))
+                    }
                     Goal::Bumper => {
                         let b = g.table().bumpers[0];
                         g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));
@@ -672,7 +776,7 @@ fn does_every_job(mut g: Game) {
 
 #[test]
 fn a_game_ends_with_the_last_ball() {
-    for table in [PLAIN, FORGE, REEF] {
+    for table in [PLAIN, FORGE, REEF, KITCHEN] {
         let mut g = Game::new(table, 1);
         let drain = |g: &mut Game| {
             g.place((4.6, 16.8), (0.0, 5.0));
@@ -733,7 +837,7 @@ fn a_stuck_ball_gets_free() {
 
 #[test]
 fn saves_everything_in_motion() {
-    for table in [PLAIN, FORGE, REEF] {
+    for table in [PLAIN, FORGE, REEF, KITCHEN] {
         saves_all_of(Game::new(table, 9));
     }
 }
@@ -792,7 +896,7 @@ fn reads_saves_from_before_there_were_points() {
 
 #[test]
 fn rejects_damaged_saves() {
-    for table in [FORGE, REEF] {
+    for table in [FORGE, REEF, KITCHEN] {
         let mut g = Game::new(table, 9);
         g.launch(0.6);
         wait(&mut g, 0.8);

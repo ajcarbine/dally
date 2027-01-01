@@ -147,3 +147,83 @@
   --pb-water-2: rgb(20 96 160 / 0.42);
   --pb-foam: #c6f1ff;
 }
+
+/* Sage's: a bright kitchen by day, and by night one lit by its stove. */
+.pb-board.kitchen {
+  --pb-floor: #f9f6ea;
+  --pb-ink: #24331f;
+  --pb-wall: #66785c;
+  --pb-live: #2c8047;
+  --pb-live-rim: #b5dfb8;
+  --pb-live-deep: #1d5a31;
+  --pb-lit: #cf7a00;
+  --pb-rail: #a9693a;
+  --pb-pit: #c49a72;
+  --pb-deep: #6e4627;
+  --pb-cast: #3c4a2c;
+  --pb-dark: 0.25;
+  --pb-edge: #b3c2a8;
+  --pb-near: rgb(255 255 250 / 0.5);
+  --pb-far: rgb(96 104 50 / 0.13);
+  --pb-shade: rgb(52 62 36 / 0.27);
+  --pb-paper-2: #e2e6cf;
+  --pb-paper-3: #b9c5a2;
+  --pb-cloth: rgb(122 158 104 / 0.15);
+  --pb-wood-1: #ecd3a6;
+  --pb-wood-2: #dfbf8a;
+  --pb-wood-3: #b98d56;
+  --pb-steel: #dfe4dc;
+  --pb-steel-2: #a9b5a5;
+  --pb-leaf-1: #dbe5cb;
+  --pb-leaf-2: #c6d6b2;
+  --pb-soil: #cdbb97;
+  --pb-glow-1: #f4cf73;
+  --pb-glow-2: #e9b03f;
+  --pb-flame: #3f8fe0;
+  --pb-flame-2: #8cc4ff;
+  --pb-melon-1: #f2a59b;
+  --pb-melon-2: #f4f0d2;
+  --pb-seed: #5b3327;
+  --pb-unlit: #fbfaf0;
+  --pb-steam: #fff;
+  --pb-steam-edge: #93a68c;
+}
+[data-mode="dark"] .pb-board.kitchen {
+  --pb-floor: #151d14;
+  --pb-ink: #eef5e6;
+  --pb-wall: #87a07c;
+  --pb-live: #58bd75;
+  --pb-live-rim: #c9f0cd;
+  --pb-live-deep: #1f5c34;
+  --pb-lit: #ffc65a;
+  --pb-rail: #c98a58;
+  --pb-pit: #0a0f09;
+  --pb-deep: #020302;
+  --pb-cast: #000;
+  --pb-dark: 0.5;
+  --pb-edge: color-mix(in srgb, var(--pb-wall) 55%, #fff);
+  --pb-near: rgb(190 230 150 / 0.07);
+  --pb-far: rgb(0 0 0 / 0.28);
+  --pb-shade: rgb(0 0 0 / 0.48);
+  --pb-paper-2: #27341f;
+  --pb-paper-3: #42543a;
+  --pb-cloth: rgb(140 190 120 / 0.07);
+  --pb-wood-1: #54402a;
+  --pb-wood-2: #463421;
+  --pb-wood-3: #7d6040;
+  --pb-steel: #26302a;
+  --pb-steel-2: #4b5a4e;
+  --pb-leaf-1: #24331f;
+  --pb-leaf-2: #304429;
+  --pb-soil: #2b2317;
+  --pb-glow-1: #6d521a;
+  --pb-glow-2: #94701f;
+  --pb-flame: #3f8fe0;
+  --pb-flame-2: #8cc4ff;
+  --pb-melon-1: #8f3f3d;
+  --pb-melon-2: #b9c08a;
+  --pb-seed: #1d0f0b;
+  --pb-unlit: #202b1d;
+  --pb-steam: #dfeadb;
+  --pb-steam-edge: #4f6049;
+}

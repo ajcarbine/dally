@@ -9,7 +9,10 @@ export interface Hit {
   hard: number;
   /** Things hit since the ball was last on a flipper. */
   run: number;
-  /** How lit a light is, from 0 to 1, or how many ramps in a row this was, from 1. */
+  /**
+   * How lit a light is, from 0 to 1, or how many ramps in a row this was, from 1. For a chop, the piece: 0 is a
+   * whole vegetable, 1 and 2 are halves, and the rest are slices.
+   */
   high: number;
   /** The ball is under water. */
   under: boolean;
@@ -40,6 +43,9 @@ const BORROWED = {
   blown: "sweep",
   hot: "win",
   splash: undefined,
+  chop: undefined,
+  chopped: undefined,
+  cleared: undefined,
   burning: undefined,
   cooled: undefined,
   returned: "undo",

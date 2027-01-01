@@ -2512,6 +2512,16 @@ impl Pinball {
     pub fn drops(&self) -> Vec<f64> {
         self.game.table().drops.iter().map(|d| d.line).flat_map(|(a, b)| [a.0, a.1, b.0, b.1]).collect()
     }
+    /// What's on the cutting board: each piece of each vegetable, `pieces` to one. The middle of it, half its
+    /// length, half its thickness, and how far it's turned, in degrees clockwise.
+    pub fn vegs(&self) -> Vec<f64> {
+        let each = |v: &pb::Veg| (0..pb::PIECES).flat_map(|i| [v.middle(i).0, v.middle(i).1, v.half(i), v.r, v.turn]).collect::<Vec<_>>();
+        self.game.table().vegs.iter().flat_map(each).collect()
+    }
+    /// 1 for each of those that's there now.
+    pub fn pieces(&self) -> Vec<u8> {
+        self.game.pieces().flat_map(|on| (0..pb::PIECES).map(move |i| on >> i & 1)).collect()
+    }
     /// Where each light in a lane is, and its set.
     pub fn rolls(&self) -> Vec<f64> {
         self.game.table().rolls.iter().flat_map(|r| [r.at.0, r.at.1, r.set as f64]).collect()
@@ -2646,14 +2656,15 @@ impl Pinball {
         self.game.tally().jobs
     }
     /// What to do next: the job's place on the table, the step's place in it, how many times it
-    /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, 2 for a bank of targets, and
-    /// then the holes, in order. Empty if the table has no jobs.
+    /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, 2 for a bank of targets, 3 for
+    /// chopping, and then the holes, in order. Empty if the table has no jobs.
     pub fn task(&self) -> Vec<u32> {
         let goal = |g: pb::Goal| match g {
             pb::Goal::Bumper => 0,
             pb::Goal::Ramp => 1,
             pb::Goal::Bank => 2,
-            pb::Goal::Hole(i) => 3 + i as u32,
+            pb::Goal::Chop => 3,
+            pb::Goal::Hole(i) => 4 + i as u32,
         };
         self.game.task().map_or(Vec::new(), |t| vec![t.job as u32, t.step as u32, t.times.into(), t.left.into(), goal(t.goal)])
     }
