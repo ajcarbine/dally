@@ -1,4 +1,4 @@
-use dally_pinball::game::{FLIPPER_LENGTH, FLIPPER_REST};
+use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
 use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES, TIDE_OUT};
 use dally_pinball::{Event, Game, Goal, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
@@ -218,6 +218,19 @@ fn a_ball_never_goes_under_the_walls_on_its_way_out() {
     }
 }
 
+/// How much wider the ball is than the gap between the flippers' tips, when both are level. A ball that's
+/// there as they go by has to be this far into one of them. It does no harm: they're level for only a few
+/// milliseconds, and then the ball goes on up or down.
+fn squeeze(g: &Game) -> f64 {
+    let [left, right] = [0, 1].map(|i| g.table().flippers[i].at.0);
+    2.0 * (FLIPPER_LENGTH + FLIPPER_ENDS.1 + RADIUS) - (right - left)
+}
+fn between_tips(g: &Game) -> bool {
+    let [left, right] = [0, 1].map(|i| g.table().flippers[i].at);
+    let (x, y) = g.ball();
+    (x - (left.0 + right.0) / 2.0).abs() < 0.1 && (y - left.1).abs() < 0.4
+}
+
 /// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
 fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
@@ -266,7 +279,8 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
         assert!((x - was.0).hypot(y - was.1) < 0.3, "jumped from {was:?} to {:?}", (x, y));
         assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
         assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
-        assert!(g.on_ramp().is_some() || g.buried() < 0.08, "{} deep at {x} {y}", g.buried());
+        let deepest = if between_tips(&g) { squeeze(&g) + 1e-9 } else { 0.08 };
+        assert!(g.on_ramp().is_some() || g.buried() < deepest, "{} deep at {x} {y}", g.buried());
         assert!(speed(&g) < 60.0);
         // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
         riding = if g.on_ramp().is_some() || g.in_hole().is_some() { riding + MS } else { 0.0 };
