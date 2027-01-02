@@ -1,4 +1,4 @@
-use dally_pinball::game::{FLIPPER_LENGTH, FLIPPER_REST};
+use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
 use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES, TIDE_OUT};
 use dally_pinball::{Event, Game, Goal, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
@@ -196,6 +196,41 @@ fn the_fastest_ball_never_goes_through_a_flipper() {
     assert!(met > 1000, "{met}");
 }
 
+/// A ball is still in play until all of it is off the bottom, so the walls have to go on that far too.
+#[test]
+fn a_ball_never_goes_under_the_walls_on_its_way_out() {
+    for table in 0..Table::all().len() {
+        for (x, way) in [(0.5, -1.0), (8.7, 1.0)] {
+            for across in 1..40 {
+                for down in 1..20 {
+                    let mut g = Game::new(table, 1);
+                    g.place((x, 17.9), (way * across as f64, down as f64));
+                    while !g.waiting() {
+                        let (x, y) = g.ball();
+                        // A hair for rounding.
+                        let within = RADIUS + THICK - 1e-9..=9.2 - RADIUS - THICK + 1e-9;
+                        assert!(within.contains(&x), "table {table}, {across} across and {down} down: {x} {y}");
+                        g.advance(MS);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How much wider the ball is than the gap between the flippers' tips, when both are level. A ball that's
+/// there as they go by has to be this far into one of them. It does no harm: they're level for only a few
+/// milliseconds, and then the ball goes on up or down.
+fn squeeze(g: &Game) -> f64 {
+    let [left, right] = [0, 1].map(|i| g.table().flippers[i].at.0);
+    2.0 * (FLIPPER_LENGTH + FLIPPER_ENDS.1 + RADIUS) - (right - left)
+}
+fn between_tips(g: &Game) -> bool {
+    let [left, right] = [0, 1].map(|i| g.table().flippers[i].at);
+    let (x, y) = g.ball();
+    (x - (left.0 + right.0) / 2.0).abs() < 0.1 && (y - left.1).abs() < 0.4
+}
+
 /// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
 fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
@@ -244,7 +279,8 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
         assert!((x - was.0).hypot(y - was.1) < 0.3, "jumped from {was:?} to {:?}", (x, y));
         assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
         assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
-        assert!(g.on_ramp().is_some() || g.buried() < 0.08, "{} deep at {x} {y}", g.buried());
+        let deepest = if between_tips(&g) { squeeze(&g) + 1e-9 } else { 0.08 };
+        assert!(g.on_ramp().is_some() || g.buried() < deepest, "{} deep at {x} {y}", g.buried());
         assert!(speed(&g) < 60.0);
         // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
         riding = if g.on_ramp().is_some() || g.in_hole().is_some() { riding + MS } else { 0.0 };
@@ -307,11 +343,8 @@ fn nothing_goes_through_or_gets_stuck_in_more_games() {
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck_in_the_forge() {
-    soak_all(FORGE, 0..8);
-}
-#[test]
-fn nothing_goes_through_or_gets_stuck_in_the_forge_in_more_games() {
-    soak_all(FORGE, 8..20);
+    // All together, since a ball only gets to the lane on the outside right in a quarter of them.
+    soak_all(FORGE, 0..20);
 }
 #[test]
 fn nothing_goes_through_or_gets_stuck_on_the_reef() {
