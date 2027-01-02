@@ -1,0 +1,99 @@
+// Amethyst's table: a mine that opens into a crystal cave. `plain.txt` explains the words.
+//
+// The bottom is the plain table's, since that's where the feel is. The hillside on the left carries a cart
+// track, so there's no lane up that side. In the middle is a geode, with a way past it on either side: to the
+// crystals on the left, and to the shaft on the right.
+
+middle 4.6
+
+// Around the outside, and the lane on the right that a ball is launched up.
+// The walls beside the way out go on past the bottom, as far as a ball does before it's lost.
+wall 0 18.5 0 5
+arc 5 5 5 180 360
+wall 10 5 10 18
+wall 9.2 18.5 9.2 5
+arc 5 5 4.2 320 360
+gate 8.217 2.3 8.83 1.786
+launch 9.6 15.6
+
+// The hillside. At the bottom of it are the mouth of the cart track and then the tumbler.
+wall 1.5 1.43 1.5 5.1 2.95 6.9 2.95 8.8
+wall 1.75 8.1 2.95 8.1
+wall 1.75 8.1 1.75 8.8 1.05 8.8 1.05 9.2
+
+// A stalactite, which stops a long launch over the lanes. How far the plunger is pulled picks one.
+wall 2 1.01 3.05 1.75 2.95 .44
+wall 2.9 2.5 2.9 3.05
+wall 3.9 2.5 3.9 3.05
+wall 4.9 2.5 4.9 3.05
+wall 5.9 2.5 5.9 3.05
+roll 0 3.4 2.65
+roll 0 4.4 2.65
+roll 0 5.4 2.65
+
+// The crystals.
+bumper 2.4 4.35 .47
+bumper 3.85 4.05 .47
+bumper 3.35 5.5 .47
+bumper 4.87 5.2 .47
+
+geode 4.63 7.55 .8
+
+// The shaft, which throws toward the crystals, and the tumbler, which rolls the ball out toward the right
+// flipper. The shaft has a roof, so a launch can't drop in.
+arc 6.55 5.25 .55 210 360
+hole 6.55 5.25 -3 2
+hole 1.48 9.25 3 -1
+
+// The rock on the right, and the mouth of the tunnel.
+wall 8.1 4.4 8.1 8.4 7.48 8.2 7.48 8.65
+wall 8.1 6.1 6.32 7.9 6.32 8.65
+wall 7.48 8.1 6.32 8.1
+wall 7.48 8.1 7.48 8.2
+
+light 2.95 9.05 .26
+light 6.32 9.07 .26
+light 7.8 8.7 .28
+light 7.35 3.5 .3
+light 3.02 2.02 .24
+
+spinner 8.1 7.7 9.2 7.7
+lane 8.1 6.8 9.2 6.8
+
+// The cart goes up the hillside, around, and down the far side of it to the left flipper. The tunnel brings
+// the ball up in the cave, over the lanes. The openings that show the ball are in web/src/tables/index.ts.
+ramp 3 2.35 8.45 2.3 7.6 2.05 6.6 1.72 5.5 1.5 4.9 1.08 4.62 .66 4.9 .48 5.6 .48 6.5 .48 8 .48 9.5 .48 11.2 .62 11.82 .98 12.14 1.24 12.42 1.28 12.8
+ramp 3 6.9 8.45 6.98 7.7 7.45 6.9 7.72 5.8 7.72 4.6 7.5 3.2 6.9 2.2 6 1.72 5.2 1.6
+
+// A blast comes up the lane on the outside left, and the roof there turns the ball out onto the table. A ball
+// that comes down the lane on the right is turned toward the middle, and one going up goes through.
+arc 1.05 10.25 1.05 180 270
+gate .95 9.2 .95 10.45
+wall .95 10.45 .95 11.7
+gate 8.25 10.2 9.2 9.4
+wall 8.25 10.2 8.25 11.7
+
+// Dynamite on each side.
+drop 0 1.1 10.48 1.1 10.86
+drop 0 1.1 10.9 1.1 11.28
+drop 0 1.1 11.32 1.1 11.7
+drop 1 8.1 10.2 8.1 10.66
+drop 1 8.1 10.72 8.1 11.18
+drop 1 8.1 11.24 8.1 11.7
+
+// A charge at the bottom of each lane on the outside.
+both wall .8 12.5 .8 14.27 2.5 15.174
+both wall .8 14.27 .8 18
+both bellows .4 16.4
+both roll 1 .4 13.2
+both roll 1 1.27 13.2
+
+both sling 1.75 12.2 2.95 14.2 1.75 13.55
+both flipper 2.65 15.5
+
+// An ammonite, an agate, a trilobite, a quartz, and an amethyst.
+job bumper 5 hole0 1 hole1 1
+job bank 1 bumper 8 hole1 1
+job hole0 1 bank 2 hole1 1
+job bumper 10 hole0 1 ramp 2 hole1 1
+job geode 1 hole0 1 ramp 3 hole1 1

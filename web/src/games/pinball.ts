@@ -58,13 +58,16 @@ const GAIN_SIZE = [2, 1.4];
 const FLICK = { far: 36, soon: 130 };
 
 /** What can happen, in the Rust core's order. */
-enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared }
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared, Crack, Open, Crystal, Emerge, Gone, Clack }
+/** How many numbers there are for each. */
+const EVENT = 6;
 /** What a job's step can ask for. Any past these are holes, in order. */
 const GOAL_BUMPER = 0;
 const GOAL_RAMP = 1;
 const GOAL_BANK = 2;
 const GOAL_CHOP = 3;
-const GOAL_HOLE = 4;
+const GOAL_GEODE = 4;
+const GOAL_HOLE = 5;
 /** What points can be multiplied by. */
 const MULTIPLIERS = [2, 3, 4, 5];
 /** How far a ramp's rails are from its middle. */
@@ -76,6 +79,9 @@ const RAMP_RISE = 44;
 /** Half the width of a tunnel's openings. */
 const SLOT = 0.29;
 const PORTHOLE = 0.35;
+/** What has hold of a ball, if it isn't a ramp: nothing, or a hole. */
+const FREE = -1;
+const SUNK = -2;
 /** How near the middle of a ball is to a gate on its way in, and past it on its way out, while the gate is held open. */
 const GATE_NEAR = 0.4;
 const GATE_PAST = 0.75;
@@ -96,6 +102,9 @@ const LIGHT_HEIGHT = 0.12;
 const GATE_HEIGHT = 0.1;
 /** What's on the cutting board. */
 const VEG_HEIGHT = 0.11;
+const GEODE_HEIGHT = 0.2;
+/** How many times a geode visibly cracks before it opens. */
+const CRACKS = 4;
 /** What each vegetable can be in: all of it, two halves, and then slices. */
 const PIECES = ["whole", "left", "right", "slice", "slice", "slice", "slice"];
 /** There's no water past this, in the lane that a ball is launched up. */
@@ -165,6 +174,11 @@ function vegHtml([x, y, half, r, turn]: number[], i: number, art: ReturnType<typ
   return `<div class="pb-veg ${piece}" style="left:${u(x - half)};top:${u(y - r)};width:${u(2 * half)};height:${u(2 * r)};rotate:${turn}deg"><div>${art(`veg-${which}-${piece}`, "<i></i>", `${-size[0]} ${-size[1]} ${2 * size[0]} ${2 * size[1]}`)}</div></div>`;
 }
 
+/** The geode: what's inside it, the two halves of its shell, and the cracks across them. */
+const geodeHtml = ([x, y, r]: number[], art: ReturnType<typeof drawing>["art"]) =>
+  `<div class="pb-geode" style="${box(x, y, r)}"><div>${art("geode-open", `<i></i>`)}
+    <div class="shell">${art("geode-left", `<i></i>`)}${art("geode-right", "")}${Array.from({ length: CRACKS - 1 }, (_, i) => `<div class="crack">${art(`geode-crack-${i}`, "<b></b>")}</div>`).join("")}</div></div></div>`;
+
 /** A gate: a door that stands a little open, the way a ball goes through. */
 function gateHtml([ax, ay, bx, by]: number[]) {
   const from = ([x, y]: number[]) => Math.hypot(x - GATE_MIDDLE[0], y - GATE_MIDDLE[1]);
@@ -215,7 +229,7 @@ function rampHtml(points: number[][], which: number) {
 }
 
 /** The openings in the table that a tunnel's ball shows through. It's open at both ends. */
-function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] }[]) {
+function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] }[], balls: number) {
   const slots = tunnels.flatMap(({ points, openings }) => {
     const far = [0];
     points.slice(1).forEach(([x, y], i) => far.push(far[i] + Math.hypot(x - points[i][0], y - points[i][1])));
@@ -249,7 +263,7 @@ function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] 
             <g clip-path="url(#pb-slot-${i})"${shades[i] && ` mask="url(#pb-fade-${i})"`}><path d="${d}"/><path class="deep" d="M0 0H${WIDTH}V${HEIGHT}H0z${outline(s, 0.4)}" transform="translate(${deepX} ${deepY})"/></g>`;
         })
         .join("")}</svg>
-    <div class="pb-below"><i></i></div>
+    <div class="pb-below">${"<i></i>".repeat(balls)}</div>
     <svg class="pb-rims" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${slots
       .map((s) => {
         const d = outline(s);
@@ -282,6 +296,7 @@ function boardHtml(game: Pinball) {
   const [walls, arcs, gates, drops] = [groups(game.lines(), 4), groups(game.arcs(), 5), groups(game.gates(), 4), groups(game.drops(), 4)];
   const lights = groups(game.lights(), 3);
   const vegs = groups(game.vegs(), 5);
+  const geode = [...game.geode()];
   const lines = walls.map(line).join("") + arcs.map(arc).join("");
   const sides = slings.flatMap(([ax, ay, bx, by, cx, cy]) => [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]);
   const edges = lines + sides.map(line).join("");
@@ -304,11 +319,12 @@ function boardHtml(game: Pinball) {
           .map(([x, y, half, r, turn]) => `<path class="veg" stroke-width="${2 * r}" transform="translate(${cast(VEG_HEIGHT)}) translate(${x} ${y}) rotate(${turn})" d="M${r - half} 0H${(half - r).toFixed(3)}"/>`)
           .join("")}
         ${groups(game.spinners(), 4).map(([ax, ay, bx, by]) => `<path class="part" transform="translate(${cast(PART_HEIGHT)})" d="${line([ax + (bx - ax) * 0.16, ay, bx - (bx - ax) * 0.16, by])}"/>`).join("")}
+        ${geode.length ? `<circle class="solid" r="${geode[2]}" transform="translate(${cast(GEODE_HEIGHT)}) translate(${geode[0]} ${geode[1]})"/>` : ""}
         ${lights.map(([x, y, r], i) => `<g class="solid" transform="translate(${cast(LIGHT_HEIGHT)}) translate(${x} ${y}) scale(${r / 50})">${symbols.includes(`id="pb-shape-${i}"`) ? `<use href="#pb-shape-${i}"/>` : `<circle r="50"/>`}</g>`).join("")}
       </g>
     </svg>
     ${art("solids", `<svg class="pb-art pb-solids" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true"><path d="${solids}${slings.map(([ax, ay, bx, by, cx, cy]) => `M${ax} ${ay}L${bx} ${by}L${cx} ${cy}z`).join("")}"/></svg>`, `0 0 ${WIDTH} ${HEIGHT}`)}
-    ${tunnelHtml(ramps.flatMap((points, i) => (tunnels[i] ? [{ points, openings: tunnels[i] }] : [])))}
+    ${tunnelHtml(ramps.flatMap((points, i) => (tunnels[i] ? [{ points, openings: tunnels[i] }] : [])), game.most)}
     ${game.tidal ? "" : bellows}
     ${gates.map(gateHtml).join("")}
     <svg class="pb-table" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
@@ -321,6 +337,7 @@ function boardHtml(game: Pinball) {
     ${groups(game.rolls(), 3).map(([x, y]) => `<div class="pb-roll" style="${box(x, y, 0.2)}"><i></i></div>`).join("")}
     ${groups(game.holes(), 2).map(([x, y], i) => `<div class="pb-hole" style="${box(x, y, 0.36)}"><div>${art(`hole-${i}`, "<i></i>")}</div></div>`).join("")}
     ${vegs.map((v, i) => vegHtml(v, i, art)).join("")}
+    ${geode.length ? geodeHtml(geode, art) : ""}
     <div class="pb-job" aria-hidden="true"><p></p>${pieces.map((p) => `<div>${p}</div>`).join("")}</div>
     ${jobs.length ? `<div class="pb-made" aria-hidden="true">${pieces.join("")}</div>` : ""}
     ${game.lights().length ? `<div class="pb-next" aria-hidden="true">${MULTIPLIERS.map((n) => `<b>×${n}</b>`).join("")}</div>` : ""}
@@ -343,7 +360,7 @@ function boardHtml(game: Pinball) {
     ${groups(game.flippers(), 3)
       .map(([x, y]) => `<svg class="pb-flipper" style="left:${u(x)};top:${u(y)}" viewBox="0 0 1 1" aria-hidden="true"><path d="${flipperPath}"/><circle r="0.11"/></svg>`)
       .join("")}
-    <div class="pb-ball"></div>
+    ${`<div class="pb-ball"></div>`.repeat(game.most)}
     <svg class="pb-ramps" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${ramps.map((points, i) => (tunnels[i] ? "" : rampHtml(points, i))).join("")}</svg>
     <div class="pb-gains" aria-hidden="true"></div>
     <div class="pb-veil"><span>${icons.play}</span></div>
@@ -427,8 +444,8 @@ export function mountPinball(root: HTMLElement): () => void {
 
   /** Everything on the table that changes. */
   const find = () => ({
-    ball: $(".pb-ball"),
-    below: $(".pb-below i"),
+    balls: all(".pb-ball"),
+    below: all(".pb-below i"),
     plunger: $(".pb-plunger"),
     heat: $(".pb-heat"),
     gains: $(".pb-gains"),
@@ -437,6 +454,7 @@ export function mountPinball(root: HTMLElement): () => void {
     targetCasts: all(".cast .target"),
     vegs: all(".pb-veg"),
     vegCasts: all(".cast .veg"),
+    geode: root.querySelector<HTMLElement>(".pb-geode"),
     bumpers: all(".pb-bumper > div"),
     kickers: all(".pb-kicker i"),
     lights: all(".pb-light > div"),
@@ -489,15 +507,17 @@ export function mountPinball(root: HTMLElement): () => void {
   let shown = -1;
   /** Only what moves, so it can run every frame. */
   function place() {
-    const [x, y] = game.ball();
-    const { riding, sunk } = game;
-    const below = riding !== undefined && riding in TABLES[game.table].tunnels;
-    const high = riding !== undefined && !below;
-    els.ball.style.transform = `translate(${u(x)}, ${u(y)}) scale(${high ? 1.12 : sunk ? 0.84 : 1})`;
-    els.ball.classList.toggle("high", high);
-    els.ball.classList.toggle("gone", below);
-    els.below.classList.toggle("on", below);
-    if (below) els.below.style.transform = `translate(${u(x)}, ${u(y)})`;
+    const balls = groups(game.balls_at(), 3);
+    els.balls.forEach((el, i) => {
+      const [x, y, on] = balls[i] ?? [0, 0, FREE];
+      const below = on in TABLES[game.table].tunnels;
+      const high = on >= 0 && !below;
+      el.style.transform = `translate(${u(x)}, ${u(y)}) scale(${high ? 1.12 : on === SUNK ? 0.84 : 1})`;
+      el.classList.toggle("high", high);
+      el.classList.toggle("gone", below || !balls[i]);
+      els.below[i].classList.toggle("on", below);
+      if (below) els.below[i].style.transform = `translate(${u(x)}, ${u(y)})`;
+    });
     els.flippers.forEach((el, i) => {
       const right = flippers[i][2] === 1;
       const turned = `scaleX(${right ? -1 : 1}) rotate(${FLIPPER_REST - game.raised(right)}deg)`;
@@ -507,9 +527,9 @@ export function mountPinball(root: HTMLElement): () => void {
     if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = `scaleY(${reducedMotion() ? 1 : Math.cos(t * Math.PI).toFixed(3)})`));
     gates.forEach((gate, i) => {
       const { classList } = els.gates[i];
-      const push = riding === undefined ? pushed(gate, x, y, classList.contains("open")) : "";
-      classList.toggle("open", push === "open");
-      classList.toggle("shut", push === "shut");
+      const pushes = balls.filter(([, , on]) => on === FREE).map(([x, y]) => pushed(gate, x, y, classList.contains("open")));
+      classList.toggle("open", pushes.includes("open"));
+      classList.toggle("shut", pushes.includes("shut") && !pushes.includes("open"));
     });
     if (els.tide) {
       els.tide.style.transform = `translateY(${u(game.water)})`;
@@ -544,6 +564,11 @@ export function mountPinball(root: HTMLElement): () => void {
     [els.targets, els.targetCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("down", down[i] === 1)));
     const there = game.pieces();
     [els.vegs, els.vegCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("gone", !there[i])));
+    if (els.geode) {
+      const { cracked } = game;
+      els.geode.classList.toggle("open", cracked === 1);
+      els.geode.querySelectorAll(".crack").forEach((el, i) => el.classList.toggle("on", cracked * CRACKS >= i + 1));
+    }
     els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
     board.dataset.level = String(game.level);
     paintJob();
@@ -565,6 +590,7 @@ export function mountPinball(root: HTMLElement): () => void {
     els.goals.forEach((el) => el.classList.toggle("on", Number(el.dataset.goal) === goal));
     board.classList.toggle("hammer", goal === GOAL_BUMPER);
     board.classList.toggle("chop", goal === GOAL_CHOP);
+    board.classList.toggle("crack", goal === GOAL_GEODE);
     els.job.hidden = !task.length;
     if (!task.length) return;
     // Once they've all been made, it's around again.
@@ -604,6 +630,7 @@ export function mountPinball(root: HTMLElement): () => void {
     ];
     if (lights.length) facts.push([TABLES[game.table].lit, String(game.lit)]);
     if (TABLES[game.table].jobs.length) facts.push([TABLES[game.table].made, String(game.jobs)]);
+    if (game.geode().length) facts.push(["Geodes opened", String(game.opened)]);
     $(".pb-over").innerHTML = `<p>${game.points.toLocaleString()} <small>points</small></p>
       <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       <button class="btn" data-act="again">Play again</button>`;
@@ -707,16 +734,18 @@ export function mountPinball(root: HTMLElement): () => void {
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const flying = !game.waiting;
       const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
-      // One hit can score for several things. What the whole table made goes in the middle.
-      const made = [0, 0];
-      for (let i = 0; i < events.length; i += 4) {
-        const [what, which, hard, points] = events.subarray(i, i + 4);
-        happened(what, which, hard, points);
-        if (points >= SHOWN_POINTS) made[what === What.Hot || what === What.Job ? 1 : 0] += points;
+      // One hit can score for several things, all from one place. What the whole table made goes in the middle.
+      const made: { points: number; x: number; y: number }[] = [];
+      for (let i = 0; i < events.length; i += EVENT) {
+        const [what, which, hard, points, ...at] = events.subarray(i, i + EVENT);
+        happened(what, which, hard, points, at);
+        if (points < SHOWN_POINTS) continue;
+        const [x, y] = what === What.Hot || what === What.Job ? [4.6, 12.7] : at;
+        const near = made.find((m) => Math.abs(m.x - x) < 0.5 && Math.abs(m.y - y) < 0.5);
+        if (near) near.points += points;
+        else made.push({ points, x, y });
       }
-      const [x, y] = game.ball();
-      gain(made[0], x, y);
-      gain(made[1], 4.6, 12.7);
+      made.forEach((m) => gain(m.points, m.x, m.y));
       if (events.length || blowing) {
         blowing = game.air().includes(2);
         paintTable();
@@ -734,15 +763,11 @@ export function mountPinball(root: HTMLElement): () => void {
 
   /** The two sounds a spinner makes in turn. */
   let spins = 0;
-  const ballUnder = () => {
-    const [x, y] = game.ball();
-    return y > game.water && x < SHORE;
-  };
+  const underWater = (x: number, y: number) => y > game.water && x < SHORE;
   const sound = (name: TableSound, hit?: Partial<Hit>) => playHit(TABLES[game.table].sounds, name, hit);
 
-  function happened(what: What, which: number, hard: number, points: number) {
-    const [x] = game.ball();
-    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: ballUnder() };
+  function happened(what: What, which: number, hard: number, points: number, [x, y]: number[]) {
+    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: underWater(x, y) };
     switch (what) {
       case What.Bumper:
         sound("bumper", hit);
@@ -774,6 +799,28 @@ export function mountPinball(root: HTMLElement): () => void {
         break;
       case What.Cleared:
         sound("cleared", hit);
+        break;
+      case What.Crack:
+        sound("crack", { ...hit, high: game.cracked });
+        swell(els.geode!.firstElementChild as HTMLElement, "scale(1.05)");
+        break;
+      case What.Open:
+        sound("open", hit);
+        announce(`Geode open. ${game.most} balls`);
+        break;
+      case What.Crystal:
+        sound("crystal", hit);
+        swell(els.geode!.firstElementChild as HTMLElement, "scale(1.05)");
+        break;
+      case What.Emerge:
+        sound("emerge", hit);
+        break;
+      case What.Gone:
+        sound("gone", hit);
+        if (game.balls_at().length === 3) announce("One ball");
+        break;
+      case What.Clack:
+        sound("clack", hit);
         break;
       case What.Roll:
         sound("roll", hit);
@@ -911,7 +958,10 @@ export function mountPinball(root: HTMLElement): () => void {
   function steer() {
     [false, true].forEach((right, i) => {
       const now = held[right ? "ArrowRight" : "ArrowLeft"] || [...presses.values()].some((p) => p.right === right && !p.pulling);
-      if (now && !up[i]) sound("flip", { which: i, under: ballUnder() });
+      if (now && !up[i]) {
+        const [x, y] = game.balls_at();
+        sound("flip", { which: i, under: underWater(x, y) });
+      }
       up[i] = now;
       game.flip(right, now);
     });

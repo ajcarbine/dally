@@ -2529,6 +2529,20 @@ impl Pinball {
     pub fn pieces(&self) -> Vec<u8> {
         self.game.pieces().flat_map(|on| (0..pb::PIECES).map(move |i| on >> i & 1)).collect()
     }
+    /// The middle and radius of the geode, if there is one.
+    pub fn geode(&self) -> Vec<f64> {
+        rounds(self.game.table().geode.as_slice())
+    }
+    /// How far it is from whole to open, from 0 to 1.
+    #[wasm_bindgen(getter)]
+    pub fn cracked(&self) -> f64 {
+        self.game.cracked()
+    }
+    /// How many have been opened.
+    #[wasm_bindgen(getter)]
+    pub fn opened(&self) -> u8 {
+        self.game.opened()
+    }
     /// Where each light in a lane is, and its set.
     pub fn rolls(&self) -> Vec<f64> {
         self.game.table().rolls.iter().flat_map(|r| [r.at.0, r.at.1, r.set as f64]).collect()
@@ -2567,7 +2581,8 @@ impl Pinball {
         self.game.table().flippers.iter().flat_map(one).collect()
     }
 
-    /// The table's number. 0 is the plain one, 1 is the forge, and 2 is the reef.
+    /// The table's number. 0 is the plain one, 1 is the forge, 2 is the reef, 3 is the
+    /// kitchen, and 4 is the mine.
     #[wasm_bindgen(getter)]
     pub fn table(&self) -> usize {
         self.game.table_number()
@@ -2647,16 +2662,6 @@ impl Pinball {
     pub fn level(&self) -> u8 {
         self.game.level()
     }
-    /// The ramp that the ball is on, away from everything else.
-    #[wasm_bindgen(getter)]
-    pub fn riding(&self) -> Option<usize> {
-        self.game.on_ramp()
-    }
-    /// The ball is in a hole.
-    #[wasm_bindgen(getter)]
-    pub fn sunk(&self) -> bool {
-        self.game.in_hole().is_some()
-    }
     /// How many jobs have been finished.
     #[wasm_bindgen(getter)]
     pub fn jobs(&self) -> u32 {
@@ -2664,14 +2669,15 @@ impl Pinball {
     }
     /// What to do next: the job's place on the table, the step's place in it, how many times it
     /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, 2 for a bank of targets, 3 for
-    /// chopping, and then the holes, in order. Empty if the table has no jobs.
+    /// chopping, 4 for the geode, and then the holes, in order. Empty if the table has no jobs.
     pub fn task(&self) -> Vec<u32> {
         let goal = |g: pb::Goal| match g {
             pb::Goal::Bumper => 0,
             pb::Goal::Ramp => 1,
             pb::Goal::Bank => 2,
             pb::Goal::Chop => 3,
-            pb::Goal::Hole(i) => 4 + i as u32,
+            pb::Goal::Geode => 4,
+            pb::Goal::Hole(i) => 5 + i as u32,
         };
         self.game.task().map_or(Vec::new(), |t| vec![t.job as u32, t.step as u32, t.times.into(), t.left.into(), goal(t.goal)])
     }
@@ -2686,10 +2692,16 @@ impl Pinball {
         self.game.nudges()
     }
 
-    /// The middle of the ball.
-    pub fn ball(&self) -> Vec<f64> {
-        let (x, y) = self.game.ball();
-        vec![x, y]
+    /// Three numbers for each ball in play: its middle, and then the ramp it's on, which is away from everything
+    /// else, or -1 if it's just rolling, or -2 if it's in a hole or on its way out of the geode.
+    pub fn balls_at(&self) -> Vec<f64> {
+        let one = |b: pb::InPlay| [b.at.0, b.at.1, b.ramp.map_or(if b.sunk { -2.0 } else { -1.0 }, |i| i as f64)];
+        self.game.in_play().flat_map(one).collect()
+    }
+    /// The most balls that can be in play at once.
+    #[wasm_bindgen(getter)]
+    pub fn most(&self) -> usize {
+        if self.game.table().geode.is_some() { pb::game::MOST_IN_PLAY } else { 1 }
     }
     /// The ball is on the plunger.
     #[wasm_bindgen(getter)]
@@ -2720,12 +2732,12 @@ impl Pinball {
         self.game.nudge(way)
     }
 
-    /// Let this many seconds pass. Returns four numbers for each thing that happened: what, by
-    /// its place in `pb::What`, which one of them on the table, how hard the ball hit it, and
-    /// the points.
+    /// Let this many seconds pass. Returns six numbers for each thing that happened: what, by
+    /// its place in `pb::What`, which one of them on the table, how hard the ball hit it, the
+    /// points, and where the ball was.
     pub fn advance(&mut self, seconds: f64) -> Vec<f64> {
         let events = self.game.advance(seconds).into_iter();
-        events.flat_map(|e| [f64::from(e.what as u8), e.which as f64, e.hard, e.points.into()]).collect()
+        events.flat_map(|e| [f64::from(e.what as u8), e.which as f64, e.hard, e.points.into(), e.at.0, e.at.1]).collect()
     }
 }
 

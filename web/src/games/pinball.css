@@ -87,6 +87,8 @@
 .pb-target i { position: absolute; inset: -1cqw 0 auto; height: 2cqw; border-radius: 1cqw; background: var(--pb-live); }
 /* The kitchen's are jars, with lids and labels. */
 .kitchen .pb-target i { background: linear-gradient(90deg, var(--pb-rail) 0 20%, var(--pb-live) 20% 38%, var(--pb-floor) 38% 76%, var(--pb-live) 76%); }
+/* The mine's are sticks of dynamite, with a paper band around the middle and a fuse. */
+.mine .pb-target i { background: linear-gradient(90deg, #2c193c 0 7%, #f6e3c0 7% 13%, #cf3d35 13% 40%, #f6e3c0 40% 62%, #cf3d35 62%); }
 /* Down, there's only the slot it went into. */
 .pb-target i { transition: transform 0.12s, opacity 0.12s; }
 .pb-target.down i { transform: scaleY(0.3); opacity: 0.4; }
@@ -111,11 +113,11 @@
 /* What the job needs next: the arrow to it is filled, or there's a ring around every bumper. */
 .pb-goal svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--pb-wall); stroke-width: 1.2; stroke-linejoin: round; }
 /* In the table's own paper, so they're part of the floor until they're wanted. */
-:is(.forge, .reef, .kitchen) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
+:is(.forge, .reef, .kitchen, .mine) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
 .pb-board .pb-goal.on svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
 .pb-board.hammer .pb-bumper > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
 @media (prefers-reduced-motion: no-preference) {
-  .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after, .pb-board.chop .pb-veg > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
+  .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after, .pb-board.chop .pb-veg > div::after, .pb-board.crack .pb-geode > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
 }
 @keyframes pb-wanted { to { opacity: 0.45; } }
 
@@ -127,6 +129,26 @@
 .pb-veg.slice.gone { transition: visibility 0s 0.14s; }
 .pb-veg.slice.gone > div { transform: scale(0.4); opacity: 0; }
 .pb-board.chop .pb-veg > div::after { content: ""; position: absolute; inset: -0.9cqw; border-radius: 99px; border: 0.6cqw dashed var(--pb-lit); }
+
+/* The shell is over what's inside, and cracks across until its halves part. */
+.pb-geode { aspect-ratio: 1; }
+.pb-geode > div { position: relative; height: 100%; }
+.pb-geode .pb-art, .pb-geode i { position: absolute; inset: 0; display: block; height: 100%; }
+.pb-geode i { border-radius: 50%; border: 1.6cqw dashed var(--pb-lit); background: color-mix(in srgb, var(--pb-live) 30%, var(--pb-floor)); }
+.pb-geode .shell, .pb-geode .crack { position: absolute; inset: 0; }
+.pb-geode .shell i { border: 1.6cqw solid var(--pb-wall); background: color-mix(in srgb, var(--pb-wall) 40%, var(--pb-floor)); }
+.pb-geode .crack { visibility: hidden; }
+.pb-geode .crack.on { visibility: visible; }
+/* Without artwork, a bar for each crack. */
+.pb-geode .crack b { position: absolute; left: 30%; right: 30%; top: 30%; height: 1cqw; background: var(--pb-ink); }
+.pb-geode .crack + .crack b { top: 47%; }
+.pb-geode .crack + .crack + .crack b { top: 64%; }
+.pb-geode .shell > * { transition: transform 0.4s var(--ease), opacity 0.4s; }
+.pb-geode.open .shell > * { opacity: 0; }
+.pb-geode.open .crack { visibility: hidden; }
+.pb-geode.open .geode-left { transform: translate(-5cqw, 1cqw) rotate(-24deg); }
+.pb-geode.open .geode-right { transform: translate(5cqw, 1cqw) rotate(24deg); }
+.pb-board.crack .pb-geode > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
 
 .pb-roll { aspect-ratio: 1; }
 .pb-roll i { display: block; height: 100%; border-radius: 50%; border: 0.6cqw solid var(--pb-wall); }
@@ -216,6 +238,9 @@
 .pb-ramps .rail { stroke: var(--pb-rail); stroke-width: 0.1; stroke-linejoin: round; stroke-linecap: round; }
 .pb-ramps .tie { stroke: var(--pb-rail); stroke-width: 0.045; }
 .pb-ramps stop { stop-color: color-mix(in srgb, var(--pb-rail) 45%, var(--pb-floor)); }
+/* The mine's is a track for carts: steel rails on wooden ties. */
+.mine .pb-ramps { --pb-rail: var(--pb-steel, #7d7a8c); }
+.mine .pb-ramps .tie { stroke: var(--pb-tie, #b07c50); stroke-width: 0.1; }
 /* The reef's is a wave. */
 .reef .pb-ramps { --pb-rail: var(--pb-wave); }
 .pb-gains, .pb-board > .pb-veil, .pb-over { z-index: 3; }

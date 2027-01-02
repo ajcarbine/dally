@@ -7,6 +7,7 @@
 import { appearance, type ThemeName } from "../theme";
 import { forgeSounds } from "./forge-sounds";
 import { kitchenSounds } from "./kitchen-sounds";
+import { mineSounds } from "./mine-sounds";
 import { reefSounds } from "./reef-sounds";
 import type { TableSounds } from "./sounds";
 import "./tables.css";
@@ -22,7 +23,7 @@ export interface TableLook {
   made: string;
   /** What each job makes, and a plain shape for it, drawn 48 across. */
   jobs: { name: string; shape: string }[];
-  /** What a job asks for, for bumpers, ramps, banks of targets, chopping, and then each hole. */
+  /** What a job asks for, for bumpers, ramps, banks of targets, chopping, the geode, and then each hole. */
   steps: string[];
   /** In front of each hole, where the arrow to it goes. */
   arrows: [number, number][];
@@ -50,7 +51,7 @@ export const TABLES: TableLook[] = [
       { name: "Bell", shape: "M21 5h6v4c7 2 9 8 9 15 0 6 2 9 6 12H6c4-3 6-6 6-12 0-7 2-13 9-15zM19 38h10a5 5 0 01-10 0z" },
       { name: "Sword", shape: "M24 2l4.5 7v20H35v5h-7.5v5a4 4 0 11-7 0v-5H13v-5h6.5V9z" },
     ],
-    steps: ["Hammer", "Bend", "", "", "Heat", "Quench"],
+    steps: ["Hammer", "Bend", "", "", "", "Heat", "Quench"],
     arrows: [[4.6, 9.45], [8.5, 8.8]],
     tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [11, Infinity]] },
     solids: "M1.2 7.6L4.6 6.1L8 7.6V8.5L7 8.2H5.2V7.2H4V8.2H2.2L1.2 8.5z",
@@ -68,7 +69,7 @@ export const TABLES: TableLook[] = [
       { name: "Spyglass", shape: "M5 34l16-13 4 5L9 39zM23 18l9-7 5 7-9 7zM35 8l5-4 6 9-5 4z" },
       { name: "Chest", shape: "M4 22c0-9 4-13 10-13h20c6 0 10 4 10 13zM4 25h15v6h10v-6h15v15H4z" },
     ],
-    steps: ["Bounce", "Surf", "Float", "", "Dive", "Haul"],
+    steps: ["Bounce", "Surf", "Float", "", "", "Dive", "Haul"],
     arrows: [[3.05, 6.6], [6.15, 6.85]],
     banks: [[1.8, 10.95, -90], [7.4, 10.95, 90]],
     tunnels: { 1: [[0, 0.45], [3.6, 3.6], [8.8, 9.5], [10.62, Infinity]] },
@@ -87,12 +88,31 @@ export const TABLES: TableLook[] = [
       { name: "Pie", shape: "M24 9C36 9 45 16 46 25H2C3 16 12 9 24 9zM4 28H44L39 40H9z" },
       { name: "Stew", shape: "M21 5h6v4c9 1 15 5 15 10H6C6 14 12 10 21 9zM7 22H41V38a5 5 0 01-5 5H12a5 5 0 01-5-5zM1 25h4v6H1zM43 25h4v6h-4z" },
     ],
-    steps: ["Sizzle", "Stir", "Season", "Chop", "Simmer", "Serve"],
+    steps: ["Sizzle", "Stir", "Season", "Chop", "", "Simmer", "Serve"],
     arrows: [[2.5, 5.55], [4.3, 5.86]],
     banks: [[1.8, 10.93, -90]],
     tunnels: { 1: [[0, 0.45], [4.4, 4.4], [6.35, 7.1], [7.85, Infinity]] },
     solids: "M1.1 6L2.29 7.4V8H1.1zM8.1 6.1L6.32 7.9V8.100H7.48V8.2L8.1 8.4z",
     sounds: kitchenSounds,
+  },
+  {
+    id: "mine",
+    theme: "amethyst",
+    lit: "Gems found",
+    made: "Stones polished",
+    jobs: [
+      { name: "Ammonite", shape: "M24 5a19 19 0 100 38 19 19 0 000-38zM24 15a9 9 0 110 18 9 9 0 010-18z" },
+      { name: "Agate", shape: "M22 6C34 4 44 13 42 25S31 44 20 42 4 31 6 20 12 8 22 6zM23 15c-7 1-9 6-8 11s5 8 10 7 9-5 8-10-4-9-10-8z" },
+      { name: "Trilobite", shape: "M24 4c9 0 15 5 15 13H9C9 9 15 4 24 4zM10 20H38L36 32H12zM13 35H35Q31 44 24 45 17 44 13 35z" },
+      { name: "Quartz", shape: "M24 2L34 13V35L24 46 14 35V13z" },
+      { name: "Amethyst", shape: "M16 4H32L42 14V34L32 44H16L6 34V14zM19 13L15 17V31L19 35H29L33 31V17L29 13z" },
+    ],
+    steps: ["Chip", "Haul", "Blast", "", "Crack", "Dig", "Polish"],
+    arrows: [[6.5, 6.2], [1.66, 10.02]],
+    banks: [[1.8, 11.09, -90], [7.4, 10.95, 90]],
+    tunnels: { 1: [[0, 0.45], [6.45, 7], [8.15, Infinity]] },
+    solids: "M0 5A5 5 0 011.5 1.43V5.1L2.95 6.9V8.100H1.75V8.8H1.05V9.2A1.05 1.05 0 000 10.25zM8.1 6.1L6.32 7.9V8.100H7.48V8.2L8.1 8.4zM2 1.01L3.05 1.75L2.95 .44z",
+    sounds: mineSounds,
   },
 ];
 

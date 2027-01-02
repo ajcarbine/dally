@@ -199,8 +199,6 @@ const made: TableSounds = {
   // chopped up quickly, and dropped in the pot. Nothing crunches after the last knock.
   chopped: () => [...chops(3, 0.5, 0.133), ...[3, 5, 7].flatMap((n, i) => plop(note(n), 0.9, 0.47 + i * 0.07)), ...simmer(4, 0.3, 0.7, 0.68)],
   cleared: () => [...chops(5, 0.6, 0.478), ...dish(note(10), 1.2, 1.07, 1.5), ...dish(note(12), 1.2, 1.15, 1.8), ...simmer(7, 0.6, 0.9, 1.15)],
-  // There's no water deep enough.
-  splash: () => [],
   burning: () => simmer(Math.ceil(between(0, 3)), 0.25, 0.6, 0, 330),
   // The burners click off, the kettle dies away, and the lids settle.
   cooled: () => [...tick(2200, 1), ...tick(1900, 1, 0.09), ...whistle(0.8, 0.9, 0.05, true), ...lid(7, 0.8, 0.2, 0.13, 0.78)],

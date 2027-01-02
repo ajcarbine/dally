@@ -131,6 +131,21 @@ const CHOPS: f64 = 0.12;
 const FRESH: f64 = 4.0;
 /// The least speed a ball comes off one with, so it hops along rather than resting there.
 const HOP: f64 = 4.0;
+/// How many hits it takes to open the geode, how many more each time after that, and the most.
+const CRACKS: (u8, u8, u8) = (5, 3, 14);
+/// Seconds until it can be cracked again, so one hit is one crack.
+const CRACKING: f64 = 0.12;
+/// How many balls come out of it, how long until each one, how fast they roll out, and which ways they go,
+/// in degrees clockwise from the right.
+const INSIDE: usize = 2;
+const EMERGE: f64 = 0.35;
+const ROLL_OUT: f64 = 7.0;
+const WAYS: [f64; INSIDE] = [225.0, 315.0];
+/// The most balls that are ever in play.
+pub const MOST_IN_PLAY: usize = 1 + INSIDE;
+/// How much of its speed a ball keeps when it hits another, and how far apart they're pushed in a step.
+const CLACK: f64 = 0.85;
+const APART: f64 = 0.02;
 /// How close a ball rolls over a light in a lane.
 const ROLLS: f64 = 0.36;
 /// How many times bumpers can go up. Each time, they're worth twice as much.
@@ -162,6 +177,10 @@ const CHOP: u32 = 200;
 /// The last of one, and the last of them all.
 const CHOPPED: u32 = 2000;
 const CLEARED: u32 = 5000;
+const CRACK: u32 = 300;
+const OPENED: u32 = 5000;
+/// Each hit while it's open.
+const CRYSTAL: u32 = 500;
 const ROLL: u32 = 100;
 /// Lighting a whole set of them.
 const SET: u32 = 2000;
@@ -220,6 +239,17 @@ pub enum What {
     /// That was the last of it, or the last of them all.
     Chopped,
     Cleared,
+    /// A hit cracked the geode a little more, or opened it.
+    Crack,
+    Open,
+    /// It's open, and a hit knocked a crystal loose.
+    Crystal,
+    /// Another ball came out of it.
+    Emerge,
+    /// One of several balls was lost, and the rest play on.
+    Gone,
+    /// Two balls ran into each other.
+    Clack,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -230,6 +260,19 @@ pub struct Event {
     /// How fast the ball ran into it.
     pub hard: f64,
     pub points: u32,
+    /// Where the ball was.
+    pub at: Point,
+}
+
+/// A ball, and what has hold of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InPlay {
+    pub at: Point,
+    pub velocity: Point,
+    /// The ramp it's on, which is above everything else.
+    pub ramp: Option<usize>,
+    /// It's in a hole, or on its way out of the geode.
+    pub sunk: bool,
 }
 
 /// What a game has come to.
@@ -269,6 +312,8 @@ enum Hold {
     Hole(usize, f64),
     /// Which ramp, how far along it, and how fast.
     Ramp(usize, f64, f64),
+    /// Rolling out of the geode: which way, and how far it's got.
+    Geode(usize, f64),
 }
 
 /// Bellows are full until they blow, and that takes a moment.
@@ -277,6 +322,21 @@ struct Bellows {
     full: bool,
     /// Seconds left of it.
     blowing: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Geode {
+    /// How many times this one has been cracked.
+    cracks: u8,
+    /// How many have been opened.
+    opened: u8,
+    /// It's open, until there's only one ball left.
+    open: bool,
+    /// Seconds until it can be cracked again.
+    hit: f64,
+    /// How many balls are still in it, and seconds until the next comes out.
+    inside: u8,
+    next: f64,
 }
 
 /// How far around a spinner is, in half turns, and how many more it makes in a second.
@@ -292,6 +352,24 @@ struct Ball {
     y: f64,
     vx: f64,
     vy: f64,
+    hold: Hold,
+    /// Seconds until holes catch it again.
+    let_go: f64,
+    /// Where it last was when it got anywhere, and how long ago.
+    near: Point,
+    idle: f64,
+}
+
+impl Ball {
+    fn new(at: Point, velocity: Point) -> Self {
+        Ball { x: at.0, y: at.1, vx: velocity.0, vy: velocity.1, hold: Hold::Free, let_go: 0.0, near: at, idle: 0.0 }
+    }
+    fn at(&self) -> Point {
+        (self.x, self.y)
+    }
+    fn free(&self) -> bool {
+        self.hold == Hold::Free
+    }
 }
 
 /// How far a flipper is above where it rests, in radians, and how fast it's rising.
@@ -318,14 +396,15 @@ pub struct Game {
     seed: u64,
     /// How many times chance has come into it, so a saved game goes on the same way.
     chances: u32,
+    /// The one that's moving now, and then the rest. They take turns in each step.
     ball: Ball,
+    others: Vec<Ball>,
+    /// The ball that was moving was lost, and the next has taken its place.
+    lost: bool,
     /// The ball is on the plunger.
     waiting: bool,
     left: Swing,
     right: Swing,
-    /// Where the ball last was when it got anywhere, and how long ago.
-    near: Point,
-    idle: f64,
     /// Time passed that doesn't fill a step yet.
     owed: f64,
     /// Including the one in play.
@@ -337,9 +416,6 @@ pub struct Game {
     spinners: Vec<Spinner>,
     /// Seconds left of everything scoring more.
     hot: f64,
-    hold: Hold,
-    /// Seconds until holes catch the ball again.
-    let_go: f64,
     /// Ramps in a row, and seconds left for the next.
     combo: u32,
     combo_left: f64,
@@ -352,6 +428,7 @@ pub struct Game {
     chopping: Vec<f64>,
     /// Seconds until there are fresh ones, once they're all gone.
     fresh: f64,
+    geode: Geode,
     /// How many times bumpers have gone up.
     level: u8,
     /// Which step of the job, and how many times it has been done.
@@ -376,12 +453,12 @@ impl Game {
             table,
             seed,
             chances: 0,
-            ball: Ball { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 },
+            ball: Ball::new((0.0, 0.0), (0.0, 0.0)),
+            others: Vec::new(),
+            lost: false,
             waiting: true,
             left: Swing::default(),
             right: Swing::default(),
-            near: (0.0, 0.0),
-            idle: 0.0,
             owed: 0.0,
             balls: BALLS,
             tally: Tally::default(),
@@ -389,8 +466,6 @@ impl Game {
             bellows: vec![Bellows { full: true, blowing: 0.0 }; on.bellows.len()],
             spinners: vec![Spinner::default(); on.spinners.len()],
             hot: 0.0,
-            hold: Hold::Free,
-            let_go: 0.0,
             combo: 0,
             combo_left: 0.0,
             down: vec![false; on.drops.len()],
@@ -399,6 +474,7 @@ impl Game {
             chopped: vec![0; on.vegs.len()],
             chopping: vec![0.0; on.vegs.len()],
             fresh: 0.0,
+            geode: Geode::default(),
             level: 0,
             step: 0,
             done: 0,
@@ -483,13 +559,34 @@ impl Game {
     pub fn level(&self) -> u8 {
         self.level
     }
+    /// How far the geode is from whole to open, from 0 to 1. It's 1 until there's only one ball left.
+    pub fn cracked(&self) -> f64 {
+        if self.geode.open { 1.0 } else { f64::from(self.geode.cracks) / f64::from(self.cracks_needed()) }
+    }
+    /// How many geodes have been opened.
+    pub fn opened(&self) -> u8 {
+        self.geode.opened
+    }
+    fn cracks_needed(&self) -> u8 {
+        let (first, more, most) = CRACKS;
+        first.saturating_add(more.saturating_mul(self.geode.opened)).min(most)
+    }
+    /// Every ball in play.
+    pub fn in_play(&self) -> impl Iterator<Item = InPlay> + '_ {
+        [&self.ball].into_iter().chain(&self.others).map(|b| InPlay {
+            at: b.at(),
+            velocity: (b.vx, b.vy),
+            ramp: if let Hold::Ramp(i, ..) = b.hold { Some(i) } else { None },
+            sunk: matches!(b.hold, Hold::Hole(..) | Hold::Geode(..)),
+        })
+    }
     /// The ramp that the ball is on, which is above everything else.
     pub fn on_ramp(&self) -> Option<usize> {
-        if let Hold::Ramp(i, ..) = self.hold { Some(i) } else { None }
+        if let Hold::Ramp(i, ..) = self.ball.hold { Some(i) } else { None }
     }
     /// The hole that has the ball.
     pub fn in_hole(&self) -> Option<usize> {
-        if let Hold::Hole(i, _) = self.hold { Some(i) } else { None }
+        if let Hold::Hole(i, _) = self.ball.hold { Some(i) } else { None }
     }
     /// What to do next, if the table has jobs.
     pub fn task(&self) -> Option<Task> {
@@ -582,22 +679,26 @@ impl Game {
 
     /// Push the table, and the ball with it: across if `way` is -1 or 1, and up if it's 0.
     pub fn nudge(&mut self, way: i8) -> bool {
-        if self.waiting || self.nudges < 1.0 || self.hold != Hold::Free {
+        if self.waiting || self.nudges < 1.0 || !self.free().any(|_| true) {
             return false;
         }
         self.nudges -= 1.0;
         let (across, lift, up) = NUDGE;
-        self.ball.vx += across * f64::from(way.signum());
-        self.ball.vy -= if way == 0 { up } else { lift };
+        for ball in [&mut self.ball].into_iter().chain(&mut self.others).filter(|b| b.free()) {
+            ball.vx += across * f64::from(way.signum());
+            ball.vy -= if way == 0 { up } else { lift };
+        }
         true
+    }
+    /// Every ball that's rolling on the table, with nothing holding it.
+    fn free(&self) -> impl Iterator<Item = &Ball> + '_ {
+        [&self.ball].into_iter().chain(&self.others).filter(|b| b.free())
     }
 
     /// Put the ball anywhere, to try something out.
     pub fn place(&mut self, at: Point, velocity: Point) {
-        self.ball = Ball { x: at.0, y: at.1, vx: velocity.0, vy: velocity.1 };
+        self.ball = Ball::new(at, velocity);
         self.waiting = false;
-        (self.near, self.idle) = (at, 0.0);
-        (self.hold, self.let_go) = (Hold::Free, 0.0);
     }
 
     /// Back on the plunger.
@@ -630,24 +731,78 @@ impl Game {
             }
             if !self.waiting {
                 self.pass(&mut events);
-                match self.hold {
-                    Hold::Free => self.step(&mut events),
-                    Hold::Hole(i, left) => self.stay(i, left - STEP, &mut events),
-                    Hold::Ramp(i, far, speed) => self.ride(i, far, speed, &mut events),
+                self.collide(&mut events);
+                for _ in 0..=self.others.len() {
+                    self.ball.let_go = (self.ball.let_go - STEP).max(0.0);
+                    match self.ball.hold {
+                        Hold::Free => self.step(&mut events),
+                        Hold::Hole(i, left) => self.stay(i, left - STEP, &mut events),
+                        Hold::Ramp(i, far, speed) => self.ride(i, far, speed, &mut events),
+                        Hold::Geode(i, far) => self.emerge(i, far + ROLL_OUT * STEP),
+                    }
+                    // One that's lost has already given its turn to the next.
+                    if self.lost {
+                        self.lost = false;
+                    } else {
+                        self.others.push(self.ball);
+                        self.ball = self.others.remove(0);
+                    }
                 }
             }
         }
         events
     }
 
+    /// Balls that are in each other's way.
+    fn collide(&mut self, events: &mut Vec<Event>) {
+        if self.others.is_empty() {
+            return;
+        }
+        let table = self.table();
+        // On a ramp, only one that's just about on the table can touch what's there.
+        let low = |hold| match hold {
+            Hold::Ramp(i, far, _) => far < 2.0 * RADIUS || far > table.ramps[i].length() - 2.0 * RADIUS,
+            _ => true,
+        };
+        let mut all: Vec<Ball> = [self.ball].into_iter().chain(self.others.iter().copied()).collect();
+        for i in 1..all.len() {
+            let (before, after) = all.split_at_mut(i);
+            for a in before {
+                let b = &mut after[0];
+                let hard = match (a.hold, b.hold) {
+                    (Hold::Free, held) | (held, Hold::Free) if low(held) => clack(a, b),
+                    (Hold::Ramp(i, af, av), Hold::Ramp(j, bf, bv)) if i == j => {
+                        // In a line, so they only trade speeds.
+                        let (gap, closing) = if af < bf { (bf - af, av - bv) } else { (af - bf, bv - av) };
+                        if gap < 2.0 * RADIUS && closing > 0.0 {
+                            (a.hold, b.hold) = (Hold::Ramp(i, af, bv), Hold::Ramp(j, bf, av));
+                            closing
+                        } else {
+                            0.0
+                        }
+                    }
+                    _ => 0.0,
+                };
+                if hard > SETTLES {
+                    events.push(Event { what: What::Clack, which: 0, hard, points: 0, at: a.at() });
+                }
+            }
+        }
+        self.ball = all.remove(0);
+        self.others = all;
+    }
+
     /// What only runs down while the ball is in play.
     fn pass(&mut self, events: &mut Vec<Event>) {
         self.grace = (self.grace - STEP).max(0.0);
         self.nudges = (self.nudges + STEP / NUDGE_BACK).min(NUDGES);
-        self.let_go = (self.let_go - STEP).max(0.0);
         self.combo_left = (self.combo_left - STEP).max(0.0);
+        for b in &mut self.bellows {
+            b.blowing = (b.blowing - STEP).max(0.0);
+        }
         self.rise();
         self.restock();
+        self.hatch(events);
         if let Some(high) = self.table().tide {
             self.tide = (self.tide - STEP / TIDE_OUT).max(0.0);
             let to = LOW_WATER + (high - LOW_WATER) * self.tide;
@@ -657,7 +812,7 @@ impl Game {
             self.hot = (self.hot - STEP).max(0.0);
             if self.hot == 0.0 {
                 self.lights.fill(0);
-                events.push(Event { what: What::Cooled, which: 0, hard: 0.0, points: 0 });
+                events.push(Event { what: What::Cooled, which: 0, hard: 0.0, points: 0, at: self.ball() });
             }
         }
     }
@@ -670,11 +825,11 @@ impl Game {
         t.ball = t.ball.saturating_add(points);
         t.best_ball = t.best_ball.max(t.ball);
         // One pass through a spinner isn't a run.
-        if !matches!(what, What::Spin | What::Hot | What::Set | What::Step | What::Job | What::Chopped | What::Cleared) {
+        if !matches!(what, What::Spin | What::Hot | What::Set | What::Step | What::Job | What::Chopped | What::Cleared | What::Open) {
             t.run = t.run.saturating_add(1);
             t.best_run = t.best_run.max(t.run);
         }
-        events.push(Event { what, which, hard, points });
+        events.push(Event { what, which, hard, points, at: self.ball() });
     }
 
     /// Something was done that a job might be waiting for.
@@ -694,7 +849,7 @@ impl Game {
         self.score(What::Job, task.job, hard, JOB_DONE.saturating_mul(self.tally.jobs.min(20)), events);
         if self.tally.jobs.is_multiple_of(JOBS_FOR_BALL) && self.balls < MOST_BALLS {
             self.balls += 1;
-            events.push(Event { what: What::Extra, which: 0, hard: 0.0, points: 0 });
+            events.push(Event { what: What::Extra, which: 0, hard: 0.0, points: 0, at: self.ball() });
         }
     }
 
@@ -707,11 +862,11 @@ impl Game {
             }
             self.rising[bank] = (self.rising[bank] - STEP).max(STEP);
             let close = |line: (Point, Point)| {
-                let on = Shape::Line(line.0, line.1).nearest(self.ball());
-                (self.ball.x - on.0).hypot(self.ball.y - on.1) < RISE.1
+                let on = |b: &Ball| Shape::Line(line.0, line.1).nearest(b.at());
+                self.free().any(|b| (b.x - on(b).0).hypot(b.y - on(b).1) < RISE.1)
             };
             let mut all = drops.iter().filter(|d| d.bank == bank);
-            if self.rising[bank] > STEP || (self.hold == Hold::Free && all.any(|d| close(d.line))) {
+            if self.rising[bank] > STEP || all.any(|d| close(d.line)) {
                 continue;
             }
             self.rising[bank] = 0.0;
@@ -748,8 +903,8 @@ impl Game {
             return;
         }
         self.fresh = (self.fresh - STEP).max(STEP);
-        let close = |on: Point, r: f64| (self.ball.x - on.0).hypot(self.ball.y - on.1) < RISE.1 + r;
-        let under = self.hold == Hold::Free && self.table().vegs.iter().any(|v| close(v.line(0).nearest(self.ball()), v.r));
+        let close = |b: &Ball, on: Point, r: f64| (b.x - on.0).hypot(b.y - on.1) < RISE.1 + r;
+        let under = self.free().any(|b| self.table().vegs.iter().any(|v| close(b, v.line(0).nearest(b.at()), v.r)));
         if self.fresh == STEP && !under {
             self.fresh = 0.0;
             self.chopped.fill(0);
@@ -771,6 +926,57 @@ impl Game {
             }
         }
         self.work(Goal::Chop, hard, events);
+    }
+
+    /// Balls come out of an open geode one at a time. Once there's only one left in play, there's a fresh geode.
+    fn hatch(&mut self, events: &mut Vec<Event>) {
+        self.geode.hit = (self.geode.hit - STEP).max(0.0);
+        if !self.geode.open {
+            return;
+        }
+        self.geode.next = (self.geode.next - STEP).max(0.0);
+        if self.geode.inside > 0 && self.geode.next == 0.0 {
+            let ball = self.hatched();
+            self.others.push(ball);
+            events.push(Event { what: What::Emerge, which: self.geode.inside.into(), hard: 0.0, points: 0, at: ball.at() });
+        } else if self.geode.inside == 0 && self.others.is_empty() {
+            (self.geode.open, self.geode.cracks, self.geode.next) = (false, 0, 0.0);
+        }
+    }
+    /// The next ball in the geode.
+    fn hatched(&mut self) -> Ball {
+        self.geode.inside -= 1;
+        self.geode.next = EMERGE;
+        let at = self.table().geode.map_or((0.0, 0.0), |g| g.at);
+        Ball { hold: Hold::Geode(self.geode.inside.into(), 0.0), ..Ball::new(at, (0.0, 0.0)) }
+    }
+    /// Out of the geode, over its edge, and onto the table.
+    fn emerge(&mut self, i: usize, far: f64) {
+        let Some(geode) = self.table().geode else { return };
+        let (sin, cos) = WAYS[i].to_radians().sin_cos();
+        let velocity = (cos * ROLL_OUT, sin * ROLL_OUT);
+        self.ball = Ball::new((geode.at.0 + far * cos, geode.at.1 + far * sin), velocity);
+        if far < geode.r + RADIUS {
+            self.ball.hold = Hold::Geode(i, far);
+        }
+    }
+
+    fn crack(&mut self, hard: f64, events: &mut Vec<Event>) {
+        self.geode.hit = CRACKING;
+        if self.geode.open {
+            return self.score(What::Crystal, 0, hard, CRYSTAL, events);
+        }
+        self.geode.cracks += 1;
+        self.score(What::Crack, self.geode.cracks.into(), hard, CRACK, events);
+        if self.geode.cracks < self.cracks_needed() {
+            return;
+        }
+        self.geode.opened = self.geode.opened.saturating_add(1);
+        (self.geode.open, self.geode.inside, self.geode.next) = (true, INSIDE as u8, EMERGE);
+        // So it isn't over as soon as it starts.
+        self.grace = GRACE;
+        self.score(What::Open, 0, hard, OPENED, events);
+        self.work(Goal::Geode, hard, events);
     }
 
     fn roll_over(&mut self, i: usize, events: &mut Vec<Event>) {
@@ -798,13 +1004,13 @@ impl Game {
             // It rolls to the middle.
             self.ball.x += (hole.at.0 - self.ball.x) * 20.0 * STEP;
             self.ball.y += (hole.at.1 - self.ball.y) * 20.0 * STEP;
-            self.hold = Hold::Hole(i, left);
+            self.ball.hold = Hold::Hole(i, left);
             return;
         }
         let stray = 1.0 + 0.1 * self.chance();
         self.place(hole.at, (hole.throw.0 * stray, hole.throw.1));
-        self.let_go = LET_GO;
-        events.push(Event { what: What::Thrown, which: i, hard: hole.throw.0.hypot(hole.throw.1), points: 0 });
+        self.ball.let_go = LET_GO;
+        events.push(Event { what: What::Thrown, which: i, hard: hole.throw.0.hypot(hole.throw.1), points: 0, at: self.ball() });
     }
 
     /// Along a ramp, or back out of it.
@@ -819,7 +1025,7 @@ impl Game {
         if now < 0.0 || now >= ramp.length() {
             return;
         }
-        self.hold = Hold::Ramp(i, now, speed);
+        self.ball.hold = Hold::Ramp(i, now, speed);
         if climbing && now >= ramp.climb {
             self.combo = if self.combo_left > 0.0 { (self.combo + 1).min(MOST_COMBO) } else { 1 };
             // It counts from when the ball is back on the table.
@@ -838,16 +1044,17 @@ impl Game {
             let aside = (self.ball.x - mouth.0) * way.1 - (self.ball.y - mouth.1) * way.0;
             if past(was) < 0.0 && past(self.ball()) >= 0.0 && aside.abs() < RAMP_SIDE {
                 let speed = self.ball.vx * way.0 + self.ball.vy * way.1;
-                self.hold = Hold::Ramp(i, 0.0, speed);
-                events.push(Event { what: What::Climb, which: i, hard: speed, points: 0 });
+                self.ball.hold = Hold::Ramp(i, 0.0, speed);
+                events.push(Event { what: What::Climb, which: i, hard: speed, points: 0, at: self.ball() });
                 return;
             }
         }
         for (i, hole) in table.holes.iter().enumerate() {
-            if self.let_go == 0.0 && (self.ball.x - hole.at.0).hypot(self.ball.y - hole.at.1) < REACH {
+            let taken = self.others.iter().any(|b| matches!(b.hold, Hold::Hole(h, _) if h == i));
+            if !taken && self.ball.let_go == 0.0 && (self.ball.x - hole.at.0).hypot(self.ball.y - hole.at.1) < REACH {
                 let hard = self.ball.vx.hypot(self.ball.vy);
                 (self.ball.vx, self.ball.vy) = (0.0, 0.0);
-                self.hold = Hold::Hole(i, HOLD);
+                self.ball.hold = Hold::Hole(i, HOLD);
                 self.score(What::Caught, i, hard, CATCH, events);
                 self.work(Goal::Hole(i), hard, events);
                 return;
@@ -905,7 +1112,7 @@ impl Game {
         b.y += b.vy * STEP;
 
         if self.under(self.ball()) != under && self.ball.vy.abs() > SPLASH {
-            events.push(Event { what: What::Splash, which: under.into(), hard: self.ball.vy.abs(), points: 0 });
+            events.push(Event { what: What::Splash, which: under.into(), hard: self.ball.vy.abs(), points: 0, at: self.ball() });
         }
 
         let table = self.table();
@@ -974,6 +1181,13 @@ impl Game {
                 self.chop(i, piece, hard, events);
             }
         }
+        if let Some(c) = table.geode.and_then(|g| touch(self.ball(), g.at, g.r)) {
+            let hard = self.closing(&c);
+            self.bounce(&c, RUBBER, &mut Vec::new());
+            if hard > COUNTS && self.geode.hit == 0.0 {
+                self.crack(hard, events);
+            }
+        }
         for (i, sling) in table.slings.iter().enumerate() {
             let [a, b, c] = sling.0;
             for (from, to) in [(a, b), (b, c), (c, a)] {
@@ -1010,7 +1224,7 @@ impl Game {
             return self.lose(events);
         }
         let (x, y) = table.launch;
-        if (self.ball.x - x).abs() < 2.0 * RADIUS && self.ball.y >= y && self.ball.vy >= 0.0 {
+        if self.others.is_empty() && (self.ball.x - x).abs() < 2.0 * RADIUS && self.ball.y >= y && self.ball.vy >= 0.0 {
             return self.wait();
         }
         self.grab(was, events);
@@ -1022,7 +1236,6 @@ impl Game {
         let table = self.table();
         let fastest = if table.tide.is_some() { LIFT } else { BLOW.2 };
         for (i, &(x, y)) in table.bellows.iter().enumerate() {
-            self.bellows[i].blowing = (self.bellows[i].blowing - STEP).max(0.0);
             let above = (self.ball.x - x).abs() < MOUTH;
             if self.full(i) && above && self.ball.y > y && self.ball.vy > 0.0 {
                 self.bellows[i] = Bellows { full: false, blowing: BLOW.0 };
@@ -1035,6 +1248,13 @@ impl Game {
     }
 
     fn lose(&mut self, events: &mut Vec<Event>) {
+        let at = self.ball();
+        if !self.others.is_empty() || self.geode.inside > 0 {
+            self.ball = if self.others.is_empty() { self.hatched() } else { self.others.remove(0) };
+            self.lost = true;
+            events.push(Event { what: What::Gone, which: 0, hard: 0.0, points: 0, at });
+            return;
+        }
         self.returned = self.grace > 0.0;
         self.grace = 0.0;
         if !self.returned {
@@ -1047,7 +1267,7 @@ impl Game {
         self.tally.run = 0;
         self.nudges = NUDGES;
         let what = if self.returned { What::Returned } else { What::Lost };
-        events.push(Event { what, which: 0, hard: 0.0, points: 0 });
+        events.push(Event { what, which: 0, hard: 0.0, points: 0, at });
         self.wait();
     }
 
@@ -1075,7 +1295,7 @@ impl Game {
         let most = (GRIP * push).min(ROLLING * along.abs());
         b.vx += ny * most.copysign(along);
         b.vy -= nx * most.copysign(along);
-        events.push(Event { what: What::Knock, which: 0, hard: into, points: 0 });
+        events.push(Event { what: What::Knock, which: 0, hard: into, points: 0, at: self.ball() });
     }
 
     /// Send the ball straight away from something, or nearly.
@@ -1107,13 +1327,13 @@ impl Game {
 
     fn unstick(&mut self) {
         let (x, y) = self.ball();
-        if (x - self.near.0).hypot(y - self.near.1) > STUCK.0 || self.left.held || self.right.held {
-            (self.near, self.idle) = ((x, y), 0.0);
+        if (x - self.ball.near.0).hypot(y - self.ball.near.1) > STUCK.0 || self.left.held || self.right.held {
+            (self.ball.near, self.ball.idle) = ((x, y), 0.0);
             return;
         }
-        self.idle += STEP;
-        if self.idle > STUCK.1 {
-            self.idle = 0.0;
+        self.ball.idle += STEP;
+        if self.ball.idle > STUCK.1 {
+            self.ball.idle = 0.0;
             self.ball.vx = SHOVE * 0.5 * self.chance();
             self.ball.vy = -SHOVE;
         }
@@ -1133,21 +1353,28 @@ impl Game {
         out.extend(self.down.iter().chain(&self.rolled).map(|&on| u8::from(on)));
         out.extend(&self.chopped);
         out.extend([self.level, self.step, self.done]);
-        let (kind, which, hold) = match self.hold {
-            Hold::Free => (0, 0, [0.0; 2]),
-            Hold::Hole(i, left) => (1, i, [left, 0.0]),
-            Hold::Ramp(i, far, speed) => (2, i, [far, speed]),
-        };
-        out.extend([kind, which as u8]);
         let b = &self.ball;
+        let (held, hold) = b.hold.save();
+        out.extend(held);
         let swings = [self.left, self.right].map(|s| [s.angle, s.speed]);
-        let rest = [self.near.0, self.near.1, self.idle, self.owed, self.hot, self.grace, self.nudges, self.let_go, self.combo_left];
+        let rest = [self.ball.near.0, self.ball.near.1, self.ball.idle, self.owed, self.hot, self.grace, self.nudges, self.ball.let_go, self.combo_left];
         let numbers = [b.x, b.y, b.vx, b.vy].into_iter().chain(swings.into_iter().flatten()).chain(rest).chain(hold).chain(self.rising.iter().copied());
         let numbers = numbers.chain(self.bellows.iter().map(|b| b.blowing));
         let numbers = numbers.chain(self.spinners.iter().flat_map(|s| [s.turned, s.speed]));
         let numbers = numbers.chain(self.table().tide.iter().flat_map(|_| [self.tide, self.water]));
         let numbers = numbers.chain(self.chopping.iter().copied()).chain((!self.chopped.is_empty()).then_some(self.fresh));
         out.extend(numbers.flat_map(f64::to_le_bytes));
+        if self.table().geode.is_some() {
+            let g = &self.geode;
+            out.extend([g.cracks, g.opened, g.open.into(), g.inside, self.others.len() as u8]);
+            out.extend([g.hit, g.next].into_iter().flat_map(f64::to_le_bytes));
+            for b in &self.others {
+                let (held, hold) = b.hold.save();
+                out.extend(held);
+                let numbers = [b.x, b.y, b.vx, b.vy, b.near.0, b.near.1, b.idle, b.let_go, hold[0], hold[1]];
+                out.extend(numbers.into_iter().flat_map(f64::to_le_bytes));
+            }
+        }
         out
     }
 
@@ -1193,27 +1420,20 @@ impl Game {
         let on = |bit: u8| flags >> bit & 1 == 1;
         game.waiting = on(0);
         game.returned = on(3);
-        let speeds = -FASTEST * 2.0..=FASTEST * 2.0;
-        game.ball = Ball {
-            x: data.number(0.0..=WIDTH)?,
-            y: data.number(0.0..=HEIGHT + 1.0)?,
-            vx: data.number(speeds.clone())?,
-            vy: data.number(speeds)?,
-        };
+        game.ball = data.ball()?;
         for (swing, held) in [(&mut game.left, on(1)), (&mut game.right, on(2))] {
             *swing = Swing { held, angle: data.number(0.0..=stroke())?, speed: data.number(-FALL.0..=FLIP.0)? };
         }
-        game.near = (data.number(f64::MIN..=f64::MAX)?, data.number(f64::MIN..=f64::MAX)?);
-        game.idle = data.number(0.0..=STUCK.1 + STEP)?;
+        (game.ball.near, game.ball.idle) = data.idle()?;
         game.owed = data.number(0.0..=STEP)?;
         if !first {
             game.hot = data.number(0.0..=HOT)?;
             game.grace = data.number(0.0..=GRACE)?;
             game.nudges = data.number(0.0..=NUDGES)?;
-            game.let_go = data.number(0.0..=LET_GO)?;
+            game.ball.let_go = data.number(0.0..=LET_GO)?;
             game.combo_left = data.number(0.0..=COMBO * 10.0)?;
             let hold_numbers = [data.number(f64::MIN..=f64::MAX)?, data.number(f64::MIN..=f64::MAX)?];
-            game.hold = game.held(hold, hold_numbers)?;
+            game.ball.hold = game.held(hold, hold_numbers)?;
             for r in &mut game.rising {
                 *r = data.number(0.0..=RISE.0)?;
             }
@@ -1233,6 +1453,24 @@ impl Game {
             if !game.chopped.is_empty() {
                 game.fresh = data.number(0.0..=FRESH)?;
             }
+            if game.table().geode.is_some() {
+                let [cracks, opened] = data.take()?;
+                let open = data.flag()?;
+                let [inside, others] = data.take()?;
+                game.geode = Geode { cracks, opened, open, inside, hit: data.number(0.0..=CRACKING)?, next: data.number(0.0..=EMERGE)? };
+                if usize::from(inside) + usize::from(others) > INSIDE {
+                    return None;
+                }
+                for _ in 0..others {
+                    let [kind, which] = data.take()?;
+                    let mut ball = data.ball()?;
+                    (ball.near, ball.idle) = data.idle()?;
+                    ball.let_go = data.number(0.0..=LET_GO)?;
+                    let hold = [data.number(f64::MIN..=f64::MAX)?, data.number(f64::MIN..=f64::MAX)?];
+                    ball.hold = game.held((kind, which.into()), hold)?;
+                    game.others.push(ball);
+                }
+            }
         }
         let needed = game.needed();
         let wrong = game.lights.iter().any(|&n| n > needed) || (game.over() && !game.waiting) || (game.hot > 0.0 && game.tally.hot == 0)
@@ -1240,14 +1478,24 @@ impl Game {
             || game.chopped.iter().any(|&cut| cut > ALL_CHOPPED || (1..PIECES).any(|i| cut >> i & 1 > cut >> ((i - 1) / 2) & 1))
             || (game.fresh > 0.0) != (!game.chopped.is_empty() && game.chopped.iter().all(|&cut| cut == ALL_CHOPPED))
             || game.combo > MOST_COMBO
-            || (game.waiting && game.hold != Hold::Free)
+            || (game.geode.open && game.geode.opened == 0)
+            || (!game.geode.open && (game.geode.cracks >= game.cracks_needed() || game.geode.inside > 0 || !game.others.is_empty()))
+            || (game.waiting && !game.others.is_empty())
+            || (game.waiting && game.ball.hold != Hold::Free)
             || game.task().map_or(game.step > 0 || game.done > 0, |t| t.left == 0)
             || (game.task().is_none() && !game.table().jobs.is_empty());
         if !data.0.is_empty() || wrong {
             return None;
         }
         // The table may have changed since. A ball that's now inside something starts over.
-        if game.waiting || (game.hold == Hold::Free && game.buried() > RADIUS / 2.0) {
+        let clear = |b: &Ball| !b.free() || game.buried_at(b.at()) <= RADIUS / 2.0;
+        let others: Vec<Ball> = game.others.iter().copied().filter(clear).collect();
+        let start_over = game.waiting || !clear(&game.ball);
+        game.others = others;
+        if start_over && !game.others.is_empty() {
+            game.ball = game.others.remove(0);
+        } else if start_over {
+            game.geode.inside = 0;
             game.wait();
         }
         Some(game)
@@ -1259,6 +1507,7 @@ impl Game {
         match kind {
             0 if which == 0 && a == 0.0 && b == 0.0 => Some(Hold::Free),
             1 if which < table.holes.len() && (0.0..=HOLD).contains(&a) && b == 0.0 => Some(Hold::Hole(which, a)),
+            3 if which < INSIDE && table.geode.is_some_and(|g| (0.0..=g.r + RADIUS).contains(&a)) && b == 0.0 => Some(Hold::Geode(which, a)),
             2 if (0.0..=table.ramps.get(which)?.length()).contains(&a) && b.abs() <= 2.0 * FASTEST => Some(Hold::Ramp(which, a, b)),
             _ => None,
         }
@@ -1266,7 +1515,11 @@ impl Game {
 
     /// How far the ball is into anything on the table.
     pub fn buried(&self) -> f64 {
-        let (table, at) = (self.table(), self.ball());
+        self.buried_at(self.ball())
+    }
+    /// And how far one that's here would be.
+    pub fn buried_at(&self, at: Point) -> f64 {
+        let table = self.table();
         let walls = table.walls.iter().map(|w| touch(at, w.nearest(at), THICK));
         let slings = table.slings.iter().flat_map(|s| {
             let [a, b, c] = s.0;
@@ -1279,8 +1532,9 @@ impl Game {
         let vegs = table.vegs.iter().zip(self.pieces()).flat_map(|(v, on)| {
             (0..PIECES).filter(move |i| on >> i & 1 == 1).map(move |i| touch(at, v.line(i).nearest(at), v.r))
         });
+        let geode = table.geode.iter().map(|g| touch(at, g.at, g.r));
         let flippers = table.flippers.iter().map(|f| meet(at, f, self.swing(f.side)));
-        vegs.chain(walls).chain(slings).chain(lights).chain(targets).chain(bumpers).chain(flippers).flatten().map(|c| c.depth).fold(0.0, f64::max)
+        vegs.chain(geode).chain(walls).chain(slings).chain(lights).chain(targets).chain(bumpers).chain(flippers).flatten().map(|c| c.depth).fold(0.0, f64::max)
     }
 }
 
@@ -1289,6 +1543,18 @@ const ALL_CHOPPED: u8 = (1 << PIECES) - 1;
 /// Whether a piece is there: it hasn't been chopped, and what it was part of has.
 fn on_board(chopped: u8, piece: usize) -> bool {
     chopped >> piece & 1 == 0 && (piece == 0 || chopped >> ((piece - 1) / 2) & 1 == 1)
+}
+
+impl Hold {
+    /// What kind it is and which one, and its numbers.
+    fn save(&self) -> ([u8; 2], [f64; 2]) {
+        match *self {
+            Hold::Free => ([0, 0], [0.0; 2]),
+            Hold::Hole(i, left) => ([1, i as u8], [left, 0.0]),
+            Hold::Ramp(i, far, speed) => ([2, i as u8], [far, speed]),
+            Hold::Geode(i, far) => ([3, i as u8], [far, 0.0]),
+        }
+    }
 }
 
 /// A saved game, from wherever it's been read up to.
@@ -1311,6 +1577,16 @@ impl Reader<'_> {
     }
     fn number(&mut self, within: std::ops::RangeInclusive<f64>) -> Option<f64> {
         self.take().map(f64::from_le_bytes).filter(|n| within.contains(n))
+    }
+    /// Where a ball is, and how fast it's going.
+    fn ball(&mut self) -> Option<Ball> {
+        let speeds = -FASTEST * 2.0..=FASTEST * 2.0;
+        let at = (self.number(0.0..=WIDTH)?, self.number(0.0..=HEIGHT + 1.0)?);
+        Some(Ball::new(at, (self.number(speeds.clone())?, self.number(speeds)?)))
+    }
+    fn idle(&mut self) -> Option<(Point, f64)> {
+        let near = (self.number(f64::MIN..=f64::MAX)?, self.number(f64::MIN..=f64::MAX)?);
+        Some((near, self.number(0.0..=STUCK.1 + STEP)?))
     }
 }
 
@@ -1343,6 +1619,37 @@ impl Swing {
             self.speed = 0.0;
         }
     }
+}
+
+/// Two balls against each other. Only one that nothing has hold of is moved by it. Returns how hard they hit.
+fn clack(a: &mut Ball, b: &mut Ball) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let away = dx.hypot(dy);
+    let depth = 2.0 * RADIUS - away;
+    if depth <= 0.0 {
+        return 0.0;
+    }
+    let (nx, ny) = if away > 1e-9 { (dx / away, dy / away) } else { (1.0, 0.0) };
+    // How much of it each of them takes.
+    let (share_a, share_b) = match (a.free(), b.free()) {
+        (true, true) => (0.5, 0.5),
+        (free, _) => (f64::from(u8::from(free)), f64::from(u8::from(!free))),
+    };
+    let push = depth.min(APART);
+    a.x -= nx * push * share_a;
+    a.y -= ny * push * share_a;
+    b.x += nx * push * share_b;
+    b.y += ny * push * share_b;
+    let hard = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    if hard <= 0.0 {
+        return 0.0;
+    }
+    let change = hard * if hard < SETTLES { 1.0 } else { 1.0 + CLACK };
+    a.vx -= nx * change * share_a;
+    a.vy -= ny * change * share_a;
+    b.vx += nx * change * share_b;
+    b.vy += ny * change * share_b;
+    hard
 }
 
 /// The ball against something round, whose middle is at `on`.
