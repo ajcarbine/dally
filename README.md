@@ -744,7 +744,7 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
 
 ## Pinball
 
-Launch a ball, keep it in play with the flippers, and score points from everything it hits. The theme picks the table: Ember has the forge, Ocean has the reef, Sage has the kitchen, Amethyst has the mine, and Dalliance has the arcade. It's in beta while the rest of the plan in [issue 67](https://github.com/ajcarbine/dally/issues/67) gets built.
+Launch a ball, keep it in play with the flippers, and score points from everything it hits. The theme picks the table: Ember has the forge, Ocean has the reef, Sage has the kitchen, Amethyst has the mine, and Dalliance has the arcade.
 
 - **Play.**
   - Press the left or right half of the screen for that side's flippers, and hold to keep them up. The space around the table counts too.
