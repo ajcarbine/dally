@@ -1,5 +1,5 @@
 use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
-use dally_pinball::game::{BALLS, HOT, MOST_AROUND, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT, VANES};
+use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT, VANES};
 use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, FAIR, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
@@ -902,7 +902,7 @@ fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
 }
 
 /// Onto a pinwheel that isn't turning, from below.
-fn board(g: &mut Game, wheel: usize) {
+fn board(g: &mut Game, wheel: usize) -> Vec<Event> {
     let p = g.table().pinwheels[wheel];
     while !g.catches(wheel) {
         hover(g, 0.5);
@@ -910,6 +910,7 @@ fn board(g: &mut Game, wheel: usize) {
     g.place((p.at.0, p.at.1 + p.r + 0.01), (0.0, -12.0));
     let events: Vec<Event> = (0..5).flat_map(|_| g.advance(MS)).collect();
     assert!(events.iter().any(|e| (e.what, e.which) == (What::Ride, wheel)), "{events:?}");
+    events
 }
 fn riding(g: &Game) -> Option<usize> {
     g.in_play().next().unwrap().pinwheel
@@ -921,13 +922,14 @@ fn place_on(g: &Game, wheel: usize) -> (f64, f64) {
 }
 
 #[test]
-fn a_pinwheel_carries_the_ball_around_faster_and_faster() {
+fn a_pinwheel_carries_the_ball_around_once_and_soon_lets_go() {
     for wheel in [0, 1] {
         let mut g = Game::new(FAIR, 1);
         board(&mut g, wheel);
         let p = g.table().pinwheels[wheel];
-        let (mut around, mut times) = (Vec::new(), Vec::new());
+        let (mut around, mut held) = (Vec::new(), 0);
         for ms in 0..6000 {
+            held = ms;
             let (_, before) = place_on(&g, wheel);
             let events = g.advance(MS);
             if riding(&g).is_none() {
@@ -936,20 +938,18 @@ fn a_pinwheel_carries_the_ball_around_faster_and_faster() {
             }
             let (out, now) = place_on(&g, wheel);
             assert!(out < p.r + 1e-9);
-            if ms > 600 {
+            if ms > 400 {
                 assert!((now - before).rem_euclid(360.0) < 180.0 || p.way < 0.0, "it goes its own way around");
                 // Halfway between two vanes, since it goes around with them.
                 let vane = g.pinwheels().nth(wheel).unwrap();
                 let between = ((now - vane) / (360.0 / VANES as f64)).rem_euclid(1.0);
                 assert!((between - 0.5).abs() < 0.05, "{between}");
             }
-            for e in events.iter().filter(|e| e.what == What::Around) {
-                around.push(e.points);
-                times.push(ms);
-            }
+            around.extend(events.iter().filter(|e| e.what == What::Around).map(|e| e.points));
         }
-        assert_eq!(around, (1..=MOST_AROUND).map(|n| 250 * n).collect::<Vec<_>>());
-        assert!(times[1] - times[0] > times[2] - times[1], "{times:?}");
+        assert_eq!(around, [500]);
+        // Any longer is annoying.
+        assert!((500..1000).contains(&held), "{held} ms");
         // By itself, it lets go on the way up.
         let (vx, vy) = g.velocity();
         assert!(vy < -15.0 && vx.abs() < 0.4 * -vy, "{vx} {vy}");
@@ -960,7 +960,7 @@ fn a_pinwheel_carries_the_ball_around_faster_and_faster() {
 fn a_flipper_makes_a_pinwheel_let_go() {
     // When it's pressed decides which way the ball goes.
     let mut ways = Vec::new();
-    for wait_for in [200, 500, 800, 1100] {
+    for wait_for in [100, 250, 400, 550] {
         for side in SIDES {
             let mut g = Game::new(FAIR, 1);
             board(&mut g, 0);
@@ -1094,19 +1094,7 @@ fn does_every_job(mut g: Game) {
                         chop(&mut g, veg.unwrap_or(0))
                     }
                     Goal::Geode => open(&mut g),
-                    Goal::Pinwheel => {
-                        if riding(&g).is_none() {
-                            board(&mut g, 0);
-                        }
-                        let mut all = Vec::new();
-                        while !has(&all, What::Around) {
-                            all.extend(g.advance(MS));
-                            if riding(&g).is_none() {
-                                board(&mut g, 0);
-                            }
-                        }
-                        all
-                    }
+                    Goal::Pinwheel => board(&mut g, 0),
                     Goal::Bumper => {
                         let b = g.table().bumpers[0];
                         g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));

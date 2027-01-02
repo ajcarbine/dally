@@ -10,8 +10,7 @@ export interface Hit {
   /** Things hit since the ball was last on a flipper. */
   run: number;
   /**
-   * How lit a light is, or how cracked the geode is, from 0 to 1. Or how many ramps in a row this was, or times around on
-   * a pinwheel, from 1. For a
+   * How lit a light is, or how cracked the geode is, from 0 to 1. Or how many ramps in a row this was, from 1. For a
    * chop, the piece: 0 is a whole vegetable, 1 and 2 are halves, and the rest are slices.
    */
   high: number;

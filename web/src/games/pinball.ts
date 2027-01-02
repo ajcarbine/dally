@@ -46,8 +46,6 @@ const LOUD_KNOCK = 9;
 const HARDEST = 24;
 /** For the first ramp, as in the Rust core. */
 const RAMP_POINTS = 1000;
-/** And for the first time around on a pinwheel. */
-const AROUND_POINTS = 250;
 /** How often a spark is heard while everything scores more, on average, in seconds. */
 const SPARKS = 0.6;
 /** As a game starts. */
@@ -89,7 +87,7 @@ const RIDING = -3;
 /** How many vanes a pinwheel has, as in the Rust core. */
 const VANES = 6;
 /** The fastest that one turns, in degrees a second. */
-const FASTEST_WHIRL = 530;
+const FASTEST_WHIRL = 800;
 /** How far ahead of a ball on a pinwheel the mark for where it would fly off to is. */
 const AIM = 0.8;
 /** How near the middle of a ball is to a gate on its way in, and past it on its way out, while the gate is held open. */
@@ -880,7 +878,7 @@ export function mountPinball(root: HTMLElement): () => void {
         swell(els.pinwheels[which], "scale(1.06)");
         break;
       case What.Around:
-        sound("around", { ...hit, high: Math.round(points / (AROUND_POINTS * game.times)) });
+        sound("around", hit);
         break;
       case What.Flung:
         sound("flung", hit);

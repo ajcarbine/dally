@@ -152,17 +152,15 @@ pub const VANES: usize = 6;
 const RIDES: f64 = 0.64;
 /// How soon a ball settles there, for each second.
 const SETTLING: f64 = 14.0;
-/// How fast a pinwheel turns as it catches a ball and after the most times around, in radians a second, and how
-/// soon it gets up to that.
-const WHIRL: (f64, f64) = (4.2, 9.2);
-const WHIRL_GAIN: f64 = 40.0;
+/// How fast a pinwheel turns as it catches a ball and after once around, in radians a second, and how soon it gets
+/// up to that. It's quick, because there's nothing to do but wait.
+const WHIRL: (f64, f64) = (10.0, 14.0);
+const WHIRL_GAIN: f64 = 60.0;
 /// The share of its speed that one loses in a second with no ball on it, and what it loses anyway.
 const WHIRL_DRAG: (f64, f64) = (0.2, 0.5);
 /// Any faster than this, balls roll over it. So there's a while after each ride before the next.
 const CATCHES: f64 = 2.0;
-/// It lets go by itself after this many times around, once the ball is going up.
-pub const MOST_AROUND: u32 = 3;
-/// How fast a ball flies off at first, and after the most times around.
+/// How fast a ball flies off at first, and after once around.
 const FLING: (f64, f64) = (15.0, 21.0);
 /// How close a ball rolls over a light in a lane.
 const ROLLS: f64 = 0.36;
@@ -200,8 +198,8 @@ const OPENED: u32 = 5000;
 /// Each hit while it's open.
 const CRYSTAL: u32 = 500;
 const RIDE: u32 = 250;
-/// For each time around so far.
-const AROUND: u32 = 250;
+/// For staying on all the way around.
+const AROUND: u32 = 500;
 const ROLL: u32 = 100;
 /// Lighting a whole set of them.
 const SET: u32 = 2000;
@@ -1102,10 +1100,10 @@ impl Game {
         }
     }
 
-    /// Between two of a pinwheel's vanes, until a flipper lets go or it has been around enough.
+    /// Between two of a pinwheel's vanes, until a flipper lets go or it has been around once and is going up.
     fn around(&mut self, i: usize, far: f64, events: &mut Vec<Event>) {
         let wheel = self.table().pinwheels[i];
-        let share = (far / (f64::from(MOST_AROUND) * TAU)).min(1.0);
+        let share = (far / TAU).min(1.0);
         let whirl = &mut self.pinwheels[i];
         let to = WHIRL.0 + (WHIRL.1 - WHIRL.0) * share;
         whirl.speed += (to - whirl.speed).clamp(-WHIRL_GAIN * STEP, WHIRL_GAIN * STEP);
@@ -1124,13 +1122,11 @@ impl Game {
         let fast = wheel.way * speed * out;
         let ball = Ball::new((wheel.at.0 + out * cos, wheel.at.1 + out * sin), (-sin * fast, cos * fast));
         self.ball = Ball { hold: Hold::Pinwheel(i, now), ..ball };
-        let times = (now / TAU) as u32;
-        if times > (far / TAU) as u32 && times <= MOST_AROUND {
-            self.score(What::Around, i, speed, AROUND * times, events);
-            self.work(Goal::Pinwheel, speed, events);
+        if far < TAU && now >= TAU {
+            self.score(What::Around, i, speed, AROUND, events);
         }
         // Straight up, or as good as.
-        if times >= MOST_AROUND && -wheel.way * cos > 0.96 {
+        if now >= TAU && -wheel.way * cos > 0.96 {
             self.ball.hold = Hold::Flung(i, now);
         }
     }
@@ -1140,7 +1136,7 @@ impl Game {
         let wheel = self.table().pinwheels[i];
         let (dx, dy) = less(self.ball(), wheel.at);
         let out = dx.hypot(dy).max(1e-9);
-        let share = (far / (f64::from(MOST_AROUND) * TAU)).min(1.0);
+        let share = (far / TAU).min(1.0);
         let speed = FLING.0 + (FLING.1 - FLING.0) * share;
         let fast = wheel.way * speed / out;
         self.ball = Ball::new(self.ball(), (-dy * fast, dx * fast));
@@ -1179,6 +1175,7 @@ impl Game {
                 let hard = self.ball.vx.hypot(self.ball.vy);
                 self.ball.hold = Hold::Pinwheel(i, 0.0);
                 self.score(What::Ride, i, hard, RIDE, events);
+                self.work(Goal::Pinwheel, hard, events);
                 return;
             }
         }
@@ -1634,7 +1631,7 @@ impl Game {
             0 if which == 0 && a == 0.0 && b == 0.0 => Some(Hold::Free),
             1 if which < table.holes.len() && (0.0..=HOLD).contains(&a) && b == 0.0 => Some(Hold::Hole(which, a)),
             3 if which < INSIDE && table.geode.is_some_and(|g| (0.0..=g.r + RADIUS).contains(&a)) && b == 0.0 => Some(Hold::Geode(which, a)),
-            4 | 5 if which < table.pinwheels.len() && (0.0..=(f64::from(MOST_AROUND) + 1.5) * TAU).contains(&a) && b == 0.0 => {
+            4 | 5 if which < table.pinwheels.len() && (0.0..=2.5 * TAU).contains(&a) && b == 0.0 => {
                 Some(if kind == 4 { Hold::Pinwheel(which, a) } else { Hold::Flung(which, a) })
             }
             2 if (0.0..=table.ramps.get(which)?.length()).contains(&a) && b.abs() <= 2.0 * FASTEST => Some(Hold::Ramp(which, a, b)),

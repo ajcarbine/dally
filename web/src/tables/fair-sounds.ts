@@ -175,8 +175,8 @@ const made: TableSounds = {
   ],
   // Onto a pinwheel.
   ride: () => [...bonk(210, 0.6), ...slide(440, 780, 0.17, 0.75, 0.02)],
-  // Higher each time around.
-  around: ({ high }) => tune([5 + 2 * high, 7 + 2 * high], 0.07, 1, 0, 0.8),
+  // All the way around.
+  around: () => tune([7, 9], 0.07, 1, 0, 0.8),
   flung: () => [...twang(260, 0.7), ...slide(700, 1650, 0.24, 0.85, 0.02)],
   // Quieter as it slows down.
   tick: ({ hard, which }) => click((which ? 860 : 690) * (0.9 + 0.25 * hard), 0.25 + 0.6 * hard),

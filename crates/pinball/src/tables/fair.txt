@@ -88,7 +88,7 @@ both flipper 2.65 15.5
 
 // A kazoo, a goldfish, a kite, a teddy bear, and the biggest pinwheel at the fair.
 job bumper 5 hole0 1
-job pinwheel 2 bank 1 hole0 1
+job pinwheel 1 bank 1 hole0 1
 job bumper 8 ramp 1 hole1 1
-job pinwheel 4 hole1 1 hole0 1
-job bank 2 ramp 2 pinwheel 6 hole0 1
+job pinwheel 2 hole1 1 hole0 1
+job bank 2 ramp 2 pinwheel 3 hole0 1
