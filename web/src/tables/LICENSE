@@ -2,9 +2,9 @@ Pinball table artwork
 Copyright (c) 2026 We Deftly LLC. All rights reserved.
 
 This notice covers the drawings of pinball tables in this folder: the forge,
-the reef, the kitchen, the mine, and the fair, in every .svg file here, and any copy,
-rendering, or adaptation of them. That includes the copies inside a built
-version of Dally.
+the reef, the kitchen, the mine, the fair, and the arcade, in every .svg file
+here, and any copy, rendering, or adaptation of them. That includes the copies
+inside a built version of Dally.
 
 They are not part of the software released under the MIT license in the LICENSE
 file at the root of this repository, and that license grants no rights in them.
@@ -12,7 +12,7 @@ You may not copy, modify, distribute, or otherwise use them without written
 permission from We Deftly LLC.
 
 The scripts and styles in this folder, index.ts, sounds.ts, forge-sounds.ts,
-reef-sounds.ts, kitchen-sounds.ts, mine-sounds.ts, fair-sounds.ts, and
-tables.css, are code and are under the MIT license, as are the plain shapes the game draws itself. To
-build Dally without the artwork, delete the .svg files. Every table then has
-the plain shapes.
+reef-sounds.ts, kitchen-sounds.ts, mine-sounds.ts, fair-sounds.ts,
+arcade-sounds.ts, and tables.css, are code and are under the MIT license, as are
+the plain shapes the game draws itself. To build Dally without the artwork,
+delete the .svg files. Every table then has the plain shapes.

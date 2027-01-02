@@ -2,7 +2,7 @@ import "./pinball.css";
 import { appearanceButton } from "../appearance";
 import { fromB64, toB64 } from "../bytes";
 import { icons } from "../icons";
-import { drawing, TABLES, themeTable } from "../tables";
+import { drawing, TABLES, themeTable, type TableLook } from "../tables";
 import { playHit, type Hit, type TableSound } from "../tables/sounds";
 import { bindOptions, loadOptions, optionsHtml, store } from "../ui";
 import { Pinball, randomSeed } from "../wasm";
@@ -58,9 +58,9 @@ const GAIN_SIZE = [2, 1.4];
 const FLICK = { far: 36, soon: 130 };
 
 /** What can happen, in the Rust core's order. */
-enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared, Crack, Open, Crystal, Emerge, Gone, Clack, Ride, Around, Flung }
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared, Crack, Open, Crystal, Emerge, Gone, Clack, Ride, Around, Flung, Dive, Surface, Loop }
 /** How many numbers there are for each. */
-const EVENT = 6;
+const EVENT = 7;
 /** What a job's step can ask for. Any past these are holes, in order. */
 const GOAL_BUMPER = 0;
 const GOAL_RAMP = 1;
@@ -68,7 +68,8 @@ const GOAL_BANK = 2;
 const GOAL_CHOP = 3;
 const GOAL_GEODE = 4;
 const GOAL_PINWHEEL = 5;
-const GOAL_HOLE = 6;
+const GOAL_DIVE = 6;
+const GOAL_HOLE = 7;
 /** What points can be multiplied by. */
 const MULTIPLIERS = [2, 3, 4, 5];
 /** How far a ramp's rails are from its middle. */
@@ -80,10 +81,21 @@ const RAMP_RISE = 44;
 /** Half the width of a tunnel's openings. */
 const SLOT = 0.29;
 const PORTHOLE = 0.35;
-/** What has hold of a ball, if it isn't a ramp: nothing, a hole, or a pinwheel. */
+/** What has hold of a ball, if it isn't a ramp: nothing, a hole, a pinwheel, or the little machine. */
 const FREE = -1;
 const SUNK = -2;
 const RIDING = -3;
+const INSIDE = -4;
+/** Seconds for the view to go into the little machine, or back out. */
+const ZOOM = 0.55;
+/** What's drawn on the smallest table of all. */
+const TINY = ".pb-art, .pb-solids, .pb-table, .pb-bumper, .pb-ramps";
+/** How many steps of the way there are worked out. It's straight from one to the next. */
+const ZOOM_FRAMES = 30;
+/** How fast the ball goes as it starts, next to its usual speed, so it can be followed. */
+const ZOOM_SLOWS = 0.15;
+/** Half the width of the way into it, as in the Rust core. */
+const DOOR = 0.55;
 /** How many vanes a pinwheel has, as in the Rust core. */
 const VANES = 6;
 /** The fastest that one turns, in degrees a second. */
@@ -119,6 +131,15 @@ const PIECES = ["whole", "left", "right", "slice", "slice", "slice", "slice"];
 const SHORE = 9.2;
 /** How deep a tunnel's openings are. */
 const PIT_DEPTH = 0.2;
+
+/** The least reels there are for points, where there are any. */
+const REELS = 6;
+/** Every digit, twice, so a reel can go on past 9. */
+const REEL = "01234567890123456789".split("").join("<br>");
+const REEL_DIGITS = 20;
+/** Milliseconds for a reel to turn, and more for each digit it goes past. */
+const REEL_MS = 110;
+const REEL_STEP_MS = 22;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -291,9 +312,9 @@ function tunnelHtml(tunnels: { points: number[][]; openings: [number, number][] 
 }
 
 /** Everything on the table, in the order it's stacked. */
-function boardHtml(game: Pinball) {
+function boardHtml(game: Pinball, { id, arrows, banks = [], jobs, tunnels, solids }: TableLook) {
   const slings = groups(game.slings(), 6);
-  const { id, arrows, banks = [], jobs, tunnels, solids } = TABLES[game.table];
+  const [machine] = groups(game.machine(), 4);
   const ramps = Array.from({ length: game.ramps }, (_, i) => groups(game.ramp(i), 2));
   // Where to send the ball for a job: in front of each ramp, and wherever the table says for the holes.
   const goals = [
@@ -303,7 +324,8 @@ function boardHtml(game: Pinball) {
       return [GOAL_RAMP, x - way[0] * 0.75, y - way[1] * 0.75, (Math.atan2(way[0], -way[1]) * 180) / Math.PI];
     }),
     ...banks.map((at) => [GOAL_BANK, ...at]),
-    ...arrows.map(([x, y], i) => [GOAL_HOLE + i, x, y, 0]),
+    ...(machine ? [[GOAL_DIVE, machine[3], machine[1] + HEIGHT * machine[2] + 0.75, 0]] : []),
+    ...arrows.map(([x, y, turn = 0], i) => [GOAL_HOLE + i, x, y, turn]),
   ];
   const { symbols, art } = drawing(id);
   const pieces = jobs.map((j, i) => art(`piece-${i}`, `<svg viewBox="0 0 48 48"><path d="${j.shape}"/></svg>`, "0 0 48 48"));
@@ -348,6 +370,7 @@ function boardHtml(game: Pinball) {
     </svg>
     ${game.tidal ? tide : ""}
     ${groups(game.lanes(), 4).map((l) => `<div class="pb-lane" style="${along(l)}">${chevrons}</div>`).join("")}
+    ${machine ? `<div class="pb-door" style="left:${u(machine[3] - DOOR)};top:${u(machine[1] + HEIGHT * machine[2])};width:${u(2 * DOOR)}"></div>` : ""}
     ${goals.map(([goal, x, y, turn]) => `<div class="pb-goal" data-goal="${goal}" style="${box(x, y, 0.3)};rotate:${turn}deg"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2L11 10.6H1z"/></svg></div>`).join("")}
     ${groups(game.rolls(), 3).map(([x, y]) => `<div class="pb-roll" style="${box(x, y, 0.2)}"><i></i></div>`).join("")}
     ${groups(game.holes(), 2).map(([x, y], i) => `<div class="pb-hole" style="${box(x, y, 0.36)}"><div>${art(`hole-${i}`, "<i></i>")}</div></div>`).join("")}
@@ -379,9 +402,22 @@ function boardHtml(game: Pinball) {
     ${pinwheels.length ? `<div class="pb-aim" aria-hidden="true">${chevrons}</div>` : ""}
     ${`<div class="pb-ball"></div>`.repeat(game.most)}
     <svg class="pb-ramps" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${ramps.map((points, i) => (tunnels[i] ? "" : rampHtml(points, i))).join("")}</svg>
-    <div class="pb-gains" aria-hidden="true"></div>
-    <div class="pb-veil"><span>${icons.play}</span></div>
-    <div class="pb-over"></div>`;
+    <div class="pb-gains" aria-hidden="true"></div>`;
+}
+
+/** Where the view is: its top left corner on the table, and how much bigger it makes things. */
+interface View {
+  x: number;
+  y: number;
+  times: number;
+}
+const WHOLE: View = { x: 0, y: 0, times: 1 };
+/** Partway from one view to another, as if going straight there. */
+function between(from: View, to: View, share: number): View {
+  const times = from.times * (to.times / from.times) ** share;
+  // How much of the way across goes with how wide the view is.
+  const moved = from.times === to.times ? share : (1 / from.times - 1 / times) / (1 / from.times - 1 / to.times);
+  return { x: from.x + (to.x - from.x) * moved, y: from.y + (to.y - from.y) * moved, times };
 }
 
 /** What a ball here does to a gate: holds it open on its way through, or pushes it shut from the other side. */
@@ -432,7 +468,11 @@ export function mountPinball(root: HTMLElement): () => void {
           <p class="pb-balls" role="img"></p>
         </div>
         <div class="pb-cabinet">
-          <div class="pb-board" role="application" tabindex="0" aria-label="Pinball table"></div>
+          <div class="pb-frame" role="application" tabindex="0" aria-label="Pinball table">
+            <div class="pb-world"></div>
+            <div class="pb-veil"><span>${icons.play}</span></div>
+            <div class="pb-over"></div>
+          </div>
         </div>
       </div>
       <p class="sr-only announce" aria-live="polite"></p>
@@ -444,10 +484,10 @@ export function mountPinball(root: HTMLElement): () => void {
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
-  const all = (sel: string) => [...root.querySelectorAll<HTMLElement>(sel)];
   const screen = $(".pinball");
   const area = $(".pb-play");
-  const board = $(".pb-board");
+  const outside = $(".pb-frame");
+  const world = $(".pb-world");
   const cabinet = $(".pb-cabinet");
   const pointsEl = $(".pb-points");
   const timesEl = $(".pb-times");
@@ -460,45 +500,59 @@ export function mountPinball(root: HTMLElement): () => void {
   const options = loadOptions(OPTIONS_KEY, OPTIONS);
 
   /** Everything on the table that changes. */
-  const find = () => ({
-    balls: all(".pb-ball"),
-    below: all(".pb-below i"),
-    plunger: $(".pb-plunger"),
-    heat: $(".pb-heat"),
-    gains: $(".pb-gains"),
-    flippers: all(".pb-flipper"),
-    casts: all(".pb-flipper-cast"),
-    targetCasts: all(".cast .target"),
-    vegs: all(".pb-veg"),
-    vegCasts: all(".cast .veg"),
-    geode: root.querySelector<HTMLElement>(".pb-geode"),
-    pinwheels: all(".pb-pinwheel > div"),
-    whirls: all(".whirl"),
-    aim: root.querySelector<HTMLElement>(".pb-aim"),
-    bumpers: all(".pb-bumper > div"),
-    kickers: all(".pb-kicker i"),
-    lights: all(".pb-light > div"),
-    targets: all(".pb-target"),
-    gates: all(".pb-gate"),
-    rolls: all(".pb-roll"),
-    holes: all(".pb-hole > div"),
-    goals: all(".pb-goal"),
-    job: $(".pb-job"),
-    pieces: all(".pb-job > div"),
-    made: all(".pb-made svg"),
-    next: all(".pb-next b"),
-    spinners: all(".pb-spinner i"),
-    lanes: all(".pb-lane svg"),
-    bellows: all(".pb-bellows"),
-    nudges: all(".pb-nudges i"),
-    tide: root.querySelector<HTMLElement>(".pb-tide"),
-    splashes: root.querySelector<HTMLElement>(".pb-splashes"),
-  });
+  const find = (board: HTMLElement) => {
+    const $ = <T extends HTMLElement>(sel: string) => board.querySelector<T>(sel)!;
+    const all = (sel: string) => [...board.querySelectorAll<HTMLElement>(sel)];
+    return {
+      balls: all(".pb-ball"),
+      below: all(".pb-below i"),
+      plunger: $(".pb-plunger"),
+      heat: $(".pb-heat"),
+      gains: $(".pb-gains"),
+      flippers: all(".pb-flipper"),
+      casts: all(".pb-flipper-cast"),
+      targetCasts: all(".cast .target"),
+      vegs: all(".pb-veg"),
+      vegCasts: all(".cast .veg"),
+      geode: board.querySelector<HTMLElement>(".pb-geode"),
+      pinwheels: all(".pb-pinwheel > div"),
+      whirls: all(".whirl"),
+      aim: board.querySelector<HTMLElement>(".pb-aim"),
+      bumpers: all(".pb-bumper > div"),
+      kickers: all(".pb-kicker i"),
+      lights: all(".pb-light > div"),
+      targets: all(".pb-target"),
+      gates: all(".pb-gate"),
+      rolls: all(".pb-roll"),
+      holes: all(".pb-hole > div"),
+      goals: all(".pb-goal"),
+      job: $(".pb-job"),
+      pieces: all(".pb-job > div"),
+      made: all(".pb-made svg"),
+      next: all(".pb-next b"),
+      spinners: all(".pb-spinner i"),
+      lanes: all(".pb-lane svg"),
+      bellows: all(".pb-bellows"),
+      nudges: all(".pb-nudges i"),
+      tide: board.querySelector<HTMLElement>(".pb-tide"),
+      splashes: board.querySelector<HTMLElement>(".pb-splashes"),
+      door: board.querySelector<HTMLElement>(".pb-door"),
+    };
+  };
+  /** A table that's on the screen: the one the game is on, or the little machine on it. */
+  interface Board {
+    small: boolean;
+    el: HTMLElement;
+    els: ReturnType<typeof find>;
+    /** Where each flipper turns, and 1 if it's on the right. */
+    flippers: number[][];
+    gates: number[][];
+  }
+  let boards: Board[] = [];
+  /** The main one's. */
+  let board: HTMLElement;
   let els: ReturnType<typeof find>;
-  /** Where each flipper turns, and 1 if it's on the right. */
-  let flippers: number[][] = [];
   let lights: number[][] = [];
-  let gates: number[][] = [];
   let pinwheels: number[][] = [];
   /** How far around each pinwheel last was, in degrees. */
   let whirled: number[] = [];
@@ -512,27 +566,96 @@ export function mountPinball(root: HTMLElement): () => void {
 
   /** Put a game's table on the screen. A ball in motion waits to be resumed. */
   function show() {
-    board.innerHTML = boardHtml(game);
-    board.className = `pb-board ${TABLES[game.table].id}`;
-    els = find();
-    flippers = groups(game.flippers(), 3);
+    const look = TABLES[game.table];
+    outside.className = `pb-frame pb-look ${look.id}`;
+    world.innerHTML = "";
+    boards = [look, look.small].flatMap((look, i) => {
+      if (!look) return [];
+      const small = i === 1;
+      game.look(small);
+      const el = document.createElement("div");
+      el.className = `pb-board pb-look ${look.id}`;
+      el.classList.toggle("small", small);
+      el.innerHTML = boardHtml(game, look);
+      world.append(el);
+      return [{ small, el, els: find(el), flippers: groups(game.flippers(), 3), gates: groups(game.gates(), 4) }];
+    });
+    game.look(false);
+    ({ el: board, els } = boards[0]);
     lights = groups(game.lights(), 3);
-    gates = groups(game.gates(), 4);
     pinwheels = groups(game.pinwheels(), 4);
+    settle();
     whirled = [...game.whirled()];
     paused = !game.waiting;
     pull = 0;
     shown = -1;
     asked = "";
     paint();
+    takePicture();
     persist();
   }
 
   /** The points last put on the screen. */
   let shown = -1;
+  function paintPoints() {
+    const text = game.points.toLocaleString();
+    const reels = !!TABLES[game.table].reels;
+    pointsEl.classList.toggle("reels", reels);
+    if (!reels) pointsEl.textContent = text;
+    else {
+      const digits = String(game.points).padStart(REELS, "0");
+      // A new game, or one more reel than there was: nothing to roll from.
+      const fresh = shown < 0 || pointsEl.querySelectorAll("i").length !== digits.length;
+      if (fresh) pointsEl.innerHTML = `<span class="sr-only"></span>${`<b aria-hidden="true"><i>${REEL}</i></b>`.repeat(digits.length)}`;
+      pointsEl.firstElementChild!.textContent = text;
+      pointsEl.querySelectorAll("i").forEach((el, i) => roll(el, Number(digits[i]), fresh));
+    }
+    shown = game.points;
+  }
+  /** Turn a reel to a digit. They only go forward, so 9 is followed by another 0. */
+  function roll(el: HTMLElement, digit: number, fresh: boolean) {
+    const from = Number(el.dataset.at);
+    if (!fresh && digit === from) return;
+    const at = (n: number) => `translateY(${(-n * 100) / REEL_DIGITS}%)`;
+    el.dataset.at = String(digit);
+    el.style.transform = at(digit);
+    if (fresh || reducedMotion()) return;
+    const turned = (digit - from + 10) % 10;
+    el.animate([{ transform: at(from) }, { transform: at(from + turned) }], { duration: REEL_MS + REEL_STEP_MS * turned, easing: "cubic-bezier(.3, 0, .3, 1.25)" });
+  }
   /** Only what moves, so it can run every frame. */
   function place() {
-    const balls = groups(game.balls_at(), 3);
+    for (const on of boards) {
+      game.look(on.small);
+      placeOn(on);
+    }
+    game.look(false);
+    if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = turnedBy(t)));
+    if (els.aim) {
+      game.whirled().forEach((degrees, i) => (els.whirls[i].style.transform = `rotate(${degrees.toFixed(1)}deg)`));
+      const rider = groups(game.balls_at(), 3).find(([, , on]) => on === RIDING);
+      els.aim.classList.toggle("on", !!rider);
+      if (rider) aim(rider);
+    }
+    if (els.tide) {
+      els.tide.style.transform = `translateY(${u(game.water)})`;
+      paintAir();
+    }
+    els.plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
+    const { points, heat } = game;
+    if (heat) timesEl.style.setProperty("--left", heat.toFixed(3));
+    if (points !== shown) paintPoints();
+    board.classList.toggle("grace", game.grace && !game.waiting);
+    board.classList.toggle("ready", game.waiting && !game.over && !pull);
+    mirror();
+  }
+
+  const turnedBy = (halves: number) => `scaleY(${reducedMotion() ? 1 : Math.cos(halves * Math.PI).toFixed(3)})`;
+
+  /** What moves on every kind of table. */
+  function placeOn({ small, el: board, els, flippers, gates }: Board) {
+    // The little machine has no ball until one is shot into it.
+    const balls = small && !game.inside ? [] : groups(game.balls_at(), 3).filter(([, , on]) => on !== INSIDE);
     els.balls.forEach((el, i) => {
       const [x, y, on] = balls[i] ?? [0, 0, FREE];
       const below = on in TABLES[game.table].tunnels;
@@ -549,31 +672,105 @@ export function mountPinball(root: HTMLElement): () => void {
       el.style.transform = turned;
       els.casts[i].style.transform = `translate(${FALLS.map((n) => u(n * FLIPPER_HEIGHT)).join()}) ${turned}`;
     });
-    if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = `scaleY(${reducedMotion() ? 1 : Math.cos(t * Math.PI).toFixed(3)})`));
-    if (els.aim) {
-      game.whirled().forEach((degrees, i) => (els.whirls[i].style.transform = `rotate(${degrees.toFixed(1)}deg)`));
-      const rider = balls.find(([, , on]) => on === RIDING);
-      els.aim.classList.toggle("on", !!rider);
-      if (rider) aim(rider);
-    }
+    if (small) game.turned().forEach((t, i) => (els.spinners[i].style.transform = turnedBy(t)));
     gates.forEach((gate, i) => {
       const { classList } = els.gates[i];
       const pushes = balls.filter(([, , on]) => on === FREE).map(([x, y]) => pushed(gate, x, y, classList.contains("open")));
       classList.toggle("open", pushes.includes("open"));
       classList.toggle("shut", pushes.includes("shut") && !pushes.includes("open"));
     });
-    if (els.tide) {
-      els.tide.style.transform = `translateY(${u(game.water)})`;
-      paintAir();
-    }
-    els.plunger.style.transform = `translateY(${u(pull * PLUNGER_TRAVEL)})`;
-    const { points, nudges, heat } = game;
-    if (heat) timesEl.style.setProperty("--left", heat.toFixed(3));
-    if (points !== shown) pointsEl.textContent = (shown = points).toLocaleString();
+    const { nudges } = game;
     board.classList.toggle("nudged", nudges < els.nudges.length);
     els.nudges.forEach((el, i) => el.classList.toggle("on", nudges >= i + 1));
-    board.classList.toggle("grace", game.grace && !game.waiting);
-    board.classList.toggle("ready", game.waiting && !game.over && !pull);
+  }
+
+  /* ---------- The little machine ---------- */
+  // It's drawn full size and scaled down, so it's sharp once the view is in there. The machine in it is a picture
+  // of the whole table, and going into that ends up on the table itself.
+  let picture: HTMLElement | undefined;
+  /** What the picture shows moving, and what on the table it copies. */
+  let mirrored: [HTMLElement, HTMLElement][] = [];
+  let zoom: { from: View; to: View; done: number; motion: Animation } | undefined;
+
+  /** The view that's all little machine: the table's, or the one in that. */
+  function into(deep: boolean): View {
+    const [[x, y, size]] = groups(game.machine(), 4);
+    if (!deep) return { x, y, times: 1 / size };
+    game.look(true);
+    const [[dx, dy, smaller]] = groups(game.machine(), 4);
+    game.look(false);
+    return { x: x + dx * size, y: y + dy * size, times: 1 / size / smaller };
+  }
+  const shrink = (el: HTMLElement, [x, y, size]: number[]) => (el.style.transform = `translate(${u(x)}, ${u(y)}) scale(${size})`);
+  const seen = ({ x, y, times }: View) => `scale(${times}) translate(${u(-x)}, ${u(-y)})`;
+  const see = (view: View) => (world.style.transform = view === WHOLE ? "" : seen(view));
+
+  /** The picture as the table is now. */
+  function takePicture() {
+    const small = boards[1];
+    if (!small) return;
+    picture?.remove();
+    picture = document.createElement("div");
+    picture.className = "pb-picture";
+    picture.append(...boards.map(({ el }) => el.cloneNode(true)));
+    picture.querySelectorAll(".pb-gains > *, .pb-symbols").forEach((el) => el.remove());
+    game.look(true);
+    const where = [...game.machine()];
+    game.look(false);
+    shrink(picture, where);
+    // And the one in that, which is only the drawings. It's too small for the rest to show.
+    const tiny = board.cloneNode() as HTMLElement;
+    tiny.className += " tiny";
+    tiny.append(...[...board.children].filter((el) => el.matches(TINY)).map((el) => el.cloneNode(true)));
+    shrink(tiny, where);
+    picture.lastElementChild!.append(tiny);
+    small.el.append(picture);
+    const moving = ".pb-ball, .pb-flipper, .pb-flipper-cast, .pb-target, .pb-door";
+    const copies = picture.firstElementChild!.querySelectorAll<HTMLElement>(moving);
+    mirrored = [...board.querySelectorAll<HTMLElement>(moving)].map((el, i) => [el, copies[i]]);
+  }
+  /** On its way into the picture, the view shows the ball that's already moving on the table. */
+  function mirror() {
+    if (!zoom || zoom.to.times <= into(false).times) return;
+    for (const [el, copy] of mirrored) {
+      copy.style.transform = el.style.transform;
+      copy.setAttribute("class", el.getAttribute("class")!);
+    }
+  }
+
+  /** The view goes straight to wherever the ball is. */
+  function settle() {
+    zoom?.motion.cancel();
+    zoom = undefined;
+    world.classList.remove("zooming");
+    if (boards[1]) {
+      shrink(boards[1].el, [...game.machine()]);
+      takePicture();
+    }
+    world.classList.toggle("inside", game.inside);
+    see(game.inside ? into(false) : WHOLE);
+  }
+  /** And this goes there gradually. */
+  function travel(from: View, to: View) {
+    if (reducedMotion()) {
+      settle();
+      world.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+      return;
+    }
+    zoom?.motion.cancel();
+    world.classList.add("zooming");
+    world.classList.remove("inside");
+    // The browser draws an animation as sharp as its closest view. Changing it every frame would only stretch the first one.
+    const frames = Array.from({ length: ZOOM_FRAMES + 1 }, (_, i) => i / ZOOM_FRAMES).map((done) => ({ transform: seen(between(from, to, done * done * (3 - 2 * done))) }));
+    zoom = { from, to, done: 0, motion: world.animate(frames, { duration: ZOOM * 1000, fill: "forwards" }) };
+  }
+  /** Another frame of that. Returns how fast the ball goes meanwhile. */
+  function zoomOn(seconds: number) {
+    if (!zoom) return 1;
+    zoom.done = Math.min(1, zoom.done + seconds / ZOOM);
+    const { done } = zoom;
+    if (done === 1) settle();
+    return ZOOM_SLOWS + (1 - ZOOM_SLOWS) * done ** 3;
   }
 
   /** The mark for where a ball on a pinwheel would fly off to, if it were let go now. */
@@ -621,10 +818,34 @@ export function mountPinball(root: HTMLElement): () => void {
     els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
     board.dataset.level = String(game.level);
     paintJob();
-    board.classList.toggle("hot", times > 1);
+    paintSmall();
+    boards.forEach(({ el }) => el.classList.toggle("hot", times > 1));
     els.next.forEach((el, i) => el.classList.toggle("on", times >= MULTIPLIERS[i]));
     timesEl.textContent = times > 1 ? `×${times}` : "";
     timesEl.classList.toggle("on", times > 1);
+  }
+
+  /** The little machine, and the ways into it and the one in that. */
+  function paintSmall() {
+    for (const { small, el, els } of boards) {
+      if (!els.door) return;
+      game.look(small);
+      const { open } = game;
+      els.door.classList.toggle("open", open);
+      el.classList.toggle("open", open);
+      if (!small) continue;
+      const [down, rolled] = [game.down(), game.rolled()];
+      [els.targets, els.targetCasts].forEach((all) => all.forEach((el, i) => el.classList.toggle("down", down[i] === 1)));
+      els.rolls.forEach((el, i) => el.classList.toggle("on", rolled[i] === 1));
+      // Every card has to be down, not only the ones in front, so an arrow is lit wherever there are some left.
+      const sides = groups(game.drops(), 4).filter((_, i) => !down[i]).map(([ax, , bx]) => (ax === bx ? Math.sign(ax - WIDTH / 2) : 0));
+      els.goals.forEach((el) => {
+        const side = Number(el.dataset.goal) === GOAL_DIVE ? 0 : Math.sign(parseFloat(el.style.left) - 50);
+        el.classList.toggle("on", sides.includes(side));
+      });
+      el.dataset.level = String(game.level);
+    }
+    game.look(false);
   }
 
   let asked = "";
@@ -655,8 +876,9 @@ export function mountPinball(root: HTMLElement): () => void {
 
   function paint() {
     const { over, balls, waiting } = game;
-    board.classList.toggle("paused", paused);
-    board.classList.toggle("over", over);
+    outside.classList.toggle("paused", paused);
+    if (zoom) paused ? zoom.motion.pause() : zoom.motion.play();
+    outside.classList.toggle("over", over);
     const [icon, label] = paused ? [icons.play, "Resume"] : [icons.pause, "Pause"];
     pauseBtn.disabled = waiting;
     pauseBtn.innerHTML = icon;
@@ -709,7 +931,7 @@ export function mountPinball(root: HTMLElement): () => void {
   }
 
   /** The points something made, rising from where it is. They take the place of any that are in the way. */
-  function gain(points: number, x: number, y: number) {
+  function gain(points: number, x: number, y: number, { els } = boards[0]) {
     if (!points) return;
     gains = gains.filter((g) => {
       const clear = Math.abs(g.x - x) > GAIN_SIZE[0] || Math.abs(g.y - y) > GAIN_SIZE[1];
@@ -783,19 +1005,20 @@ export function mountPinball(root: HTMLElement): () => void {
       if (keyPull && game.waiting) pull = Math.min(1, pull + seconds / KEY_PULL);
       const ease = Math.min(1, 0.1 + Math.max(0, now - resumedAt) / EASE);
       const flying = !game.waiting;
-      const events = game.advance(seconds * ease * (options.slow ? SLOW : 1));
+      const events = game.advance(seconds * zoomOn(seconds) * ease * (options.slow ? SLOW : 1));
       // One hit can score for several things, all from one place. What the whole table made goes in the middle.
-      const made: { points: number; x: number; y: number }[] = [];
+      const made: { points: number; x: number; y: number; inside: number }[] = [];
       for (let i = 0; i < events.length; i += EVENT) {
-        const [what, which, hard, points, ...at] = events.subarray(i, i + EVENT);
-        happened(what, which, hard, points, at);
+        const [what, which, hard, points, ex, ey, inside] = events.subarray(i, i + EVENT);
+        const at = [ex, ey];
+        happened(what, which, hard, points, at, boards[inside]);
         if (points < SHOWN_POINTS) continue;
         const [x, y] = what === What.Hot || what === What.Job ? [4.6, 12.7] : at;
-        const near = made.find((m) => Math.abs(m.x - x) < 0.5 && Math.abs(m.y - y) < 0.5);
+        const near = made.find((m) => m.inside === inside && Math.abs(m.x - x) < 0.5 && Math.abs(m.y - y) < 0.5);
         if (near) near.points += points;
-        else made.push({ points, x, y });
+        else made.push({ points, x, y, inside });
       }
-      made.forEach((m) => gain(m.points, m.x, m.y));
+      made.forEach((m) => gain(m.points, m.x, m.y, boards[m.inside]));
       if (events.length || blowing) {
         blowing = game.air().includes(2);
         paintTable();
@@ -817,8 +1040,8 @@ export function mountPinball(root: HTMLElement): () => void {
   const underWater = (x: number, y: number) => y > game.water && x < SHORE;
   const sound = (name: TableSound, hit?: Partial<Hit>) => playHit(TABLES[game.table].sounds, name, hit);
 
-  function happened(what: What, which: number, hard: number, points: number, [x, y]: number[]) {
-    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: underWater(x, y) };
+  function happened(what: What, which: number, hard: number, points: number, [x, y]: number[], { els, small }: Board) {
+    const hit = { which, hard: Math.min(1, hard / HARDEST), run: game.run, under: underWater(x, y), small };
     switch (what) {
       case What.Bumper:
         sound("bumper", hit);
@@ -882,6 +1105,22 @@ export function mountPinball(root: HTMLElement): () => void {
         break;
       case What.Flung:
         sound("flung", hit);
+        break;
+      case What.Dive:
+        sound("dive");
+        travel(WHOLE, into(false));
+        announce("In the little machine");
+        break;
+      case What.Surface:
+        sound("surface");
+        travel(into(false), WHOLE);
+        announce("Back on the table");
+        break;
+      case What.Loop:
+        sound("loop");
+        takePicture();
+        travel(into(false), into(true));
+        announce("Through both machines");
         break;
       case What.Roll:
         sound("roll", hit);
@@ -993,7 +1232,7 @@ export function mountPinball(root: HTMLElement): () => void {
   /** Push the table: -1 for left, 1 for right, and 0 for up. */
   function nudge(way: number) {
     if (paused || !game.nudge(way)) return;
-    sound("nudge");
+    sound("nudge", { small: game.inside });
     const to = way ? `translateX(${1.6 * way}%)` : "translateY(-1%)";
     if (!reducedMotion()) cabinet.animate([{ transform: "none" }, { transform: to, offset: 0.3 }, { transform: "none" }], { duration: 200, easing: "ease-out" });
   }
@@ -1021,7 +1260,7 @@ export function mountPinball(root: HTMLElement): () => void {
       const now = held[right ? "ArrowRight" : "ArrowLeft"] || [...presses.values()].some((p) => p.right === right && !p.pulling);
       if (now && !up[i]) {
         const [x, y] = game.balls_at();
-        sound("flip", { which: i, under: underWater(x, y) });
+        sound("flip", { which: i, under: underWater(x, y), small: game.inside });
       }
       up[i] = now;
       game.flip(right, now);
@@ -1032,7 +1271,7 @@ export function mountPinball(root: HTMLElement): () => void {
   area.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || game.over || (e.target as Element).closest("button")) return;
     area.setPointerCapture(e.pointerId);
-    const r = board.getBoundingClientRect();
+    const r = outside.getBoundingClientRect();
     presses.set(e.pointerId, { right: e.clientX > r.left + r.width / 2, from: e.clientY, y: e.clientY, pulling: false, lately: { x: e.clientX, y: e.clientY, at: e.timeStamp } });
     if (paused) resume();
     else steer();
@@ -1049,7 +1288,7 @@ export function mountPinball(root: HTMLElement): () => void {
       steer();
     }
     if (!press.pulling) return;
-    pull = Math.max(0, Math.min(1, down / ((PULL_LENGTH / WIDTH) * board.clientWidth)));
+    pull = Math.max(0, Math.min(1, down / ((PULL_LENGTH / WIDTH) * outside.clientWidth)));
     if (!frameId) place();
   });
   function flick(press: Press, e: PointerEvent) {

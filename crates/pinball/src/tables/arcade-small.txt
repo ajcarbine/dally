@@ -1,0 +1,46 @@
+// The little machine on Dalliance's table. `plain.txt` explains the words.
+//
+// A ball comes up from the flippers, and goes back down to the big table when it's lost here, which costs
+// nothing. It's small, so there's no lane to launch a ball up, and both sides are the same. In the middle is a
+// machine that's smaller yet, and it's the big table: a ball that goes in comes up from the flippers there. All the
+// cards have to be down for that, and they stay down between visits.
+
+middle 5
+
+wall 0 18.5 0 5
+arc 5 5 5 180 360
+wall 10 18.5 10 5
+launch 5 14.2
+
+machine 3.712 5 .28 5 2
+drop 2 4.28 10.18 4.74 10.18
+drop 2 4.78 10.18 5.22 10.18
+drop 2 5.26 10.18 5.72 10.18
+
+bumper 5 3.1 .55
+both bumper 2.7 3.9 .5
+both bumper 2.45 7.2 .45
+
+// Three lanes at the top, and a light in each.
+both wall 4.25 .95 4.25 1.75
+roll 0 5 1.2
+both roll 0 3.5 1.45
+
+both wall 1.1 6 1.1 8.6
+both spinner 0 7.6 1.1 7.6
+both lane 0 6.8 1.1 6.8
+
+both gate 0 9.4 .95 10.2
+both wall .95 10.2 .95 11.7
+drop 2 1.1 10.2 1.1 10.66
+drop 2 1.1 10.72 1.1 11.18
+drop 2 1.1 11.24 1.1 11.7
+drop 2 8.9 10.2 8.9 10.66
+drop 2 8.9 10.72 8.9 11.18
+drop 2 8.9 11.24 8.9 11.7
+
+both wall 1 12.5 1 14.1 2.9 15.174
+both wall 1 14.1 1 18.5
+both roll 1 1.55 13.2
+both sling 2.1 12.2 3.3 14.2 2.1 13.55
+both flipper 3.05 15.5

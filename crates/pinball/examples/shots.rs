@@ -3,10 +3,10 @@
 //!
 //! `cargo run --release -p dally-pinball --example shots`, and then a table's number:
 //! 0 is the plain one, 1 is the forge, 2 is the reef, 3 is the kitchen, 4 is the mine,
-//! and 5 is the fair. After that, `aim` leaves out the players, which take most of the
+//! 5 is the fair, and 6 is the arcade. After that, `aim` leaves out the players, which take most of the
 //! time, and `play` leaves out everything else.
 
-use dally_pinball::{Event, Game, InPlay, Side, What, FORGE, HEIGHT};
+use dally_pinball::{Game, InPlay, Side, What, FORGE, HEIGHT};
 use dally_rng::Rng;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -80,6 +80,7 @@ fn launches(table: usize) {
 }
 
 fn players(table: usize) {
+    let each = std::env::args().nth(3).map_or(GAMES, |n| n.parse().expect("how many games"));
     let players = [("no flipping", 0), ("flips when it's close", 1), ("now and then late", 2), ("catches it, then shoots", 3)];
     // Whoever is free takes the next game, since some last far longer than others.
     let next = AtomicU64::new(0);
@@ -88,8 +89,8 @@ fn players(table: usize) {
         for _ in 0..thread::available_parallelism().map_or(4, |n| n.get()) {
             all.spawn(|| loop {
                 let n = next.fetch_add(1, Ordering::Relaxed);
-                let Some(&(_, skill)) = players.get((n / GAMES) as usize) else { return };
-                let game = one(table, skill, n % GAMES);
+                let Some(&(_, skill)) = players.get((n / each) as usize) else { return };
+                let game = one(table, skill, n % each);
                 played.lock().unwrap().push((skill, game));
             });
         }
@@ -108,6 +109,10 @@ fn players(table: usize) {
         println!("  points: {a:.0} {b:.0} {c:.0}");
         let [a, b, c] = middle(|g| g.run);
         println!("  longest run: {a} {b} {c}");
+        let all = |of: fn(&Played) -> f64| games.iter().map(of).sum::<f64>();
+        if all(|g| g.within) > 0.0 {
+            println!("  in the little machine: {:.0}% of the time, and {:.0}% of the points", 100.0 * all(|g| g.within) / all(|g| g.seconds), 100.0 * all(|g| g.inner) / all(|g| g.points));
+        }
         print!("  each game:");
         for what in ALL {
             let count: usize = games.iter().map(|g| g.events.iter().filter(|&&e| e == what).count()).sum();
@@ -117,14 +122,18 @@ fn players(table: usize) {
     }
 }
 
-const ALL: [What; 30] = [
+const ALL: [What; 33] = [
     What::Bumper, What::Sling, What::Light, What::Hot, What::Drop, What::Bank, What::Spin, What::Lane, What::Roll, What::Set,
     What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled, What::Splash, What::Chop, What::Chopped, What::Cleared,
-    What::Crack, What::Open, What::Crystal, What::Gone, What::Ride, What::Around,
+    What::Crack, What::Open, What::Crystal, What::Gone, What::Ride, What::Around, What::Dive, What::Surface, What::Loop,
 ];
+/// How many games each of them plays, unless there's another number at the end.
 const GAMES: u64 = 75;
 
 struct Played {
+    /// Seconds in the little machine, and points from there.
+    within: f64,
+    inner: f64,
     seconds: f64,
     points: f64,
     run: f64,
@@ -134,7 +143,8 @@ struct Played {
 fn one(table: usize, skill: u8, seed: u64) -> Played {
     let mut rng = Rng::new(seed ^ 0x5eed);
     let mut g = Game::new(table, seed);
-    let (mut time, mut events, mut late, mut held, mut roll) = (0.0, Vec::new(), 0, 0.0, 0.0);
+    let mut inner = 0.0;
+    let (mut time, mut within, mut events, mut late, mut held, mut roll) = (0.0, 0.0, Vec::new(), 0, 0.0, 0.0);
     while time < 1200.0 && !g.over() {
         if g.waiting() {
             g.launch(0.4 + rng.below(601) as f64 / 1000.0);
@@ -142,7 +152,12 @@ fn one(table: usize, skill: u8, seed: u64) -> Played {
         }
         time += 0.01;
         late -= 1;
-        let balls: Vec<InPlay> = g.in_play().collect();
+        let inside = g.small().filter(|_| g.inside());
+        // The flippers in the little machine are this much farther over.
+        let over_by = if inside.is_some() { 0.4 } else { 0.0 };
+        within += 0.01 * f64::from(u8::from(inside.is_some()));
+        let mut balls: Vec<InPlay> = inside.unwrap_or(&g).in_play().collect();
+        balls.iter_mut().for_each(|b| b.at.0 -= over_by);
         let near = |b: &InPlay| b.at.1 > 14.9 && b.at.1 < 16.6 && b.velocity.1 > -1.0;
         let over = |side: Side| {
             let reach = if side == Side::Left { 2.9..4.6 } else { 4.6..6.3 };
@@ -174,7 +189,10 @@ fn one(table: usize, skill: u8, seed: u64) -> Played {
         }
         g.flip(Side::Left, go[0]);
         g.flip(Side::Right, go[1]);
-        events.extend(g.advance(0.01).iter().map(|e: &Event| e.what));
+        for e in g.advance(0.01) {
+            inner += if e.inside { f64::from(e.points) } else { 0.0 };
+            events.push(e.what);
+        }
     }
-    Played { seconds: time, points: g.tally().points.into(), run: g.tally().best_run.into(), events }
+    Played { inner, within, seconds: time, points: g.tally().points.into(), run: g.tally().best_run.into(), events }
 }

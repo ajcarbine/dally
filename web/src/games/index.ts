@@ -217,7 +217,7 @@ export const GAMES: Game[] = [
   { id: "mahjong", name: "Mahjong Solitaire", category: "table", art: mahjongArt, mount: mountMahjong },
   { id: "mancala", name: "Mancala", category: "table", art: mancalaArt, mount: mountMancala },
   { id: "minesweeper", name: "Minesweeper", category: "puzzle", art: minesArt, mount: mountMinesweeper },
-  { id: "pinball", name: "Pinball", category: "arcade", art: pinballArt, mount: mountPinball, beta: true },
+  { id: "pinball", name: "Pinball", category: "arcade", art: pinballArt, mount: mountPinball },
   { id: "rubble", name: "Rubble", category: "arcade", art: rubbleArt, mount: mountRubble },
   { id: "shimmy", name: "Shimmy", category: "puzzle", art: shimmyArt, mount: mountShimmy },
   { id: "signpost", name: "Signpost", category: "puzzle", art: signpostArt, mount: mountSignpost },

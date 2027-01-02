@@ -2,7 +2,7 @@
 //!
 //! Lengths are in tenths of the table's width, times in seconds. Down is positive.
 
-use crate::table::{less, Flipper, Goal, Point, Shape, Side, Table, HEIGHT, PIECES, PLAIN, RADIUS, THICK, WIDTH};
+use crate::table::{less, Flipper, Goal, Machine, Point, Shape, Side, Table, DOOR, HEIGHT, PIECES, PLAIN, RADIUS, THICK, WIDTH};
 use dally_rng::Rng;
 use std::f64::consts::TAU;
 
@@ -180,6 +180,16 @@ const HARDEST: u8 = 3;
 /// The most that points are multiplied by.
 const MOST: u32 = 5;
 
+/// How fast a ball comes up into a machine: across, the most that varies, and up.
+const SHOT_IN: (f64, f64, f64) = (11.5, 1.5, 26.0);
+/// How far above where the flippers turn it starts. There's no room for it between them, and they may be up.
+const CLEAR: f64 = 1.3;
+/// And out of one: across, and down. Then a lost ball comes back for a while.
+const DROPS_OUT: (f64, f64) = (2.6, 5.0);
+const BACK_OUT: f64 = 4.0;
+/// What points are multiplied by in the little machine.
+pub const INSIDE_TIMES: u32 = 2;
+
 const BUMPER: u32 = 100;
 const SLING: u32 = 10;
 const LIGHT: u32 = 500;
@@ -209,6 +219,9 @@ const RAMP: u32 = 1000;
 const STEP_DONE: u32 = 2000;
 /// For each job that's been finished.
 const JOB_DONE: u32 = 10_000;
+const DIVE: u32 = 2500;
+/// All the way through both machines.
+const LOOP: u32 = 25_000;
 const TURN: u32 = 50;
 const LANE: u32 = 750;
 const BLOWN: u32 = 250;
@@ -273,6 +286,11 @@ pub enum What {
     Ride,
     Around,
     Flung,
+    /// A ball went into the little machine, or dropped back out of it.
+    Dive,
+    Surface,
+    /// It went into the one in there, and came out where it started.
+    Loop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -285,6 +303,8 @@ pub struct Event {
     pub points: u32,
     /// Where the ball was.
     pub at: Point,
+    /// It happened in the little machine.
+    pub inside: bool,
 }
 
 /// A ball, and what has hold of it.
@@ -298,6 +318,8 @@ pub struct InPlay {
     pub sunk: bool,
     /// The pinwheel it's on.
     pub pinwheel: Option<usize>,
+    /// It's in the little machine, and this is only where it went in.
+    pub inside: bool,
 }
 
 /// What a game has come to.
@@ -479,13 +501,29 @@ pub struct Game {
     /// The share of the tide that's in, and where the top of the water is, which catches up with it.
     tide: f64,
     water: f64,
+    /// The little machine on this table. Its ball is waiting until this table's goes in.
+    small: Option<Box<Game>>,
+    /// This is that machine, and its ball has just left: up into the one in here, or down.
+    within: bool,
+    leaving: Option<Way>,
+}
+
+/// How a ball leaves the little machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    Up,
+    Down,
 }
 
 impl Game {
     /// `table` is its place in `Table::all`. One that isn't there gets the first.
     pub fn new(table: usize, seed: u64) -> Self {
         let table = if table < Table::all().len() { table } else { PLAIN };
-        let on = &Table::all()[table];
+        Game::at(table, false, seed)
+    }
+    /// A table, or the little machine on it.
+    fn at(table: usize, within: bool, seed: u64) -> Self {
+        let on = find(table, within);
         let mut game = Game {
             table,
             seed,
@@ -521,13 +559,28 @@ impl Game {
             nudges: NUDGES,
             tide: 0.0,
             water: LOW_WATER,
+            small: on.small.is_some().then(|| Box::new(Game::at(table, true, !seed))),
+            within,
+            leaving: None,
         };
         game.wait();
         game
     }
 
     pub fn table(&self) -> &'static Table {
-        &Table::all()[self.table]
+        find(self.table, self.within)
+    }
+    /// The little machine on this table, if there is one.
+    pub fn small(&self) -> Option<&Game> {
+        self.small.as_deref()
+    }
+    /// The ball is in there.
+    pub fn inside(&self) -> bool {
+        self.small.as_ref().is_some_and(|s| !s.waiting)
+    }
+    /// There's a little machine on this table, and its way in is open.
+    pub fn open(&self) -> bool {
+        self.table().machine.as_ref().is_some_and(|m| self.opens(m))
     }
     /// Its place in `Table::all`.
     pub fn table_number(&self) -> usize {
@@ -625,6 +678,7 @@ impl Game {
             ramp: if let Hold::Ramp(i, ..) = b.hold { Some(i) } else { None },
             sunk: matches!(b.hold, Hold::Hole(..) | Hold::Geode(..)),
             pinwheel: if let Hold::Pinwheel(i, _) | Hold::Flung(i, _) = b.hold { Some(i) } else { None },
+            inside: self.inside(),
         })
     }
     /// The ramp that the ball is on, which is above everything else.
@@ -671,6 +725,7 @@ impl Game {
     pub fn still(&self) -> bool {
         let settled = |s: &Swing| s.speed == 0.0 && s.angle == if s.held { stroke() } else { 0.0 };
         self.waiting && self.spinners.iter().all(|s| s.speed == 0.0) && self.pinwheels.iter().all(|w| w.speed == 0.0) && settled(&self.left) && settled(&self.right)
+            && self.small.as_ref().is_none_or(|s| s.still())
     }
     /// How far a side's flippers are above where they rest, in degrees.
     pub fn raised(&self, side: Side) -> f64 {
@@ -683,7 +738,7 @@ impl Game {
         }
     }
 
-    /// Hold a side's flippers up, or let them go. As one goes up, a pinwheel lets go of its ball.
+    /// Hold a side's flippers up, or let them go, and the little machine's too. As one goes up, a pinwheel lets go of its ball.
     pub fn flip(&mut self, side: Side, held: bool) {
         if held && !self.swing(side).held {
             self.shift(side);
@@ -692,6 +747,9 @@ impl Game {
                     ball.hold = Hold::Flung(i, far);
                 }
             }
+        }
+        if let Some(small) = &mut self.small {
+            small.flip(side, held);
         }
         match side {
             Side::Left => self.left.held = held,
@@ -731,6 +789,9 @@ impl Game {
 
     /// Push the table, and the ball with it: across if `way` is -1 or 1, and up if it's 0.
     pub fn nudge(&mut self, way: i8) -> bool {
+        if let Some(small) = self.small.as_mut().filter(|s| !s.waiting) {
+            return small.nudge(way);
+        }
         if self.waiting || self.nudges < 1.0 || !self.free().any(|_| true) {
             return false;
         }
@@ -751,6 +812,17 @@ impl Game {
     pub fn place(&mut self, at: Point, velocity: Point) {
         self.ball = Ball::new(at, velocity);
         self.waiting = false;
+        if let Some(small) = self.small.as_mut().filter(|s| !s.waiting) {
+            small.wait();
+        }
+    }
+
+    /// The same, in the little machine, if there is one.
+    pub fn place_inside(&mut self, at: Point, velocity: Point) {
+        if let Some(small) = &mut self.small {
+            small.place(at, velocity);
+            self.waiting = false;
+        }
     }
 
     /// Back on the plunger.
@@ -776,36 +848,117 @@ impl Game {
         self.owed += seconds.clamp(0.0, CATCH_UP);
         while self.owed >= STEP {
             self.owed -= STEP;
-            self.left.step();
-            self.right.step();
-            for i in 0..self.spinners.len() {
-                self.turn(i, &mut events);
-            }
-            self.whirl();
-            if !self.waiting {
-                self.pass(&mut events);
-                self.collide(&mut events);
-                for _ in 0..=self.others.len() {
-                    self.ball.let_go = (self.ball.let_go - STEP).max(0.0);
-                    match self.ball.hold {
-                        Hold::Free => self.step(&mut events),
-                        Hold::Hole(i, left) => self.stay(i, left - STEP, &mut events),
-                        Hold::Ramp(i, far, speed) => self.ride(i, far, speed, &mut events),
-                        Hold::Geode(i, far) => self.emerge(i, far + ROLL_OUT * STEP),
-                        Hold::Pinwheel(i, far) => self.around(i, far, &mut events),
-                        Hold::Flung(i, far) => self.fling(i, far, &mut events),
-                    }
-                    // One that's lost has already given its turn to the next.
-                    if self.lost {
-                        self.lost = false;
-                    } else {
-                        self.others.push(self.ball);
-                        self.ball = self.others.remove(0);
-                    }
+            self.tick(&mut events);
+        }
+        events
+    }
+
+    /// One step.
+    fn tick(&mut self, events: &mut Vec<Event>) {
+        self.left.step();
+        self.right.step();
+        for i in 0..self.spinners.len() {
+            self.turn(i, events);
+        }
+        self.whirl();
+        if self.small.is_some() && self.tick_small(events) {
+            return;
+        }
+        if !self.waiting {
+            self.pass(events);
+            self.collide(events);
+            for _ in 0..=self.others.len() {
+                self.ball.let_go = (self.ball.let_go - STEP).max(0.0);
+                match self.ball.hold {
+                    Hold::Free => self.step(events),
+                    Hold::Hole(i, left) => self.stay(i, left - STEP, events),
+                    Hold::Ramp(i, far, speed) => self.ride(i, far, speed, events),
+                    Hold::Geode(i, far) => self.emerge(i, far + ROLL_OUT * STEP),
+                    Hold::Pinwheel(i, far) => self.around(i, far, events),
+                    Hold::Flung(i, far) => self.fling(i, far, events),
+                }
+                // One that's lost has already given its turn to the next.
+                if self.lost {
+                    self.lost = false;
+                } else {
+                    self.others.push(self.ball);
+                    self.ball = self.others.remove(0);
                 }
             }
         }
-        events
+    }
+
+    /// One step of the little machine, where only the flippers move until a ball is in it. Everything out here
+    /// waits while one is, and this says so.
+    fn tick_small(&mut self, events: &mut Vec<Event>) -> bool {
+        let Some(mut small) = self.small.take() else { return false };
+        let playing = !small.waiting;
+        // It's all one run, in there and out here.
+        (small.tally.run, small.tally.best_run) = (self.tally.run, self.tally.best_run);
+        let mut made = Vec::new();
+        small.tick(&mut made);
+        if playing {
+            (self.tally.run, self.tally.best_run) = (small.tally.run, small.tally.best_run);
+        }
+        let way = small.leaving.take();
+        self.small = Some(small);
+        for event in made {
+            let points = self.earn(event.points * INSIDE_TIMES);
+            events.push(Event { points, inside: true, ..event });
+        }
+        if let Some(way) = way {
+            self.come_out(way, events);
+        }
+        playing
+    }
+
+    /// Every target in front of a machine is down, so there's a way in.
+    fn opens(&self, machine: &Machine) -> bool {
+        self.table().drops.iter().zip(&self.down).all(|(d, &down)| down || d.bank != machine.bank)
+    }
+
+    /// Into the little machine, or out of this one into the one that's in it.
+    fn go_in(&mut self, machine: Machine, hard: f64, events: &mut Vec<Event>) {
+        // The targets in front are back once the ball is out of their way.
+        self.rising[machine.bank] = STEP;
+        let side = self.ball.vx;
+        self.ball = Ball::new((machine.door, machine.bottom()), (0.0, 0.0));
+        if self.within {
+            self.leaving = Some(Way::Up);
+            return self.wait();
+        }
+        self.score(What::Dive, 0, hard, DIVE, events);
+        self.work(Goal::Dive, hard, events);
+        if let Some(small) = &mut self.small {
+            small.nudges = NUDGES;
+            small.shoot_in(side);
+        }
+    }
+    /// A ball comes up from the flippers, toward whichever side it was already going.
+    fn shoot_in(&mut self, side: f64) {
+        let flippers = &self.table().flippers;
+        let share = 1.0 / flippers.len() as f64;
+        let (x, y) = flippers.iter().fold((0.0, -CLEAR), |(x, y), f| (x + f.at.0 * share, y + f.at.1 * share));
+        let (across, varies, up) = SHOT_IN;
+        let across = (across + varies * self.chance()).copysign(side);
+        self.place((x, y), (across, -up));
+    }
+
+    fn come_out(&mut self, way: Way, events: &mut Vec<Event>) {
+        let Some(machine) = self.table().machine else { return };
+        let side = self.chance();
+        let hard = match way {
+            Way::Up => {
+                self.grace = GRACE;
+                self.shoot_in(side);
+                self.score(What::Loop, 0, SHOT_IN.2, LOOP, events);
+                return;
+            }
+            Way::Down => DROPS_OUT.1,
+        };
+        self.grace = self.grace.max(BACK_OUT);
+        self.place((machine.door, machine.bottom() + 1.2 * RADIUS), (DROPS_OUT.0.copysign(side), hard));
+        events.push(Event { what: What::Surface, which: 0, hard, points: 0, at: self.ball(), inside: false });
     }
 
     /// Balls that are in each other's way.
@@ -839,7 +992,7 @@ impl Game {
                     _ => 0.0,
                 };
                 if hard > SETTLES {
-                    events.push(Event { what: What::Clack, which: 0, hard, points: 0, at: a.at() });
+                    events.push(Event { what: What::Clack, which: 0, hard, points: 0, at: a.at(), inside: false });
                 }
             }
         }
@@ -867,24 +1020,31 @@ impl Game {
             self.hot = (self.hot - STEP).max(0.0);
             if self.hot == 0.0 {
                 self.lights.fill(0);
-                events.push(Event { what: What::Cooled, which: 0, hard: 0.0, points: 0, at: self.ball() });
+                events.push(Event { what: What::Cooled, which: 0, hard: 0.0, points: 0, at: self.ball(), inside: false });
             }
         }
     }
 
-    /// Whatever scores goes through here.
-    fn score(&mut self, what: What, which: usize, hard: f64, points: u32, events: &mut Vec<Event>) {
+    /// Points for the ball in play. Returns what they come to.
+    fn earn(&mut self, points: u32) -> u32 {
         let points = points * self.times();
         let t = &mut self.tally;
         t.points = t.points.saturating_add(points);
         t.ball = t.ball.saturating_add(points);
         t.best_ball = t.best_ball.max(t.ball);
+        points
+    }
+
+    /// Whatever scores goes through here.
+    fn score(&mut self, what: What, which: usize, hard: f64, points: u32, events: &mut Vec<Event>) {
+        let points = self.earn(points);
+        let t = &mut self.tally;
         // One pass through a spinner isn't a run.
         if !matches!(what, What::Spin | What::Hot | What::Set | What::Step | What::Job | What::Chopped | What::Cleared | What::Open) {
             t.run = t.run.saturating_add(1);
             t.best_run = t.best_run.max(t.run);
         }
-        events.push(Event { what, which, hard, points, at: self.ball() });
+        events.push(Event { what, which, hard, points, at: self.ball(), inside: false });
     }
 
     /// Something was done that a job might be waiting for.
@@ -904,7 +1064,7 @@ impl Game {
         self.score(What::Job, task.job, hard, JOB_DONE.saturating_mul(self.tally.jobs.min(20)), events);
         if self.tally.jobs.is_multiple_of(JOBS_FOR_BALL) && self.balls < MOST_BALLS {
             self.balls += 1;
-            events.push(Event { what: What::Extra, which: 0, hard: 0.0, points: 0, at: self.ball() });
+            events.push(Event { what: What::Extra, which: 0, hard: 0.0, points: 0, at: self.ball(), inside: false });
         }
     }
 
@@ -938,7 +1098,8 @@ impl Game {
         if self.down.iter().zip(drops).any(|(&down, d)| d.bank == bank && !down) {
             return self.score(What::Drop, i, hard, DROP, events);
         }
-        self.rising[bank] = RISE.0;
+        // The ones in front of a machine wait for a ball to go in.
+        self.rising[bank] = if self.table().machine.is_some_and(|m| m.bank == bank) { 0.0 } else { RISE.0 };
         if let Some(b) = self.bellows.get_mut(bank) {
             b.full = true;
         }
@@ -993,7 +1154,7 @@ impl Game {
         if self.geode.inside > 0 && self.geode.next == 0.0 {
             let ball = self.hatched();
             self.others.push(ball);
-            events.push(Event { what: What::Emerge, which: self.geode.inside.into(), hard: 0.0, points: 0, at: ball.at() });
+            events.push(Event { what: What::Emerge, which: self.geode.inside.into(), hard: 0.0, points: 0, at: ball.at(), inside: false });
         } else if self.geode.inside == 0 && self.others.is_empty() {
             (self.geode.open, self.geode.cracks, self.geode.next) = (false, 0, 0.0);
         }
@@ -1065,7 +1226,7 @@ impl Game {
         let stray = 1.0 + 0.1 * self.chance();
         self.place(hole.at, (hole.throw.0 * stray, hole.throw.1));
         self.ball.let_go = LET_GO;
-        events.push(Event { what: What::Thrown, which: i, hard: hole.throw.0.hypot(hole.throw.1), points: 0, at: self.ball() });
+        events.push(Event { what: What::Thrown, which: i, hard: hole.throw.0.hypot(hole.throw.1), points: 0, at: self.ball(), inside: false });
     }
 
     /// Along a ramp, or back out of it.
@@ -1140,10 +1301,10 @@ impl Game {
         let speed = FLING.0 + (FLING.1 - FLING.0) * share;
         let fast = wheel.way * speed / out;
         self.ball = Ball::new(self.ball(), (-dy * fast, dx * fast));
-        events.push(Event { what: What::Flung, which: i, hard: speed, points: 0, at: self.ball() });
+        events.push(Event { what: What::Flung, which: i, hard: speed, points: 0, at: self.ball(), inside: false });
     }
 
-    /// Onto a ramp or a pinwheel, or into a hole, if the ball has just got to one.
+    /// Onto a ramp or a pinwheel, or into a hole or a machine, if the ball has just got to one.
     fn grab(&mut self, was: Point, events: &mut Vec<Event>) {
         let table = self.table();
         for (i, ramp) in table.ramps.iter().enumerate() {
@@ -1153,9 +1314,12 @@ impl Game {
             if past(was) < 0.0 && past(self.ball()) >= 0.0 && aside.abs() < RAMP_SIDE {
                 let speed = self.ball.vx * way.0 + self.ball.vy * way.1;
                 self.ball.hold = Hold::Ramp(i, 0.0, speed);
-                events.push(Event { what: What::Climb, which: i, hard: speed, points: 0, at: self.ball() });
+                events.push(Event { what: What::Climb, which: i, hard: speed, points: 0, at: self.ball(), inside: false });
                 return;
             }
+        }
+        if let Some(m) = table.machine.filter(|m| was.1 >= m.bottom() && self.ball.y < m.bottom() && (self.ball.x - m.door).abs() < DOOR) {
+            return self.go_in(m, self.ball.vx.hypot(self.ball.vy), events);
         }
         for (i, hole) in table.holes.iter().enumerate() {
             let taken = self.others.iter().any(|b| matches!(b.hold, Hold::Hole(h, _) if h == i));
@@ -1231,7 +1395,7 @@ impl Game {
         b.y += b.vy * STEP;
 
         if self.under(self.ball()) != under && self.ball.vy.abs() > SPLASH {
-            events.push(Event { what: What::Splash, which: under.into(), hard: self.ball.vy.abs(), points: 0, at: self.ball() });
+            events.push(Event { what: What::Splash, which: under.into(), hard: self.ball.vy.abs(), points: 0, at: self.ball(), inside: false });
         }
 
         let table = self.table();
@@ -1250,6 +1414,12 @@ impl Game {
         }
         for wall in &table.walls {
             if let Some(c) = touch(self.ball(), wall.nearest(self.ball()), THICK) {
+                self.bounce(&c, WALL, events);
+            }
+        }
+        if let Some(m) = table.machine.filter(|m| !self.opens(m)) {
+            let door = Shape::Line((m.door - DOOR, m.bottom()), (m.door + DOOR, m.bottom()));
+            if let Some(c) = touch(self.ball(), door.nearest(self.ball()), THICK) {
                 self.bounce(&c, WALL, events);
             }
         }
@@ -1343,7 +1513,7 @@ impl Game {
             return self.lose(events);
         }
         let (x, y) = table.launch;
-        if self.others.is_empty() && (self.ball.x - x).abs() < 2.0 * RADIUS && self.ball.y >= y && self.ball.vy >= 0.0 {
+        if !self.within && self.others.is_empty() && (self.ball.x - x).abs() < 2.0 * RADIUS && self.ball.y >= y && self.ball.vy >= 0.0 {
             return self.wait();
         }
         self.grab(was, events);
@@ -1367,11 +1537,15 @@ impl Game {
     }
 
     fn lose(&mut self, events: &mut Vec<Event>) {
+        if self.within {
+            self.leaving = Some(Way::Down);
+            return self.wait();
+        }
         let at = self.ball();
         if !self.others.is_empty() || self.geode.inside > 0 {
             self.ball = if self.others.is_empty() { self.hatched() } else { self.others.remove(0) };
             self.lost = true;
-            events.push(Event { what: What::Gone, which: 0, hard: 0.0, points: 0, at });
+            events.push(Event { what: What::Gone, which: 0, hard: 0.0, points: 0, at, inside: false });
             return;
         }
         self.returned = self.grace > 0.0;
@@ -1381,12 +1555,15 @@ impl Game {
             self.tally.ball = 0;
             self.level = 0;
             self.combo = 0;
+            if let Some(small) = &mut self.small {
+                small.level = 0;
+            }
             self.bellows.iter_mut().for_each(|b| b.full = true);
         }
         self.tally.run = 0;
         self.nudges = NUDGES;
         let what = if self.returned { What::Returned } else { What::Lost };
-        events.push(Event { what, which: 0, hard: 0.0, points: 0, at });
+        events.push(Event { what, which: 0, hard: 0.0, points: 0, at, inside: false });
         self.wait();
     }
 
@@ -1414,7 +1591,7 @@ impl Game {
         let most = (GRIP * push).min(ROLLING * along.abs());
         b.vx += ny * most.copysign(along);
         b.vy -= nx * most.copysign(along);
-        events.push(Event { what: What::Knock, which: 0, hard: into, points: 0, at: self.ball() });
+        events.push(Event { what: What::Knock, which: 0, hard: into, points: 0, at: self.ball(), inside: false });
     }
 
     /// Send the ball straight away from something, or nearly.
@@ -1495,12 +1672,20 @@ impl Game {
                 out.extend(numbers.into_iter().flat_map(f64::to_le_bytes));
             }
         }
+        if let Some(small) = &self.small {
+            out.extend(small.save());
+        }
         out
     }
 
     /// Restore from `save` output. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
         let mut data = Reader(data);
+        let game = Game::read(&mut data, false)?;
+        data.0.is_empty().then_some(game)
+    }
+    /// One table, and then the little machine on it.
+    fn read(data: &mut Reader, within: bool) -> Option<Self> {
         let [version, flags] = data.take()?;
         let first = version == 1;
         if (!first && version != SAVE_VERSION) || flags > if first { 7 } else { 15 } {
@@ -1510,7 +1695,11 @@ impl Game {
         if usize::from(table) >= Table::all().len() || balls > MOST_BALLS {
             return None;
         }
-        let mut game = Game::new(table.into(), u64::from_le_bytes(data.take()?));
+        let table = usize::from(table);
+        if within && Table::all()[table].small.is_none() {
+            return None;
+        }
+        let mut game = Game::at(table, within, u64::from_le_bytes(data.take()?));
         game.balls = balls;
         game.chances = data.count()?;
         if !first {
@@ -1595,6 +1784,13 @@ impl Game {
                 }
             }
         }
+        if game.small.is_some() {
+            let small = Game::read(data, true)?;
+            if small.table != table || (game.waiting && !small.waiting) {
+                return None;
+            }
+            game.small = Some(Box::new(small));
+        }
         let needed = game.needed();
         let wrong = game.lights.iter().any(|&n| n > needed) || (game.over() && !game.waiting) || (game.hot > 0.0 && game.tally.hot == 0)
             || game.level > MOST_LEVEL
@@ -1607,7 +1803,7 @@ impl Game {
             || (game.waiting && game.ball.hold != Hold::Free)
             || game.task().map_or(game.step > 0 || game.done > 0, |t| t.left == 0)
             || (game.task().is_none() && !game.table().jobs.is_empty());
-        if !data.0.is_empty() || wrong {
+        if wrong {
             return None;
         }
         // The table may have changed since. A ball that's now inside something starts over.
@@ -1662,6 +1858,12 @@ impl Game {
         let flippers = table.flippers.iter().map(|f| meet(at, f, self.swing(f.side)));
         vegs.chain(geode).chain(walls).chain(slings).chain(lights).chain(targets).chain(bumpers).chain(flippers).flatten().map(|c| c.depth).fold(0.0, f64::max)
     }
+}
+
+/// A table by its number, or the little machine on it.
+fn find(table: usize, within: bool) -> &'static Table {
+    let on = &Table::all()[table];
+    if within { on.small.as_deref().unwrap_or(on) } else { on }
 }
 
 /// A bit for every piece of a vegetable.
