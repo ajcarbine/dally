@@ -708,17 +708,18 @@ Pick up all the stones in one of your pits, and drop them one at a time into the
 
 ## Tumble
 
-Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. New ones never stop coming. Reach the goal before there's nothing left to swap.
+Swap two neighboring tiles to line up three or more of a color. They go, the tiles above fall, and more drop in to fill the gaps. New ones never stop coming. Some squares start covered. Clear a tile on one to uncover it, and uncover them all to finish.
 
-- **Levels.** Harder levels have more colors, which means fewer swaps to pick from and shorter chain reactions. Each swap makes fewer points too, so the goals are lower but take longer to reach. These are for simulated players who take the best of 4 swaps:
+- **Covered squares.** Only the square counts, not the tile that started on it. Any way of clearing a tile works, chain reactions and power-ups included, and so does a tile turning into a power-up. Each board gets one of 11 layouts, such as the corners, a ring, or a V.
+- **Levels.** Medium has more colors than Easy, which means fewer swaps to pick from and shorter chain reactions. Hard has as many as Medium, but each covered square has two layers, and takes two clears. Six colors on Hard made it a wait for the right tiles: most swaps uncovered nothing, even when aimed. These are for 400 simulated games each:
 
-  | | Board | Colors | Goal | Swaps to reach it | Reach it |
-  |---|---|---|---|---|---|
-  | Easy | 7×9 | 4 | 20,000 | about 23 | all |
-  | Medium | 8×10 | 5 | 11,000 | about 38 | all |
-  | Hard | 8×10 | 6 | 6,500 | about 47 | nearly all |
+  | | Board | Colors | Layers | Swaps, following hints | The best of 4 swaps | At random |
+  |---|---|---|---|---|---|---|
+  | Easy | 7×9 | 4 | 1 | about 8 | about 12 | about 19 |
+  | Medium | 8×10 | 5 | 1 | about 16 | about 27 | about 44 |
+  | Hard | 8×10 | 5 | 2 | about 26 | about 42 | about 74 |
 
-- **Points.** Each tile is worth 10. A swap can set off a chain reaction, and tiles are worth 10 more at each step of it: 20 at the second, 30 at the third, and so on. Each power-up that goes off adds another 10 to every tile in its step. They're only for the board you're on.
+- **Points.** Only endless games show them. Each tile is worth 10. A swap can set off a chain reaction, and tiles are worth 10 more at each step of it: 20 at the second, 30 at the third, and so on. Each power-up that goes off adds another 10 to every tile in its step. They're only for the board you're on.
 - **Power-ups.** A longer line leaves one behind, where you swapped or in the middle. It goes off when it's cleared, and can set off others. Options lists them.
   - 4 across clears its column, and 4 up clears its row. Both keep their color.
   - An L or a T clears every tile around it, and keeps its color too.
@@ -727,11 +728,11 @@ Swap two neighboring tiles to line up three or more of a color. They go, the til
   - Two that clear lines clear a row and a column, which cross.
   - A line and a burst (from an L or a T) clear three rows or three columns, around the burst. At an edge, they're the three nearest.
   - Two bursts each reach two squares instead of one.
-  - A prism (from 5 in a line) and any of those turn every tile of that color into the same power-up, and they all go off. For points, the turned ones don't count as power-ups, or one swap could reach the goal.
-- **Losing.** A board is lost if you're short of the goal and no swap does anything. That's rare, even on Hard. Undo still works, so you can go back and try another way. There's no limit on swaps or time.
-- **Endless.** A switch in Options takes away the goal, so it ends only when no swap is left. On Easy and Medium that hardly ever happens. On Hard, about a quarter of games end within 3,000 swaps if you pick them at random.
-- **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board.
-- **Balance.** The tests play 100 boards at each level by following the hints, and fail if more than a few are lost. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
+  - A prism (from 5 in a line) and any of those turn every tile of that color into the same power-up, and they all go off. For points, the turned ones don't count as power-ups, or one swap could be worth more than the rest of the game.
+- **Losing.** A board is lost if squares are still covered and no swap does anything. None of the simulated games ended that way. Undo still works, so you can go back and try another way. There's no limit on swaps or time.
+- **Endless.** A switch in Options uncovers everything and counts points instead, so it ends only when no swap is left. Hard has a sixth color here. On Easy and Medium that hardly ever happens. On Hard, about a quarter of games end within 3,000 swaps if you pick them at random.
+- **Hints play fair.** The game knows which tiles come next, but you don't. So a hint is the swap that looks best from what's on the board, and uncovering squares counts most.
+- **Balance.** The tests play 100 boards at each level by following the hints, and fail if more than a few are lost or they take too long. They also check the rules against a second version, written as plainly as possible. To compare the levels, run `cargo run --release -p dally-tumble --example tumble`.
 - **Tiles.** They're [Windfall](#windfall)'s bubbles, so they differ by shape or pattern as well as color, and change with the theme. A switch in Options, off at first, makes them its critters instead. They watch the tile you pick up or a hint, and their eyes go wide when they're about to clear. The two games share the marks for power-ups, in `web/src/marks.ts`.
 - **Controls.**
   - Drag a tile toward a neighbor, or tap one and then the other. A swap that lines nothing up slides back.

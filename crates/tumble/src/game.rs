@@ -1,18 +1,18 @@
-//! Playable game state: unlimited undo and redo, and hints. The points belong to the board, so undo
-//! takes them back too, and nothing keeps them.
+//! Playable game state: unlimited undo and redo, and hints. What's uncovered and the points belong to the
+//! board, so undo takes them back too, and nothing keeps them.
 
 use crate::board::{Board, Setup, Spot, Step, Swap};
 use crate::deal::{deal, Level};
 
 /// A game is saved as its swaps, so any change to the rules or the size of a board needs a new number.
-/// Older ones can't be played through again.
-const SAVE_VERSION: u8 = 3;
+/// Older ones can't be played through again, apart from endless ones from when the goal was in points.
+const SAVE_VERSION: u8 = 4;
+const POINTS_VERSION: u8 = 3;
 
 #[derive(Clone, Debug)]
 pub struct Game {
     level: Level,
-    /// 0 if it's endless.
-    goal: u32,
+    endless: bool,
     setup: Setup,
     board: Board,
     /// Each swap, and the board it was made on.
@@ -22,28 +22,24 @@ pub struct Game {
 
 impl Game {
     pub fn new(level: Level, seed: u64) -> Self {
-        Self::start(level, level.goal(), seed)
+        Self::start(level, false, seed)
     }
 
-    /// No goal.
+    /// Nothing to uncover, so it goes on until no swap is left.
     pub fn endless(level: Level, seed: u64) -> Self {
-        Self::start(level, 0, seed)
+        Self::start(level, true, seed)
     }
 
-    fn start(level: Level, goal: u32, seed: u64) -> Self {
-        let (board, setup) = deal(level, seed);
-        Game { level, goal, setup, board, undo: Vec::new(), redo: Vec::new() }
+    fn start(level: Level, endless: bool, seed: u64) -> Self {
+        let (board, setup) = deal(level, endless, seed);
+        Game { level, endless, setup, board, undo: Vec::new(), redo: Vec::new() }
     }
 
     pub fn is_endless(&self) -> bool {
-        self.goal == 0
+        self.endless
     }
     pub fn level(&self) -> Level {
         self.level
-    }
-    /// The points that finish it. 0 if it's endless.
-    pub fn goal(&self) -> u32 {
-        self.goal
     }
     pub fn board(&self) -> &Board {
         &self.board
@@ -51,8 +47,12 @@ impl Game {
     pub fn setup(&self) -> &Setup {
         &self.setup
     }
+    /// How many layers were over the board to begin with.
+    pub fn covered_at_first(&self) -> u32 {
+        self.undo.first().map_or(&self.board, |(board, _)| board).covered()
+    }
     pub fn won(&self) -> bool {
-        !self.is_endless() && self.board.points() >= self.goal
+        !self.endless && self.board.covered() == 0
     }
     /// It isn't won, and no swap does anything. That's how an endless game ends.
     pub fn lost(&self) -> bool {
@@ -119,7 +119,7 @@ impl Game {
     /// Compact binary snapshot, undo history included. The board and its tiles follow from the seed.
     pub fn save(&self) -> Vec<u8> {
         let mut out = vec![SAVE_VERSION, self.level as u8];
-        out.extend(self.goal.to_le_bytes());
+        out.push(self.endless as u8);
         out.extend(self.setup.seed.to_le_bytes());
         out.extend((self.undo.len() as u32).to_le_bytes());
         out.extend(self.undo.iter().map(|&(_, swap)| pack(swap)));
@@ -131,12 +131,19 @@ impl Game {
     /// Restore from `save` output by playing it through. `None` if the data is damaged.
     pub fn load(data: &[u8]) -> Option<Self> {
         let mut r = Reader(data);
-        if r.byte()? != SAVE_VERSION {
-            return None;
-        }
+        let version = r.byte()?;
         let level = Level::from_u8(r.byte()?)?;
-        let goal = r.number()?;
-        let mut game = Game::start(level, goal, u64::from_le_bytes(r.take(8)?.try_into().ok()?));
+        let endless = match version {
+            SAVE_VERSION => match r.byte()? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
+            // A goal of no points was an endless game.
+            POINTS_VERSION if r.number()? == 0 => true,
+            _ => return None,
+        };
+        let mut game = Game::start(level, endless, u64::from_le_bytes(r.take(8)?.try_into().ok()?));
         let (done, redo) = (r.swaps()?, r.swaps()?);
         if !r.0.is_empty() || !done.into_iter().all(|swap| game.step(swap)) {
             return None;

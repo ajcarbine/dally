@@ -2349,7 +2349,7 @@ impl Tumble {
 
 #[wasm_bindgen]
 impl Tumble {
-    /// `level`: 0 easy, 1 medium, 2 hard. If it's `endless`, there's no goal.
+    /// `level`: 0 easy, 1 medium, 2 hard. If it's `endless`, nothing is covered.
     #[wasm_bindgen(constructor)]
     pub fn new(level: u8, endless: bool, seed_hi: u32, seed_lo: u32) -> Tumble {
         let level = tb::Level::from_u8(level).unwrap_or(tb::Level::Easy);
@@ -2385,7 +2385,7 @@ impl Tumble {
     pub fn won(&self) -> bool {
         self.game.won()
     }
-    /// It's short of the goal, or has none, and no swap does anything.
+    /// It isn't won, and no swap does anything.
     #[wasm_bindgen(getter)]
     pub fn lost(&self) -> bool {
         self.game.lost()
@@ -2394,10 +2394,14 @@ impl Tumble {
     pub fn points(&self) -> u32 {
         self.game.board().points()
     }
-    /// The points that finish it. 0 if it's endless.
-    #[wasm_bindgen(getter)]
-    pub fn goal(&self) -> u32 {
-        self.game.goal()
+    /// How many layers there were over the board to begin with. 0 if it's endless.
+    #[wasm_bindgen(getter, js_name = coveredAtFirst)]
+    pub fn covered_at_first(&self) -> u32 {
+        self.game.covered_at_first()
+    }
+    /// How many layers are over each square, up to 2.
+    pub fn covers(&self) -> Vec<u8> {
+        (0..self.columns() * self.rows()).map(|i| self.game.board().layers(self.spot(i))).collect()
     }
     #[wasm_bindgen(getter, js_name = canUndo)]
     pub fn can_undo(&self) -> bool {
@@ -2416,10 +2420,10 @@ impl Tumble {
             .map(|i| board.color(self.spot(i)) + 8 * board.power(self.spot(i)).map_or(0, |p| p as u8))
             .collect()
     }
-    /// Each step of a swap, as five lists and the points it makes. Each list starts with how many are
+    /// Each step of a swap, as six lists and the points it makes. Each list starts with how many are
     /// in it: squares that clear, tiles a prism turns into power-ups first, power-ups that go off,
-    /// power-ups made, and tiles that drop in once the rest have fallen. All but the first are pairs of a
-    /// square and a power-up or color. Empty if the swap isn't allowed.
+    /// power-ups made, tiles that drop in once the rest have fallen, and squares that lose a layer. All but
+    /// the first are pairs of a square and a power-up, a color, or how many layers it has left. Empty if the swap isn't allowed.
     pub fn chain(&self, a: u8, b: u8) -> Vec<u32> {
         let mut out = Vec::new();
         for step in self.game.chain(self.spot(a), self.spot(b)) {
@@ -2432,6 +2436,8 @@ impl Tumble {
             }
             out.push(step.new.len() as u32);
             out.extend(step.new.iter().flat_map(|&(at, color)| [square(at), color as u32]));
+            out.push(step.uncovered.len() as u32);
+            out.extend(step.uncovered.iter().flat_map(|&(at, left)| [square(at), left as u32]));
             out.push(step.points);
         }
         out

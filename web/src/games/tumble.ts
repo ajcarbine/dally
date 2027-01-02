@@ -68,7 +68,7 @@ const KEYS = [
   ["N", "New board"],
 ];
 
-/** One step of a swap. The pairs are a square, and a power-up or color. */
+/** One step of a swap. The pairs are a square, and a power-up, a color, or how many layers it has left. */
 interface Step {
   gone: number[];
   /** Those a prism turns into power-ups first. */
@@ -76,6 +76,7 @@ interface Step {
   fired: [number, number][];
   made: [number, number][];
   added: [number, number][];
+  uncovered: [number, number][];
   points: number;
 }
 
@@ -85,7 +86,7 @@ function readChain(flat: number[]): Step[] {
   const list = <T,>(read: () => T) => Array.from({ length: flat[at++] }, read);
   const pair = (): [number, number] => [flat[at++], flat[at++]];
   while (at < flat.length) {
-    steps.push({ gone: list(() => flat[at++]), turned: list(pair), fired: list(pair), made: list(pair), added: list(pair), points: flat[at++] });
+    steps.push({ gone: list(() => flat[at++]), turned: list(pair), fired: list(pair), made: list(pair), added: list(pair), uncovered: list(pair), points: flat[at++] });
   }
   return steps;
 }
@@ -110,7 +111,7 @@ export function mountTumble(root: HTMLElement): () => void {
           <div class="tb-all">
             <div class="tb-top"><p class="tb-points"></p></div>
             <div class="tb-bar"><i></i></div>
-            <div class="tb-frame"><div class="tb-board" role="application" tabindex="0" aria-label="Tumble board"></div><div class="tb-lights"></div></div>
+            <div class="tb-frame"><div class="tb-covers"></div><div class="tb-board" role="application" tabindex="0" aria-label="Tumble board"></div><div class="tb-lights"></div></div>
           </div>
         </div>
         <div class="tb-panel">
@@ -149,6 +150,8 @@ export function mountTumble(root: HTMLElement): () => void {
   let kinds: Uint8Array = new Uint8Array();
   /** What's drawn on each square. */
   let tiles: (HTMLElement | null)[] = [];
+  /** How many layers are drawn over each square. */
+  let covers: Uint8Array = new Uint8Array();
   let picked = -1;
   let hint: number[] = [];
   let cursor = 0; // the square the arrow keys are on
@@ -209,13 +212,35 @@ export function mountTumble(root: HTMLElement): () => void {
     return el;
   }
 
+  /** Points for an endless game, or else how much is still covered. */
   function score(points: number) {
-    pointsEl.innerHTML = `${points.toLocaleString()} <small>${game.endless ? "points" : `of ${game.goal.toLocaleString()}`}</small>`;
+    const left = covers.filter((n) => n).length;
+    const [count, unit] = game.endless ? [points, "points"] : [left, "covered"];
+    pointsEl.innerHTML = `${count.toLocaleString()} <small>${unit}</small>`;
     const bar = $(".tb-bar");
     bar.hidden = game.endless;
     if (game.endless) return;
-    bar.style.setProperty("--done", String(Math.min(1, points / game.goal)));
-    bar.classList.toggle("full", points >= game.goal);
+    bar.style.setProperty("--done", String(1 - covers.reduce((sum, n) => sum + n, 0) / game.coveredAtFirst));
+    bar.classList.toggle("full", !left);
+  }
+
+  /** Draw what covers each square. It goes under the tiles, and doesn't move with them. */
+  function cover() {
+    covers = game.covers();
+    const els = Array.from(covers, (n, square) => {
+      const el = document.createElement("i");
+      el.dataset.layers = String(n);
+      el.style.cssText = `--x:${column(square)};--y:${row(square)}`;
+      return el;
+    });
+    $(".tb-covers").replaceChildren(...els);
+  }
+
+  /** A square loses a layer, which lifts off it. */
+  function uncover(square: number, left: number) {
+    covers[square] = left;
+    ($(".tb-covers").children[square] as HTMLElement).dataset.layers = String(left);
+    flash("tb-lift", column(square) + 0.5, row(square) + 0.5);
   }
 
   /** Draw the board as it is in the game, with nothing moving. Tiles already in place stay, unless `anew`. */
@@ -231,6 +256,7 @@ export function mountTumble(root: HTMLElement): () => void {
       put(el, square);
       return el;
     });
+    cover();
     score(game.points);
     boardEl.replaceChildren(...tiles.filter((el) => el !== null));
   }
@@ -438,7 +464,7 @@ export function mountTumble(root: HTMLElement): () => void {
   /* ---------- Moves ---------- */
   /** What there is to say about the board as it stands. */
   function comment() {
-    if (game.won) say("Goal!");
+    if (game.won) say("All uncovered");
     else if (game.lost) say("No moves left", { label: "Undo", run: undo });
     else say("");
   }
@@ -462,8 +488,10 @@ export function mountTumble(root: HTMLElement): () => void {
     game.swap(a, b);
     persist();
     const cleared = chain.reduce((sum, { gone, made }) => sum + gone.length + made.length, 0);
+    const uncovered = game.covers().filter((n) => n).length;
+    const result = game.endless ? `${game.points - points} points` : uncovered ? `${uncovered} still covered` : "all uncovered";
     const made = chain.flatMap((step) => step.made).map(([, power]) => `, made a tile that ${POWERS[power].name.toLowerCase()}`);
-    announce(`Swapped ${names}. Cleared ${cleared}${chain.length > 1 ? ` in ${chain.length} steps` : ""}, ${game.points - points} points${made.join("")}`);
+    announce(`Swapped ${names}. Cleared ${cleared}${chain.length > 1 ? ` in ${chain.length} steps` : ""}${made.join("")}, ${result}`);
     kinds = game.board();
     const sound = ({ gone, fired }: Step) => play(fired.length > 1 || fired.some(([, power]) => power >= BURST) ? "burst" : gone.length < 5 ? "pop" : "pops");
     const last = () => {
@@ -482,7 +510,7 @@ export function mountTumble(root: HTMLElement): () => void {
     trade(a, b);
     alarm(chain[0]);
     const steps = chain.flatMap((step, n) => {
-      const { gone, turned, fired, made, added } = step;
+      const { gone, turned, fired, made, added, uncovered } = step;
       const turn = {
         wait: 0,
         run: () => turned.forEach(([i, power]) => become(i, power)),
@@ -491,6 +519,7 @@ export function mountTumble(root: HTMLElement): () => void {
         wait: turned.length ? TURN : 0,
         run: () => {
           sound(step);
+          uncovered.forEach(([i, left]) => uncover(i, left));
           score((points += step.points));
           for (const i of gone) {
             tiles[i]?.classList.remove("made");
@@ -498,7 +527,7 @@ export function mountTumble(root: HTMLElement): () => void {
           }
           made.forEach(([i, power]) => become(i, power));
           fired.forEach(([i, power]) => fire(i, power, bursts && !n && (i === a || i === b)));
-          gain(step);
+          if (game.endless) gain(step);
         },
       };
       const fell = {
@@ -579,7 +608,7 @@ export function mountTumble(root: HTMLElement): () => void {
     paint();
   }
 
-  const name = (square: number) => `${kindName(kinds[square])}, column ${column(square) + 1}, row ${H - row(square)}`;
+  const name = (square: number) => `${kindName(kinds[square])}, ${["", "covered, ", "covered twice, "][covers[square]]}column ${column(square) + 1}, row ${H - row(square)}`;
 
   /* ---------- Pointer ---------- */
   let drag: { id: number; square: number; x: number; y: number } | null = null;

@@ -1,5 +1,6 @@
 use dally_rng::Rng;
 use dally_tumble::board::{HIGH, POINTS, PRISM, WIDE};
+use dally_tumble::deal::{is_covered, LAYOUTS};
 use dally_tumble::{Board, Game, Level, Power, Setup, Spot, Step, Swap, LEVELS};
 use std::collections::BTreeSet;
 
@@ -66,6 +67,7 @@ struct Happened {
     fired: Vec<(At, Power)>,
     made: Vec<(At, Power)>,
     new: Vec<(At, u8)>,
+    uncovered: Vec<(At, u8)>,
     points: u32,
 }
 
@@ -76,12 +78,18 @@ fn happened(step: &Step) -> Happened {
         fired: step.fired.iter().map(|&(s, p)| (at(s), p)).collect(),
         made: step.made.iter().map(|&(s, p)| (at(s), p)).collect(),
         new: step.new.iter().map(|&(s, c)| (at(s), c)).collect(),
+        uncovered: step.uncovered.iter().map(|&(s, n)| (at(s), n)).collect(),
         points: step.points,
     }
 }
 
-/// Each step of a swap, and what's left.
-fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>, Plain)> {
+/// How many layers are over each square.
+fn layers(board: &Board) -> Vec<Vec<u8>> {
+    (0..WIDE).map(|x| (0..HIGH).map(|y| board.layers(spot((x, y)))).collect()).collect()
+}
+
+/// Each step of a swap, and what's left. `covers` has how many layers are over each square.
+fn swapped(board: &Plain, covers: &mut [Vec<u8>], setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>, Plain)> {
     let mut now = board.clone();
     let (one, two) = (*now.get(a.0)?.get(a.1)?, *now.get(b.0)?.get(b.1)?);
     let prism = one.0 == PRISM || two.0 == PRISM;
@@ -176,6 +184,11 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
             gone.extend(hit);
         }
         let points = POINTS * gone.len() as u32 * (steps.len() + 1 + count) as u32;
+        let mut uncovered = Vec::new();
+        for &(x, y) in gone.iter().filter(|&&(x, y)| covers[x][y] > 0) {
+            uncovered.push(((x, y), covers[x][y] - 1));
+        }
+        uncovered.iter().for_each(|&((x, y), n)| covers[x][y] = n);
         for &((x, y), power) in &made {
             gone.remove(&(x, y));
             now[x][y] = (if power == Power::Prism { PRISM } else { now[x][y].0 }, Some(power));
@@ -191,7 +204,7 @@ fn swapped(board: &Plain, setup: &Setup, a: At, b: At) -> Option<(Vec<Happened>,
                 column.push((color, None));
             }
         }
-        steps.push(Happened { gone, turned, fired, made, new, points });
+        steps.push(Happened { gone, turned, fired, made, new, uncovered, points });
     }
 }
 
@@ -201,8 +214,9 @@ fn swaps_follow_the_rules() {
     let (mut chains, mut fired, mut made) = (0, [0; 5], [0; 5]);
     // Each pair of power-ups that were swapped with each other.
     let mut pairs = [[0; 5]; 5];
+    let mut uncovered = 0;
     let mut boards = 0;
-    while boards < 700 {
+    while boards < 1000 {
         let colors = 2 + rng.below(5);
         let columns: Vec<Vec<u8>> = (0..WIDE).map(|_| (0..rng.below(HIGH + 1)).map(|_| 1 + rng.below(colors) as u8).collect()).collect();
         let mut board = Board::new(columns).unwrap();
@@ -225,6 +239,9 @@ fn swaps_follow_the_rules() {
                 board.set_power(spot((x, rng.below(board.height(x)))), power);
             }
         }
+        for _ in 0..rng.below(WIDE * HIGH) {
+            board.cover(spot((rng.below(WIDE), rng.below(HIGH))), rng.below(3) as u8);
+        }
         // With fewer, chain reactions might never end.
         let setup = Setup { columns: WIDE, rows: HIGH, colors: colors.max(4), seed: boards };
         let before = plain(&board);
@@ -233,7 +250,8 @@ fn swaps_follow_the_rules() {
             for y in 0..HIGH {
                 for to in [(x + 1, y), (x, y + 1)] {
                     let swap = Swap::between(spot((x, y)), spot(to)).unwrap();
-                    let expected = swapped(&before, &setup, (x, y), to);
+                    let mut covers = layers(&board);
+                    let expected = swapped(&before, &mut covers, &setup, (x, y), to);
                     assert_eq!(offered.contains(&swap), expected.is_some());
                     let steps: Vec<Happened> = board.chain(swap, &setup).iter().map(happened).collect();
                     let Some((wanted, left)) = expected else {
@@ -243,6 +261,9 @@ fn swaps_follow_the_rules() {
                     let after = board.after(swap, &setup).unwrap();
                     assert_eq!(steps, wanted);
                     assert_eq!(plain(&after), left);
+                    assert_eq!(layers(&after), covers);
+                    assert_eq!(after.covered(), covers.iter().flatten().map(|&n| n as u32).sum::<u32>());
+                    uncovered += steps.iter().map(|s| s.uncovered.len()).sum::<usize>();
                     assert_eq!(after.points(), steps.iter().map(|s| s.points).sum::<u32>());
                     assert_eq!(after.tiles(), WIDE * HIGH);
                     if let (Some(p), Some(q)) = (before[x][y].1, before[to.0][to.1].1) {
@@ -259,6 +280,7 @@ fn swaps_follow_the_rules() {
         }
     }
     assert!(chains > 500, "{chains}");
+    assert!(uncovered > 500, "{uncovered}");
     assert!(fired[1..].iter().all(|&n| n > 100), "{fired:?}");
     assert!(made[1..].iter().all(|&n| n > 10), "{made:?}");
     assert!((1..5).all(|p| (p..5).all(|q| pairs[p][q] > 10)), "{pairs:?}");
@@ -276,21 +298,25 @@ fn only_neighbors_trade() {
     }
 }
 
-/// Boards seldom run out of swaps, even Hard ones.
+/// Boards seldom run out of swaps, and no level drags on.
 #[test]
-fn hints_reach_the_goal() {
-    for level in LEVELS {
+fn hints_uncover_every_square() {
+    for (level, most) in LEVELS.into_iter().zip([15, 30, 45]) {
         let (w, h) = level.size();
         let mut lost = 0;
+        let mut lengths = Vec::new();
         for seed in 0..100 {
             let mut game = Game::new(level, seed);
             assert!((0..WIDE).all(|x| game.board().height(x) == if x < w { h } else { 0 }));
-            assert!(!game.board().has_line() && !game.is_endless() && game.goal() == level.goal());
+            assert!(!game.board().has_line() && !game.is_endless() && game.board().covered() > 0);
+            let mut swaps = 0;
             while let Some(swap) = game.hint() {
-                let points = game.board().points();
-                assert!(points < game.goal() && game.swap(swap.at, swap.other()));
-                assert!(game.board().points() > points && game.board().tiles() == w * h, "it's always full");
+                let covered = game.board().covered();
+                assert!(covered > 0 && game.swap(swap.at, swap.other()));
+                assert!(game.board().covered() <= covered && game.board().tiles() == w * h, "it's always full");
+                swaps += 1;
             }
+            lengths.push(swaps);
             assert!(game.won() != game.lost());
             lost += game.lost() as usize;
             // It's over, so nothing else moves.
@@ -301,6 +327,27 @@ fn hints_reach_the_goal() {
             assert_eq!(game.save(), done);
         }
         assert!(lost <= 2, "{level:?}: {lost} of 100 lost");
+        lengths.sort();
+        assert!(lengths[50] <= most, "{level:?}: {} swaps", lengths[50]);
+    }
+}
+
+/// None is too small to aim for, or covers so much that anywhere will do. Left and right match.
+#[test]
+fn layouts_cover_part_of_the_board() {
+    for level in LEVELS {
+        let size = level.size();
+        for layout in 0..LAYOUTS {
+            let covered: BTreeSet<At> = squares(|x, y| x < size.0 && y < size.1 && is_covered(layout, size, (x, y)));
+            let share = 100 * covered.len() / (size.0 * size.1);
+            assert!((25..=65).contains(&share), "{level:?}, layout {layout}: {share}%");
+            assert!(covered.iter().all(|&(x, y)| covered.contains(&(size.0 - 1 - x, y))), "{level:?}, layout {layout}");
+        }
+        let seen: BTreeSet<u32> = (0..60).map(|seed| Game::new(level, seed).board().covered()).collect();
+        assert!(seen.len() > 3);
+        let board = *Game::new(level, 1).board();
+        assert!(layers(&board).iter().flatten().all(|&n| n == 0 || n == level.layers()));
+        assert_eq!(Game::endless(level, 1).board().covered(), 0);
     }
 }
 
@@ -371,7 +418,7 @@ fn saves_bring_everything_back() {
         let data = game.save();
         let mut back = Game::load(&data).expect("it was just saved");
         assert_eq!(back.save(), data);
-        assert_eq!((back.level(), back.goal(), back.board()), (game.level(), game.goal(), game.board()));
+        assert_eq!((back.level(), back.is_endless(), back.board()), (game.level(), game.is_endless(), game.board()));
         assert_eq!(back.hint(), game.hint());
         while game.redo() {
             assert!(back.redo());
@@ -410,6 +457,28 @@ fn damaged_saves_are_refused() {
     }
 }
 
+/// Endless games saved when the goal was in points still open. Others had a goal that's gone.
+#[test]
+fn old_endless_games_still_open() {
+    let old = |level: u8, goal: u32, done: [u8; 5], ahead: u8| {
+        let mut data = vec![3, level];
+        data.extend(goal.to_le_bytes());
+        data.extend(5u64.to_le_bytes());
+        data.extend([5, 0, 0, 0]);
+        data.extend(done);
+        data.extend([1, 0, 0, 0, ahead]);
+        data
+    };
+    let saves = [([189, 165, 13, 131, 28], 45, 1220), ([174, 46, 174, 11, 37], 24, 1870), ([46, 164, 167, 78, 173], 165, 180)];
+    for (level, (done, ahead, points)) in saves.into_iter().enumerate() {
+        let mut game = Game::load(&old(level as u8, 0, done, ahead)).expect("it's endless");
+        assert!(game.is_endless());
+        assert_eq!(game.board().points(), points);
+        assert!(game.redo());
+        assert!(Game::load(&old(level as u8, 20_000, done, ahead)).is_none());
+    }
+}
+
 /// It ends when no swap is left, and only then. The board is full all along.
 #[test]
 fn endless_games_go_on_until_no_swap_is_left() {
@@ -419,7 +488,7 @@ fn endless_games_go_on_until_no_swap_is_left() {
         let level = LEVELS[seed as usize % 3];
         let (w, h) = level.size();
         let mut game = Game::endless(level, seed);
-        assert_eq!((game.goal(), game.is_endless()), (0, true));
+        assert!(game.is_endless());
         assert!(!game.board().has_line());
         let start = game.save();
         // Only Hard ones end, and not soon. Hints make them last even longer.

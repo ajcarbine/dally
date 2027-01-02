@@ -6,6 +6,9 @@
 //!
 //! After each line goes and what's above it falls, new tiles drop into the gaps, column by column from
 //! the left. They never run out, so the board is always full.
+//!
+//! Squares can start covered. Clearing a tile on one takes off a layer, and it stays off: what falls there
+//! next doesn't matter.
 
 use dally_rng::Rng;
 
@@ -103,6 +106,8 @@ pub struct Board {
     colors: [u32; WIDE],
     /// A `Power` for each tile that has one, apart from prisms.
     powers: [u32; WIDE],
+    /// The squares with a layer over them, and those with a second one over that.
+    covers: [Marks; 2],
     /// How many have dropped in.
     used: u32,
     points: u32,
@@ -121,6 +126,8 @@ pub struct Step {
     pub made: Vec<(Spot, Power)>,
     /// With their colors, and where they end up.
     pub new: Vec<(Spot, u8)>,
+    /// The squares that lose a layer, and how many each has left.
+    pub uncovered: Vec<(Spot, u8)>,
     pub points: u32,
 }
 
@@ -197,6 +204,33 @@ impl Board {
 
     pub fn points(&self) -> u32 {
         self.points
+    }
+
+    /// Cover a square with up to two layers.
+    pub fn cover(&mut self, at: Spot, layers: u8) {
+        for (n, cover) in self.covers.iter_mut().enumerate() {
+            let column = &mut cover[at.x as usize];
+            *column = *column & !bit(at.y as usize) | if layers as usize > n { bit(at.y as usize) } else { 0 };
+        }
+    }
+
+    /// How many layers are over a square.
+    pub fn layers(&self, at: Spot) -> u8 {
+        self.covers.iter().filter(|cover| cover[at.x as usize] & bit(at.y as usize) != 0).count() as u8
+    }
+
+    /// How many layers there are on the whole board.
+    pub fn covered(&self) -> u32 {
+        self.covers.iter().map(count).sum()
+    }
+
+    /// Take a layer off each of these squares that has one.
+    fn uncover(&mut self, squares: &Marks) {
+        let [lower, upper] = &mut self.covers;
+        for x in 0..WIDE {
+            lower[x] &= !(squares[x] & !upper[x]);
+            upper[x] &= !squares[x];
+        }
     }
 
     pub fn height(&self, x: usize) -> usize {
@@ -433,6 +467,11 @@ impl Board {
         // One that turns into something still counts.
         let points = POINTS * (n + powers) * count(&gone);
         self.points += points;
+        if let Some(step) = step.as_deref_mut() {
+            let hit = (0..WIDE).flat_map(|x| (0..HIGH).filter(move |&y| gone[x] & bit(y) != 0).map(move |y| spot(x, y)));
+            step.uncovered = hit.map(|at| (at, self.layers(at))).filter(|u| u.1 > 0).map(|(at, n)| (at, n - 1)).collect();
+        }
+        self.uncover(&gone);
         (0..WIDE).for_each(|x| gone[x] &= !kept[x]);
         made.iter().for_each(|&(at, power)| self.set_power(at, power));
         if let Some(step) = step.as_deref_mut() {
@@ -520,13 +559,14 @@ impl Board {
         Some(next)
     }
 
-    /// How good a swap looks, going only by what's on the board: what goes at once, and what it makes.
+    /// How good a swap looks, going only by what's on the board: what goes at once, what it makes, and above
+    /// all what it uncovers.
     pub fn value(&self, swap: Swap, setup: &Setup) -> u32 {
         let mut next = *self;
         next.trade(swap);
         let mut step = Step::default();
         next.advance(setup, Some(swap), 1, Some(&mut step));
-        step.points + 8 * POINTS * step.made.len() as u32
+        step.points + 8 * POINTS * step.made.len() as u32 + 40 * POINTS * step.uncovered.len() as u32
     }
 
     /// What happens at each step of a swap: the lines it makes, then any that falling makes.
