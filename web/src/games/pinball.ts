@@ -58,7 +58,7 @@ const GAIN_SIZE = [2, 1.4];
 const FLICK = { far: 36, soon: 130 };
 
 /** What can happen, in the Rust core's order. */
-enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared, Crack, Open, Crystal, Emerge, Gone, Clack }
+enum What { Bumper, Sling, Knock, Light, Drop, Bank, Spin, Lane, Blown, Hot, Cooled, Returned, Lost, Roll, Set, Caught, Thrown, Climb, Ramp, Step, Job, Extra, Splash, Chop, Chopped, Cleared, Crack, Open, Crystal, Emerge, Gone, Clack, Ride, Around, Flung }
 /** How many numbers there are for each. */
 const EVENT = 6;
 /** What a job's step can ask for. Any past these are holes, in order. */
@@ -67,7 +67,8 @@ const GOAL_RAMP = 1;
 const GOAL_BANK = 2;
 const GOAL_CHOP = 3;
 const GOAL_GEODE = 4;
-const GOAL_HOLE = 5;
+const GOAL_PINWHEEL = 5;
+const GOAL_HOLE = 6;
 /** What points can be multiplied by. */
 const MULTIPLIERS = [2, 3, 4, 5];
 /** How far a ramp's rails are from its middle. */
@@ -79,9 +80,16 @@ const RAMP_RISE = 44;
 /** Half the width of a tunnel's openings. */
 const SLOT = 0.29;
 const PORTHOLE = 0.35;
-/** What has hold of a ball, if it isn't a ramp: nothing, or a hole. */
+/** What has hold of a ball, if it isn't a ramp: nothing, a hole, or a pinwheel. */
 const FREE = -1;
 const SUNK = -2;
+const RIDING = -3;
+/** How many vanes a pinwheel has, as in the Rust core. */
+const VANES = 6;
+/** The fastest that one turns, in degrees a second. */
+const FASTEST_WHIRL = 800;
+/** How far ahead of a ball on a pinwheel the mark for where it would fly off to is. */
+const AIM = 0.8;
 /** How near the middle of a ball is to a gate on its way in, and past it on its way out, while the gate is held open. */
 const GATE_NEAR = 0.4;
 const GATE_PAST = 0.75;
@@ -178,6 +186,12 @@ function vegHtml([x, y, half, r, turn]: number[], i: number, art: ReturnType<typ
 const geodeHtml = ([x, y, r]: number[], art: ReturnType<typeof drawing>["art"]) =>
   `<div class="pb-geode" style="${box(x, y, r)}"><div>${art("geode-open", `<i></i>`)}
     <div class="shell">${art("geode-left", `<i></i>`)}${art("geode-right", "")}${Array.from({ length: CRACKS - 1 }, (_, i) => `<div class="crack">${art(`geode-crack-${i}`, "<b></b>")}</div>`).join("")}</div></div></div>`;
+
+/** A pinwheel: what it stands on, and the part that turns. */
+function pinwheelHtml([x, y, r, way]: number[], i: number, art: ReturnType<typeof drawing>["art"]) {
+  const vanes = Array.from({ length: VANES }, (_, n) => `<path transform="rotate(${(360 / VANES) * n})" d="M0 0L46 0Q30 ${-26 * way} 0 0z"/>`).join("");
+  return `<div class="pb-pinwheel" style="${box(x, y, r)}"><div>${art(`stand-${i}`, `<i></i>`)}<div class="whirl">${art(`pinwheel-${i}`, `<svg viewBox="-50 -50 100 100" aria-hidden="true">${vanes}</svg>`)}</div></div></div>`;
+}
 
 /** A gate: a door that stands a little open, the way a ball goes through. */
 function gateHtml([ax, ay, bx, by]: number[]) {
@@ -297,6 +311,7 @@ function boardHtml(game: Pinball) {
   const lights = groups(game.lights(), 3);
   const vegs = groups(game.vegs(), 5);
   const geode = [...game.geode()];
+  const pinwheels = groups(game.pinwheels(), 4);
   const lines = walls.map(line).join("") + arcs.map(arc).join("");
   const sides = slings.flatMap(([ax, ay, bx, by, cx, cy]) => [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]);
   const edges = lines + sides.map(line).join("");
@@ -338,10 +353,11 @@ function boardHtml(game: Pinball) {
     ${groups(game.holes(), 2).map(([x, y], i) => `<div class="pb-hole" style="${box(x, y, 0.36)}"><div>${art(`hole-${i}`, "<i></i>")}</div></div>`).join("")}
     ${vegs.map((v, i) => vegHtml(v, i, art)).join("")}
     ${geode.length ? geodeHtml(geode, art) : ""}
+    ${pinwheels.map((p, i) => pinwheelHtml(p, i, art)).join("")}
     <div class="pb-job" aria-hidden="true"><p></p>${pieces.map((p) => `<div>${p}</div>`).join("")}</div>
     ${jobs.length ? `<div class="pb-made" aria-hidden="true">${pieces.join("")}</div>` : ""}
     ${game.lights().length ? `<div class="pb-next" aria-hidden="true">${MULTIPLIERS.map((n) => `<b>×${n}</b>`).join("")}</div>` : ""}
-    ${drops.map((l) => `<div class="pb-target" style="${along(l)}"><i></i></div>`).join("")}
+    ${drops.map((l, i) => `<div class="pb-target" style="${along(l)}"><i>${art(`target-${i}`, "", `0 0 ${Math.round(Math.hypot(l[2] - l[0], l[3] - l[1]) * 100)} 20`)}</i></div>`).join("")}
     ${slings.map((l) => `<div class="pb-kicker" style="${along(l)}"><i></i></div>`).join("")}
     ${groups(game.bumpers(), 3)
       .map(([x, y, r], i) => `<div class="pb-bumper" style="${box(x, y, r)}"><div>${art(`bumper-${i}`, "<i></i>")}<span><b></b><b></b><b></b></span></div></div>`)
@@ -360,6 +376,7 @@ function boardHtml(game: Pinball) {
     ${groups(game.flippers(), 3)
       .map(([x, y]) => `<svg class="pb-flipper" style="left:${u(x)};top:${u(y)}" viewBox="0 0 1 1" aria-hidden="true"><path d="${flipperPath}"/><circle r="0.11"/></svg>`)
       .join("")}
+    ${pinwheels.length ? `<div class="pb-aim" aria-hidden="true">${chevrons}</div>` : ""}
     ${`<div class="pb-ball"></div>`.repeat(game.most)}
     <svg class="pb-ramps" viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">${ramps.map((points, i) => (tunnels[i] ? "" : rampHtml(points, i))).join("")}</svg>
     <div class="pb-gains" aria-hidden="true"></div>
@@ -455,6 +472,9 @@ export function mountPinball(root: HTMLElement): () => void {
     vegs: all(".pb-veg"),
     vegCasts: all(".cast .veg"),
     geode: root.querySelector<HTMLElement>(".pb-geode"),
+    pinwheels: all(".pb-pinwheel > div"),
+    whirls: all(".whirl"),
+    aim: root.querySelector<HTMLElement>(".pb-aim"),
     bumpers: all(".pb-bumper > div"),
     kickers: all(".pb-kicker i"),
     lights: all(".pb-light > div"),
@@ -479,6 +499,9 @@ export function mountPinball(root: HTMLElement): () => void {
   let flippers: number[][] = [];
   let lights: number[][] = [];
   let gates: number[][] = [];
+  let pinwheels: number[][] = [];
+  /** How far around each pinwheel last was, in degrees. */
+  let whirled: number[] = [];
   /** The last game, if it was left partway by starting over. */
   let last: Uint8Array | undefined;
 
@@ -495,6 +518,8 @@ export function mountPinball(root: HTMLElement): () => void {
     flippers = groups(game.flippers(), 3);
     lights = groups(game.lights(), 3);
     gates = groups(game.gates(), 4);
+    pinwheels = groups(game.pinwheels(), 4);
+    whirled = [...game.whirled()];
     paused = !game.waiting;
     pull = 0;
     shown = -1;
@@ -525,6 +550,12 @@ export function mountPinball(root: HTMLElement): () => void {
       els.casts[i].style.transform = `translate(${FALLS.map((n) => u(n * FLIPPER_HEIGHT)).join()}) ${turned}`;
     });
     if (els.spinners.length) game.turned().forEach((t, i) => (els.spinners[i].style.transform = `scaleY(${reducedMotion() ? 1 : Math.cos(t * Math.PI).toFixed(3)})`));
+    if (els.aim) {
+      game.whirled().forEach((degrees, i) => (els.whirls[i].style.transform = `rotate(${degrees.toFixed(1)}deg)`));
+      const rider = balls.find(([, , on]) => on === RIDING);
+      els.aim.classList.toggle("on", !!rider);
+      if (rider) aim(rider);
+    }
     gates.forEach((gate, i) => {
       const { classList } = els.gates[i];
       const pushes = balls.filter(([, , on]) => on === FREE).map(([x, y]) => pushed(gate, x, y, classList.contains("open")));
@@ -543,6 +574,24 @@ export function mountPinball(root: HTMLElement): () => void {
     els.nudges.forEach((el, i) => el.classList.toggle("on", nudges >= i + 1));
     board.classList.toggle("grace", game.grace && !game.waiting);
     board.classList.toggle("ready", game.waiting && !game.over && !pull);
+  }
+
+  /** The mark for where a ball on a pinwheel would fly off to, if it were let go now. */
+  function aim([x, y]: number[]) {
+    const [cx, cy, , way] = pinwheels.find(([px, py, r]) => Math.hypot(x - px, y - py) <= r)!;
+    const out = Math.hypot(x - cx, y - cy) || 1;
+    const [dx, dy] = [(-(y - cy) / out) * way, ((x - cx) / out) * way];
+    els.aim!.style.transform = `translate(${u(x + dx * AIM)}, ${u(y + dy * AIM)}) rotate(${Math.atan2(dx, -dy)}rad)`;
+  }
+
+  /** A pinwheel ticks as each of its vanes goes by. */
+  function tick(seconds: number) {
+    game.whirled().forEach((degrees, i) => {
+      const gap = 360 / VANES;
+      const gone = Math.abs(degrees - whirled[i]);
+      if (Math.floor(Math.abs(degrees) / gap) !== Math.floor(Math.abs(whirled[i]) / gap)) sound("tick", { which: i, hard: Math.min(1, Math.min(gone, 360 - gone) / Math.max(seconds, 0.001) / FASTEST_WHIRL) });
+      whirled[i] = degrees;
+    });
   }
 
   function paintAir() {
@@ -591,6 +640,7 @@ export function mountPinball(root: HTMLElement): () => void {
     board.classList.toggle("hammer", goal === GOAL_BUMPER);
     board.classList.toggle("chop", goal === GOAL_CHOP);
     board.classList.toggle("crack", goal === GOAL_GEODE);
+    board.classList.toggle("spin", goal === GOAL_PINWHEEL);
     els.job.hidden = !task.length;
     if (!task.length) return;
     // Once they've all been made, it's around again.
@@ -750,6 +800,7 @@ export function mountPinball(root: HTMLElement): () => void {
         blowing = game.air().includes(2);
         paintTable();
       }
+      tick(seconds);
       if (flying && game.heat && Math.random() < seconds / SPARKS) sound("burning");
       if (flying && game.waiting) returned();
       if (flying && now - savedAt > SAVE_EVERY) persist();
@@ -821,6 +872,16 @@ export function mountPinball(root: HTMLElement): () => void {
         break;
       case What.Clack:
         sound("clack", hit);
+        break;
+      case What.Ride:
+        sound("ride", hit);
+        swell(els.pinwheels[which], "scale(1.06)");
+        break;
+      case What.Around:
+        sound("around", hit);
+        break;
+      case What.Flung:
+        sound("flung", hit);
         break;
       case What.Roll:
         sound("roll", hit);

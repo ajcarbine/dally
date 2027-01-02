@@ -28,10 +28,10 @@ roll 0 5.6 2.65
 roll 0 6.6 2.65
 
 // The pans.
-bumper 5.6 4.05 .47
-bumper 7.05 3.98 .47
-bumper 6.05 5.55 .47
-bumper 7.35 5.42 .47
+bumper 5.7 3.95 .47
+bumper 7.2 3.95 .47
+bumper 5.65 5.5 .47
+bumper 7.1 5.45 .47
 
 // The pot, which boils over and sends the ball back up to the lanes, and the hatch. The vegetables are in the
 // way of the hatch until they're chopped. It has a roof, so a launch can't drop in.

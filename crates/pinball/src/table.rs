@@ -103,6 +103,15 @@ pub struct Hole {
     pub throw: Point,
 }
 
+/// It catches a ball, and carries it around until a flipper lets it go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pinwheel {
+    pub at: Point,
+    pub r: f64,
+    /// 1 for clockwise, and -1 for the other way.
+    pub way: f64,
+}
+
 /// A track over the table, from its mouth to where it lets the ball back down.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ramp {
@@ -124,6 +133,8 @@ pub enum Goal {
     Chop,
     /// Cracking the geode all the way open.
     Geode,
+    /// Going all the way around on a pinwheel.
+    Pinwheel,
     Hole(usize),
 }
 
@@ -147,6 +158,7 @@ pub struct Table {
     pub vegs: Vec<Veg>,
     /// A hard, round stone that cracks a little more with each hit, until it opens and lets out more balls.
     pub geode: Option<Round>,
+    pub pinwheels: Vec<Pinwheel>,
     /// Lighting all of the first set makes bumpers worth more. All of the second brings back
     /// the time in which a lost ball comes back.
     pub rolls: Vec<Roll>,
@@ -174,6 +186,7 @@ static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
         include_str!("tables/reef.txt"),
         include_str!("tables/kitchen.txt"),
         include_str!("tables/mine.txt"),
+        include_str!("tables/fair.txt"),
     ];
     files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
 });
@@ -182,6 +195,7 @@ pub const FORGE: usize = 1;
 pub const REEF: usize = 2;
 pub const KITCHEN: usize = 3;
 pub const MINE: usize = 4;
+pub const FAIR: usize = 5;
 
 impl Table {
     pub fn all() -> &'static [Table] {
@@ -220,6 +234,7 @@ impl Table {
             Goal::Bank => !table.drops.is_empty(),
             Goal::Chop => !table.vegs.is_empty(),
             Goal::Geode => table.geode.is_some(),
+            Goal::Pinwheel => !table.pinwheels.is_empty(),
             Goal::Hole(i) => i < table.holes.len(),
         });
         (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
@@ -255,6 +270,10 @@ impl Table {
                 self.vegs.push(Veg { at: (flip(x), y), r, turn });
             }
             ("geode", &[x, y, r]) if r > 0.0 && mirror.is_none() => self.geode = Some(Round { at: (x, y), r }),
+            ("pinwheel", &[x, y, r, way]) if r > 0.0 && way.abs() == 1.0 => {
+                let way = if mirror.is_some() { -way } else { way };
+                self.pinwheels.push(Pinwheel { at: (flip(x), y), r, way });
+            }
             ("roll", &[set, x, y]) => self.rolls.push(Roll { set: place(set)?, at: (flip(x), y) }),
             ("hole", &[x, y, vx, vy]) => {
                 let vx = if mirror.is_some() { -vx } else { vx };
@@ -297,6 +316,7 @@ fn job(words: &[&str]) -> Option<Job> {
             "bank" => Goal::Bank,
             "chop" => Goal::Chop,
             "geode" => Goal::Geode,
+            "pinwheel" => Goal::Pinwheel,
             _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
         };
         Some((goal, times.parse().ok().filter(|&n| n > 0)?))
@@ -344,7 +364,7 @@ impl Ramp {
     }
 }
 
-fn less(a: Point, b: Point) -> Point {
+pub(crate) fn less(a: Point, b: Point) -> Point {
     (a.0 - b.0, a.1 - b.1)
 }
 

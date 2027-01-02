@@ -315,3 +315,79 @@
   --pb-geode-1: #d07bff;
   --pb-unlit: #271b31;
 }
+
+/* Dalliance's: painted wood and paper by day, and a fair with its lights on at night. */
+.pb-board.fair {
+  --pb-floor: #fbf7ee;
+  --pb-ink: #33271d;
+  --pb-wall: #7a6049;
+  --pb-live: #0d8079;
+  --pb-live-rim: #a9e2da;
+  --pb-live-deep: #0a4a47;
+  --pb-lit: #c77a00;
+  --pb-rail: #8b7355;
+  --pb-pit: #b79d7f;
+  --pb-deep: #5c442e;
+  --pb-cast: #4a3620;
+  --pb-dark: 0.25;
+  --pb-edge: #c9b296;
+  --pb-near: rgb(255 254 248 / 0.55);
+  --pb-far: rgb(130 90 40 / 0.13);
+  --pb-shade: rgb(70 50 28 / 0.27);
+  --pb-paper-1: #f3ead9;
+  --pb-paper-2: #eadcc4;
+  --pb-paper-3: #d8c19d;
+  --pb-paper-4: #c6a97e;
+  --pb-ticket: #f7eedc;
+  --pb-rink: #e6e4da;
+  --pb-rink-2: #c4beae;
+  --pb-cloth: #fdf6e6;
+  --pb-stripe: #e58a77;
+  --pb-ghost: #b9a7d0;
+  --pb-stand: #8cc9c0;
+  --pb-trim: #f0bf52;
+  --pb-wood-1: #ecd5ae;
+  --pb-wood-2: #d9b985;
+  --pb-wood-3: #96693f;
+  --pb-glow-0: #fae3ae;
+  --pb-glow-1: #ffcf5c;
+  --pb-unlit: #fffdf7;
+}
+[data-mode="dark"] .pb-board.fair {
+  --pb-floor: #1b1713;
+  --pb-ink: #f6eee2;
+  --pb-wall: #a68a6c;
+  --pb-live: #2fb5aa;
+  --pb-live-rim: #c9f5ee;
+  --pb-live-deep: #0c4744;
+  --pb-lit: #ffc65a;
+  --pb-rail: #b79c7c;
+  --pb-pit: #0d0a07;
+  --pb-deep: #030201;
+  --pb-cast: #000;
+  --pb-dark: 0.5;
+  --pb-edge: color-mix(in srgb, var(--pb-wall) 55%, #fff);
+  --pb-near: rgb(255 210 140 / 0.08);
+  --pb-far: rgb(0 0 0 / 0.28);
+  --pb-shade: rgb(0 0 0 / 0.48);
+  --pb-paper-1: #25201a;
+  --pb-paper-2: #332b22;
+  --pb-paper-3: #544636;
+  --pb-paper-4: #6e5b45;
+  --pb-ticket: #262019;
+  --pb-rink: #2b2b29;
+  --pb-rink-2: #474540;
+  --pb-cloth: #4a4034;
+  --pb-stripe: #8a3a2c;
+  --pb-ghost: #4d3f66;
+  --pb-stand: #22615c;
+  --pb-trim: #d39a2e;
+  --pb-wood-1: #6a4c30;
+  --pb-wood-2: #543a23;
+  --pb-wood-3: #a67a4f;
+  --pb-glow-0: #4a3413;
+  --pb-glow-1: #c98a1c;
+  --pb-unlit: #2b241c;
+  --pb-coaster: #e2574a;
+  --pb-tie: #94683f;
+}

@@ -1,6 +1,6 @@
 use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
-use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT};
-use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
+use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT, VANES};
+use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, FAIR, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -49,12 +49,16 @@ fn reads_tables() {
     assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 7, 2));
     assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 1, 1, 2, 5));
     assert!(t.geode.is_some() && Table::all()[KITCHEN].geode.is_none());
+    let t = &Table::all()[FAIR];
+    assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 7, 7, 2));
+    assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
+    assert_eq!(t.pinwheels.iter().map(|p| p.way).collect::<Vec<_>>(), [1.0, -1.0]);
     let needed = "flipper 2 15\nlaunch 9 15\n";
     assert!(Table::parse(needed).is_some());
     for bad in ["", "flipper 2 15", "wall 1 2 3 4", "launch 9 15"] {
         assert!(Table::parse(bad).is_none(), "{bad:?}");
     }
-    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5", "veg 1 2 3", "veg 1 2 0 3", "job chop 1", "geode 1 2", "geode 1 2 0", "both geode 1 2 3", "job geode 1"] {
+    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5", "veg 1 2 3", "veg 1 2 0 3", "job chop 1", "geode 1 2", "geode 1 2 0", "both geode 1 2 3", "job geode 1", "pinwheel 1 2 3", "pinwheel 1 2 0 1", "pinwheel 1 2 3 2", "job pinwheel 1"] {
         assert!(Table::parse(&format!("{needed}{bad}")).is_none(), "{bad:?}");
     }
     let t = Table::parse(&format!("middle 4\n{needed}both arc 1 5 1 90 180")).unwrap();
@@ -248,7 +252,7 @@ fn between_tips(g: &Game, (x, y): (f64, f64)) -> bool {
 struct Watched {
     anchor: (f64, f64),
     idle: f64,
-    /// Seconds on a ramp or in a hole.
+    /// Seconds on a ramp, in a hole, or on a pinwheel.
     riding: f64,
     /// It's been out of the lane that it was launched up.
     out: bool,
@@ -314,7 +318,7 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
             assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
             assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
             let deepest = if between_tips(&g, ball.at) { squeeze(&g) + 1e-9 } else { 0.08 };
-            let held = ball.ramp.is_some() || ball.sunk;
+            let held = ball.ramp.is_some() || ball.sunk || ball.pinwheel.is_some();
             assert!(held || g.buried_at(ball.at) < deepest, "{} deep at {x} {y}", g.buried_at(ball.at));
             assert!(ball.velocity.0.hypot(ball.velocity.1) < 60.0);
             // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
@@ -365,6 +369,9 @@ fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
         (What::Emerge, if t.geode.is_some() { MOST_IN_PLAY - 1 } else { 0 }),
         (What::Gone, usize::from(t.geode.is_some())),
         (What::Clack, usize::from(t.geode.is_some())),
+        (What::Ride, t.pinwheels.len()),
+        (What::Around, t.pinwheels.len()),
+        (What::Flung, t.pinwheels.len()),
     ];
     // Whichever of a bank goes down last counts for the bank instead.
     for which in 0..t.drops.len() {
@@ -405,6 +412,12 @@ fn nothing_goes_through_or_gets_stuck_in_the_kitchen() {
 fn nothing_goes_through_or_gets_stuck_in_the_mine() {
     // All together, as on the reef.
     soak_all(MINE, 0..24);
+}
+
+#[test]
+fn nothing_goes_through_or_gets_stuck_at_the_fair() {
+    // All together, as on the reef.
+    soak_all(FAIR, 0..24);
 }
 
 /// Bounce the ball straight into a light until it counts.
@@ -872,7 +885,7 @@ fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
 
 #[test]
 fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
-    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1)] {
+    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1), (FAIR, 0), (FAIR, 1)] {
         let mut g = Game::new(table, 1);
         let events = ride(&mut g, ramp, 8.0);
         assert!(has(&events, What::Climb) && !has(&events, What::Ramp));
@@ -886,6 +899,106 @@ fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
             assert!(g.buried() < 0.01, "it's let down where there's room");
         }
     }
+}
+
+/// Onto a pinwheel that isn't turning, from below.
+fn board(g: &mut Game, wheel: usize) -> Vec<Event> {
+    let p = g.table().pinwheels[wheel];
+    while !g.catches(wheel) {
+        hover(g, 0.5);
+    }
+    g.place((p.at.0, p.at.1 + p.r + 0.01), (0.0, -12.0));
+    let events: Vec<Event> = (0..5).flat_map(|_| g.advance(MS)).collect();
+    assert!(events.iter().any(|e| (e.what, e.which) == (What::Ride, wheel)), "{events:?}");
+    events
+}
+fn riding(g: &Game) -> Option<usize> {
+    g.in_play().next().unwrap().pinwheel
+}
+/// How far the ball is from the middle of a pinwheel, and which way from there, in degrees clockwise.
+fn place_on(g: &Game, wheel: usize) -> (f64, f64) {
+    let (at, (x, y)) = (g.table().pinwheels[wheel].at, g.ball());
+    ((x - at.0).hypot(y - at.1), (y - at.1).atan2(x - at.0).to_degrees())
+}
+
+#[test]
+fn a_pinwheel_carries_the_ball_around_once_and_soon_lets_go() {
+    for wheel in [0, 1] {
+        let mut g = Game::new(FAIR, 1);
+        board(&mut g, wheel);
+        let p = g.table().pinwheels[wheel];
+        let (mut around, mut held) = (Vec::new(), 0);
+        for ms in 0..6000 {
+            held = ms;
+            let (_, before) = place_on(&g, wheel);
+            let events = g.advance(MS);
+            if riding(&g).is_none() {
+                assert!(has(&events, What::Flung));
+                break;
+            }
+            let (out, now) = place_on(&g, wheel);
+            assert!(out < p.r + 1e-9);
+            if ms > 400 {
+                assert!((now - before).rem_euclid(360.0) < 180.0 || p.way < 0.0, "it goes its own way around");
+                // Halfway between two vanes, since it goes around with them.
+                let vane = g.pinwheels().nth(wheel).unwrap();
+                let between = ((now - vane) / (360.0 / VANES as f64)).rem_euclid(1.0);
+                assert!((between - 0.5).abs() < 0.05, "{between}");
+            }
+            around.extend(events.iter().filter(|e| e.what == What::Around).map(|e| e.points));
+        }
+        assert_eq!(around, [500]);
+        // Any longer is annoying.
+        assert!((500..1000).contains(&held), "{held} ms");
+        // By itself, it lets go on the way up.
+        let (vx, vy) = g.velocity();
+        assert!(vy < -15.0 && vx.abs() < 0.4 * -vy, "{vx} {vy}");
+    }
+}
+
+#[test]
+fn a_flipper_makes_a_pinwheel_let_go() {
+    // When it's pressed decides which way the ball goes.
+    let mut ways = Vec::new();
+    for wait_for in [100, 250, 400, 550] {
+        for side in SIDES {
+            let mut g = Game::new(FAIR, 1);
+            board(&mut g, 0);
+            wait(&mut g, f64::from(wait_for) * MS);
+            g.nudge(0);
+            assert_eq!(riding(&g), Some(0), "it can't be nudged off");
+            assert_eq!(Game::load(&g.save()).as_ref(), Some(&g));
+            let (out, from) = place_on(&g, 0);
+            g.flip(side, true);
+            assert_eq!(Game::load(&g.save()).as_ref(), Some(&g));
+            let events = g.advance(MS);
+            assert!(has(&events, What::Flung) && riding(&g).is_none());
+            let (vx, vy) = g.velocity();
+            // At a right angle to the line from the middle, clockwise.
+            let way = vy.atan2(vx).to_degrees();
+            assert!(((way - from - 90.0).rem_euclid(360.0) + 1.0).rem_euclid(360.0) < 2.0, "{way} from {from}");
+            assert!(out < 0.95 && speed(&g) > 14.0);
+            ways.push(way);
+            // It's still turning, so balls roll over it for a while, and then it catches them again.
+            assert!(!g.catches(0));
+            let p = g.table().pinwheels[0];
+            g.place((p.at.0, p.at.1 + p.r + 0.01), (0.0, -12.0));
+            wait(&mut g, 0.05);
+            assert_eq!(riding(&g), None);
+            board(&mut g, 0);
+        }
+    }
+    ways.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    assert_eq!(ways.len(), 4, "{ways:?}");
+    // One that's already held doesn't count, so the ball isn't thrown straight off.
+    let mut g = Game::new(FAIR, 1);
+    g.flip(Side::Left, true);
+    board(&mut g, 1);
+    wait(&mut g, 0.3);
+    assert_eq!(riding(&g), Some(1));
+    g.flip(Side::Left, false);
+    g.advance(MS);
+    assert_eq!(riding(&g), Some(1));
 }
 
 /// Into a hole, and out again.
@@ -905,7 +1018,7 @@ fn drop_in(g: &mut Game, hole: usize) -> Vec<Event> {
 
 #[test]
 fn holes_hold_the_ball_and_throw_it_out() {
-    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1)] {
+    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1), (FAIR, 0), (FAIR, 1)] {
         let mut g = Game::new(table, 1);
         let events = drop_in(&mut g, hole);
         assert_eq!(events.iter().filter(|e| e.what == What::Caught).count(), 1);
@@ -949,7 +1062,7 @@ fn flippers_move_the_lights_in_lanes() {
 
 #[test]
 fn jobs_go_step_by_step() {
-    for table in [FORGE, REEF, KITCHEN, MINE] {
+    for table in [FORGE, REEF, KITCHEN, MINE, FAIR] {
         does_every_job(Game::new(table, 1));
     }
 }
@@ -981,6 +1094,7 @@ fn does_every_job(mut g: Game) {
                         chop(&mut g, veg.unwrap_or(0))
                     }
                     Goal::Geode => open(&mut g),
+                    Goal::Pinwheel => board(&mut g, 0),
                     Goal::Bumper => {
                         let b = g.table().bumpers[0];
                         g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));
@@ -1066,7 +1180,7 @@ fn saves_everything_in_motion() {
 fn saves_all_of(mut g: Game) {
     g.launch(0.6);
     let mut rng = Rng::new(4);
-    let (mut held, mut most) = ([false; 2], 1);
+    let (mut held, mut most, mut rode) = ([false; 2], 1, false);
     for _ in 0..200 {
         for side in SIDES {
             g.flip(side, rng.below(2) == 0);
@@ -1100,6 +1214,15 @@ fn saves_all_of(mut g: Game) {
             g.place((at.0, at.1 + 0.3), (0.0, -3.0));
             wait(&mut g, rng.below(1000) as f64 * MS);
         }
+        // And on pinwheels.
+        if !g.table().pinwheels.is_empty() && rng.below(3) == 0 {
+            let wheel = usize::from(rng.below(2) == 1);
+            if g.catches(wheel) {
+                board(&mut g, wheel);
+                wait(&mut g, rng.below(2500) as f64 * MS);
+                rode |= riding(&g).is_some();
+            }
+        }
         held[0] |= g.on_ramp().is_some();
         held[1] |= g.in_hole().is_some();
         let mut copy = Game::load(&g.save()).unwrap();
@@ -1111,6 +1234,7 @@ fn saves_all_of(mut g: Game) {
     }
     assert!(g.table().ramps.is_empty() || held == [true; 2]);
     assert!(g.table().geode.is_none() || most == MOST_IN_PLAY);
+    assert!(rode != g.table().pinwheels.is_empty());
 }
 
 #[test]
@@ -1142,6 +1266,10 @@ fn rejects_damaged_saves() {
             hover(&mut g, 0.01);
         }
     }
+    damages(&g);
+    let mut g = Game::new(FAIR, 9);
+    board(&mut g, 0);
+    wait(&mut g, 0.7);
     damages(&g);
 }
 fn damages(g: &Game) {

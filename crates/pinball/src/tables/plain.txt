@@ -22,6 +22,9 @@
 //                          after the banks', and all of them fills every bellows and brings fresh ones
 //   geode x y r            something round that cracks a little more with each hit, until it opens and lets out two
 //                          more balls. It's whole again once there's one ball left. `both` can't mirror it
+//   pinwheel x y r way     catches a ball and carries it around once, or until a flipper is pressed. Then the
+//                          ball flies off whichever way it was going. `way` is 1 for clockwise, and -1 for the
+//                          other way
 //   roll s x y             lights as a ball rolls over it. All of set 0 makes bumpers worth more, and all of
 //                          set 1 brings back the time in which a lost ball comes back
 //   hole x y vx vy         catches a ball, and throws it out this fast
@@ -31,8 +34,8 @@
 //   bellows x y            its mouth. A ball that falls in is blown back up, if it's full. If there's a tide,
 //                          that's while the water is over it
 //   tide y                 water that comes in this high, and slows the ball
-//   job what n what n ...  things to do in order: `bumper`, `ramp`, `bank`, `chop`, `geode`, or a hole
-//                          by its number, as in `hole0`. Finishing one starts the next
+//   job what n what n ...  things to do in order: `bumper`, `ramp`, `bank`, `chop`, `geode`, `pinwheel`
+//                          for each ride on one, or a hole by its number, as in `hole0`. Finishing one starts the next
 
 middle 4.6
 

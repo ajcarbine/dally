@@ -2,8 +2,9 @@
 //!
 //! Lengths are in tenths of the table's width, times in seconds. Down is positive.
 
-use crate::table::{Flipper, Goal, Point, Shape, Side, Table, HEIGHT, PIECES, PLAIN, RADIUS, THICK, WIDTH};
+use crate::table::{less, Flipper, Goal, Point, Shape, Side, Table, HEIGHT, PIECES, PLAIN, RADIUS, THICK, WIDTH};
 use dally_rng::Rng;
+use std::f64::consts::TAU;
 
 /// Version 1 was one ball on the plain table, with no points.
 const SAVE_VERSION: u8 = 2;
@@ -146,6 +147,21 @@ pub const MOST_IN_PLAY: usize = 1 + INSIDE;
 /// How much of its speed a ball keeps when it hits another, and how far apart they're pushed in a step.
 const CLACK: f64 = 0.85;
 const APART: f64 = 0.02;
+/// How many vanes a pinwheel has, and how far out between them a ball rides, as a share of its radius.
+pub const VANES: usize = 6;
+const RIDES: f64 = 0.64;
+/// How soon a ball settles there, for each second.
+const SETTLING: f64 = 14.0;
+/// How fast a pinwheel turns as it catches a ball and after once around, in radians a second, and how soon it gets
+/// up to that. It's quick, because there's nothing to do but wait.
+const WHIRL: (f64, f64) = (10.0, 14.0);
+const WHIRL_GAIN: f64 = 60.0;
+/// The share of its speed that one loses in a second with no ball on it, and what it loses anyway.
+const WHIRL_DRAG: (f64, f64) = (0.2, 0.5);
+/// Any faster than this, balls roll over it. So there's a while after each ride before the next.
+const CATCHES: f64 = 2.0;
+/// How fast a ball flies off at first, and after once around.
+const FLING: (f64, f64) = (15.0, 21.0);
 /// How close a ball rolls over a light in a lane.
 const ROLLS: f64 = 0.36;
 /// How many times bumpers can go up. Each time, they're worth twice as much.
@@ -181,6 +197,9 @@ const CRACK: u32 = 300;
 const OPENED: u32 = 5000;
 /// Each hit while it's open.
 const CRYSTAL: u32 = 500;
+const RIDE: u32 = 250;
+/// For staying on all the way around.
+const AROUND: u32 = 500;
 const ROLL: u32 = 100;
 /// Lighting a whole set of them.
 const SET: u32 = 2000;
@@ -250,6 +269,10 @@ pub enum What {
     Gone,
     /// Two balls ran into each other.
     Clack,
+    /// A pinwheel caught a ball, carried it all the way around, or let it go.
+    Ride,
+    Around,
+    Flung,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,6 +296,8 @@ pub struct InPlay {
     pub ramp: Option<usize>,
     /// It's in a hole, or on its way out of the geode.
     pub sunk: bool,
+    /// The pinwheel it's on.
+    pub pinwheel: Option<usize>,
 }
 
 /// What a game has come to.
@@ -314,6 +339,10 @@ enum Hold {
     Ramp(usize, f64, f64),
     /// Rolling out of the geode: which way, and how far it's got.
     Geode(usize, f64),
+    /// Which pinwheel, and how far around it has gone, in radians.
+    Pinwheel(usize, f64),
+    /// A flipper has just let go of it. Which pinwheel, and how far around it went.
+    Flung(usize, f64),
 }
 
 /// Bellows are full until they blow, and that takes a moment.
@@ -342,6 +371,13 @@ struct Geode {
 /// How far around a spinner is, in half turns, and how many more it makes in a second.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Spinner {
+    turned: f64,
+    speed: f64,
+}
+
+/// How far around a pinwheel is, in radians, and how fast it's turning. Both are the way it goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Whirl {
     turned: f64,
     speed: f64,
 }
@@ -429,6 +465,7 @@ pub struct Game {
     /// Seconds until there are fresh ones, once they're all gone.
     fresh: f64,
     geode: Geode,
+    pinwheels: Vec<Whirl>,
     /// How many times bumpers have gone up.
     level: u8,
     /// Which step of the job, and how many times it has been done.
@@ -475,6 +512,7 @@ impl Game {
             chopping: vec![0.0; on.vegs.len()],
             fresh: 0.0,
             geode: Geode::default(),
+            pinwheels: vec![Whirl::default(); on.pinwheels.len()],
             level: 0,
             step: 0,
             done: 0,
@@ -571,6 +609,14 @@ impl Game {
         let (first, more, most) = CRACKS;
         first.saturating_add(more.saturating_mul(self.geode.opened)).min(most)
     }
+    /// How far around each pinwheel is, in degrees clockwise.
+    pub fn pinwheels(&self) -> impl Iterator<Item = f64> + '_ {
+        self.pinwheels.iter().zip(&self.table().pinwheels).map(|(w, p)| (w.turned * p.way).to_degrees())
+    }
+    /// This one is slow enough to catch a ball.
+    pub fn catches(&self, i: usize) -> bool {
+        self.pinwheels[i].speed < CATCHES
+    }
     /// Every ball in play.
     pub fn in_play(&self) -> impl Iterator<Item = InPlay> + '_ {
         [&self.ball].into_iter().chain(&self.others).map(|b| InPlay {
@@ -578,6 +624,7 @@ impl Game {
             velocity: (b.vx, b.vy),
             ramp: if let Hold::Ramp(i, ..) = b.hold { Some(i) } else { None },
             sunk: matches!(b.hold, Hold::Hole(..) | Hold::Geode(..)),
+            pinwheel: if let Hold::Pinwheel(i, _) | Hold::Flung(i, _) = b.hold { Some(i) } else { None },
         })
     }
     /// The ramp that the ball is on, which is above everything else.
@@ -623,7 +670,7 @@ impl Game {
     /// Nothing is moving, or about to.
     pub fn still(&self) -> bool {
         let settled = |s: &Swing| s.speed == 0.0 && s.angle == if s.held { stroke() } else { 0.0 };
-        self.waiting && self.spinners.iter().all(|s| s.speed == 0.0) && settled(&self.left) && settled(&self.right)
+        self.waiting && self.spinners.iter().all(|s| s.speed == 0.0) && self.pinwheels.iter().all(|w| w.speed == 0.0) && settled(&self.left) && settled(&self.right)
     }
     /// How far a side's flippers are above where they rest, in degrees.
     pub fn raised(&self, side: Side) -> f64 {
@@ -636,10 +683,15 @@ impl Game {
         }
     }
 
-    /// Hold a side's flippers up, or let them go.
+    /// Hold a side's flippers up, or let them go. As one goes up, a pinwheel lets go of its ball.
     pub fn flip(&mut self, side: Side, held: bool) {
         if held && !self.swing(side).held {
             self.shift(side);
+            for ball in [&mut self.ball].into_iter().chain(&mut self.others) {
+                if let Hold::Pinwheel(i, far) = ball.hold {
+                    ball.hold = Hold::Flung(i, far);
+                }
+            }
         }
         match side {
             Side::Left => self.left.held = held,
@@ -729,6 +781,7 @@ impl Game {
             for i in 0..self.spinners.len() {
                 self.turn(i, &mut events);
             }
+            self.whirl();
             if !self.waiting {
                 self.pass(&mut events);
                 self.collide(&mut events);
@@ -739,6 +792,8 @@ impl Game {
                         Hold::Hole(i, left) => self.stay(i, left - STEP, &mut events),
                         Hold::Ramp(i, far, speed) => self.ride(i, far, speed, &mut events),
                         Hold::Geode(i, far) => self.emerge(i, far + ROLL_OUT * STEP),
+                        Hold::Pinwheel(i, far) => self.around(i, far, &mut events),
+                        Hold::Flung(i, far) => self.fling(i, far, &mut events),
                     }
                     // One that's lost has already given its turn to the next.
                     if self.lost {
@@ -1035,7 +1090,60 @@ impl Game {
         }
     }
 
-    /// Onto a ramp or into a hole, if the ball has just got to one.
+    /// Pinwheels slow down once there's no ball on them.
+    fn whirl(&mut self) {
+        let riding = |i| [&self.ball].into_iter().chain(&self.others).any(|b| matches!(b.hold, Hold::Pinwheel(w, _) if w == i));
+        let carrying: Vec<bool> = (0..self.pinwheels.len()).map(riding).collect();
+        for (w, _) in self.pinwheels.iter_mut().zip(carrying).filter(|(w, carrying)| !carrying && w.speed > 0.0) {
+            w.turned = (w.turned + w.speed * STEP) % TAU;
+            w.speed = (w.speed - (WHIRL_DRAG.0 * w.speed + WHIRL_DRAG.1) * STEP).max(0.0);
+        }
+    }
+
+    /// Between two of a pinwheel's vanes, until a flipper lets go or it has been around once and is going up.
+    fn around(&mut self, i: usize, far: f64, events: &mut Vec<Event>) {
+        let wheel = self.table().pinwheels[i];
+        let share = (far / TAU).min(1.0);
+        let whirl = &mut self.pinwheels[i];
+        let to = WHIRL.0 + (WHIRL.1 - WHIRL.0) * share;
+        whirl.speed += (to - whirl.speed).clamp(-WHIRL_GAIN * STEP, WHIRL_GAIN * STEP);
+        whirl.turned = (whirl.turned + whirl.speed * STEP) % TAU;
+        let (turned, speed) = (whirl.turned, whirl.speed);
+        // It goes around with the vanes, and settles between the nearest two.
+        let (dx, dy) = less(self.ball(), wheel.at);
+        let angle = dy.atan2(dx) + wheel.way * speed * STEP;
+        let gap = TAU / VANES as f64;
+        let between = ((angle - wheel.way * turned) / gap).rem_euclid(1.0) - 0.5;
+        let angle = angle - between * gap * SETTLING * STEP;
+        let out = dx.hypot(dy);
+        let out = out + (RIDES * wheel.r - out) * SETTLING * STEP;
+        let (sin, cos) = angle.sin_cos();
+        let now = far + speed * STEP;
+        let fast = wheel.way * speed * out;
+        let ball = Ball::new((wheel.at.0 + out * cos, wheel.at.1 + out * sin), (-sin * fast, cos * fast));
+        self.ball = Ball { hold: Hold::Pinwheel(i, now), ..ball };
+        if far < TAU && now >= TAU {
+            self.score(What::Around, i, speed, AROUND, events);
+        }
+        // Straight up, or as good as.
+        if now >= TAU && -wheel.way * cos > 0.96 {
+            self.ball.hold = Hold::Flung(i, now);
+        }
+    }
+
+    /// Off a pinwheel, whichever way it was carrying the ball.
+    fn fling(&mut self, i: usize, far: f64, events: &mut Vec<Event>) {
+        let wheel = self.table().pinwheels[i];
+        let (dx, dy) = less(self.ball(), wheel.at);
+        let out = dx.hypot(dy).max(1e-9);
+        let share = (far / TAU).min(1.0);
+        let speed = FLING.0 + (FLING.1 - FLING.0) * share;
+        let fast = wheel.way * speed / out;
+        self.ball = Ball::new(self.ball(), (-dy * fast, dx * fast));
+        events.push(Event { what: What::Flung, which: i, hard: speed, points: 0, at: self.ball() });
+    }
+
+    /// Onto a ramp or a pinwheel, or into a hole, if the ball has just got to one.
     fn grab(&mut self, was: Point, events: &mut Vec<Event>) {
         let table = self.table();
         for (i, ramp) in table.ramps.iter().enumerate() {
@@ -1057,6 +1165,17 @@ impl Game {
                 self.ball.hold = Hold::Hole(i, HOLD);
                 self.score(What::Caught, i, hard, CATCH, events);
                 self.work(Goal::Hole(i), hard, events);
+                return;
+            }
+        }
+        for (i, wheel) in table.pinwheels.iter().enumerate() {
+            let away = |p: Point| (p.0 - wheel.at.0).hypot(p.1 - wheel.at.1);
+            let taken = self.others.iter().any(|b| matches!(b.hold, Hold::Pinwheel(w, _) if w == i));
+            if !taken && self.catches(i) && away(was) >= wheel.r && away(self.ball()) < wheel.r {
+                let hard = self.ball.vx.hypot(self.ball.vy);
+                self.ball.hold = Hold::Pinwheel(i, 0.0);
+                self.score(What::Ride, i, hard, RIDE, events);
+                self.work(Goal::Pinwheel, hard, events);
                 return;
             }
         }
@@ -1363,6 +1482,7 @@ impl Game {
         let numbers = numbers.chain(self.spinners.iter().flat_map(|s| [s.turned, s.speed]));
         let numbers = numbers.chain(self.table().tide.iter().flat_map(|_| [self.tide, self.water]));
         let numbers = numbers.chain(self.chopping.iter().copied()).chain((!self.chopped.is_empty()).then_some(self.fresh));
+        let numbers = numbers.chain(self.pinwheels.iter().flat_map(|w| [w.turned, w.speed]));
         out.extend(numbers.flat_map(f64::to_le_bytes));
         if self.table().geode.is_some() {
             let g = &self.geode;
@@ -1453,6 +1573,9 @@ impl Game {
             if !game.chopped.is_empty() {
                 game.fresh = data.number(0.0..=FRESH)?;
             }
+            for w in &mut game.pinwheels {
+                *w = Whirl { turned: data.number(0.0..=TAU)?, speed: data.number(0.0..=WHIRL.1)? };
+            }
             if game.table().geode.is_some() {
                 let [cracks, opened] = data.take()?;
                 let open = data.flag()?;
@@ -1508,6 +1631,9 @@ impl Game {
             0 if which == 0 && a == 0.0 && b == 0.0 => Some(Hold::Free),
             1 if which < table.holes.len() && (0.0..=HOLD).contains(&a) && b == 0.0 => Some(Hold::Hole(which, a)),
             3 if which < INSIDE && table.geode.is_some_and(|g| (0.0..=g.r + RADIUS).contains(&a)) && b == 0.0 => Some(Hold::Geode(which, a)),
+            4 | 5 if which < table.pinwheels.len() && (0.0..=2.5 * TAU).contains(&a) && b == 0.0 => {
+                Some(if kind == 4 { Hold::Pinwheel(which, a) } else { Hold::Flung(which, a) })
+            }
             2 if (0.0..=table.ramps.get(which)?.length()).contains(&a) && b.abs() <= 2.0 * FASTEST => Some(Hold::Ramp(which, a, b)),
             _ => None,
         }
@@ -1553,6 +1679,8 @@ impl Hold {
             Hold::Hole(i, left) => ([1, i as u8], [left, 0.0]),
             Hold::Ramp(i, far, speed) => ([2, i as u8], [far, speed]),
             Hold::Geode(i, far) => ([3, i as u8], [far, 0.0]),
+            Hold::Pinwheel(i, far) => ([4, i as u8], [far, 0.0]),
+            Hold::Flung(i, far) => ([5, i as u8], [far, 0.0]),
         }
     }
 }

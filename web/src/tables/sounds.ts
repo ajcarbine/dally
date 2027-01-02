@@ -52,6 +52,10 @@ const BORROWED = {
   emerge: undefined,
   gone: undefined,
   clack: undefined,
+  ride: undefined,
+  around: undefined,
+  flung: undefined,
+  tick: undefined,
   burning: undefined,
   cooled: undefined,
   returned: "undo",
@@ -60,8 +64,8 @@ const BORROWED = {
 } satisfies Record<string, Borrowed | undefined>;
 
 export type TableSound = keyof typeof BORROWED;
-/** What only one table has: the reef's tide, the kitchen's vegetables, and the mine's geode and its extra balls. */
-type Particular = "splash" | "chop" | "chopped" | "cleared" | "crack" | "open" | "crystal" | "emerge" | "gone" | "clack";
+/** What only one table has: the reef's tide, the kitchen's vegetables, the mine's geode and its extra balls, and the fair's pinwheels. */
+type Particular = "splash" | "chop" | "chopped" | "cleared" | "crack" | "open" | "crystal" | "emerge" | "gone" | "clack" | "ride" | "around" | "flung" | "tick";
 type Make = (hit: Hit) => Part[];
 export type TableSounds = Record<Exclude<TableSound, Particular>, Make> & Partial<Record<Particular, Make>>;
 
