@@ -1,6 +1,6 @@
 use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
-use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_LEVEL, NUDGES, TIDE_OUT};
-use dally_pinball::{Event, Game, Goal, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
+use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT};
+use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -45,12 +45,16 @@ fn reads_tables() {
     assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 4, 7, 2));
     assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 2, 2, 2, 5));
     assert_eq!(t.vegs.len(), 3);
+    let t = &Table::all()[MINE];
+    assert_eq!((t.bumpers.len(), t.lights.len(), t.drops.len(), t.rolls.len(), t.holes.len()), (4, 5, 6, 7, 2));
+    assert_eq!((t.ramps.len(), t.spinners.len(), t.lanes.len(), t.bellows.len(), t.jobs.len()), (2, 1, 1, 2, 5));
+    assert!(t.geode.is_some() && Table::all()[KITCHEN].geode.is_none());
     let needed = "flipper 2 15\nlaunch 9 15\n";
     assert!(Table::parse(needed).is_some());
     for bad in ["", "flipper 2 15", "wall 1 2 3 4", "launch 9 15"] {
         assert!(Table::parse(bad).is_none(), "{bad:?}");
     }
-    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5", "veg 1 2 3", "veg 1 2 0 3", "job chop 1"] {
+    for bad in ["wall 1 2", "wall 1 2 3", "bumper 1 2", "bumper 1 2 0", "arc 5 5 5 90 0", "ramp 1 2 3", "ramp 9 1 2 1 3 1 4", "ramp 1 2 3 2 3 2 3", "drop 0 1 2 3", "drop -1 1 2 3 4", "roll 0 1", "hole 1 2 3", "job", "job bumper", "job bumper 1", "job hole0 1", "job lane 1", "gate a 2 3 4", "both", "both launch 9 15", "light 1 2", "bellows 1", "job bank 1", "tide", "tide 20", "both tide 5", "veg 1 2 3", "veg 1 2 0 3", "job chop 1", "geode 1 2", "geode 1 2 0", "both geode 1 2 3", "job geode 1"] {
         assert!(Table::parse(&format!("{needed}{bad}")).is_none(), "{bad:?}");
     }
     let t = Table::parse(&format!("middle 4\n{needed}both arc 1 5 1 90 180")).unwrap();
@@ -59,6 +63,15 @@ fn reads_tables() {
         let (nx, ny) = t.walls[wall].nearest((x, 5.0));
         assert!((nx - x).abs() < 1e-9 && (ny - 5.0).abs() < 1e-9);
     }
+}
+
+/// The same check on each table, side by side.
+fn on_every_table(check: fn(usize)) {
+    thread::scope(|all| {
+        for table in 0..Table::all().len() {
+            all.spawn(move || check(table));
+        }
+    });
 }
 
 #[test]
@@ -100,7 +113,7 @@ fn a_harder_pull_goes_further() {
     // Any pull from a quarter up gets out.
     for pull in 5..=20 {
         for seed in 0..20 {
-            for table in [PLAIN, FORGE, REEF, KITCHEN] {
+            for table in 0..Table::all().len() {
                 let mut g = Game::new(table, seed);
                 g.launch(pull as f64 / 20.0);
                 let out = (0..2000).any(|_| {
@@ -199,7 +212,7 @@ fn the_fastest_ball_never_goes_through_a_flipper() {
 /// A ball is still in play until all of it is off the bottom, so the walls have to go on that far too.
 #[test]
 fn a_ball_never_goes_under_the_walls_on_its_way_out() {
-    for table in 0..Table::all().len() {
+    on_every_table(|table| {
         for (x, way) in [(0.5, -1.0), (8.7, 1.0)] {
             for across in 1..40 {
                 for down in 1..20 {
@@ -215,7 +228,7 @@ fn a_ball_never_goes_under_the_walls_on_its_way_out() {
                 }
             }
         }
-    }
+    });
 }
 
 /// How much wider the ball is than the gap between the flippers' tips, when both are level. A ball that's
@@ -225,10 +238,20 @@ fn squeeze(g: &Game) -> f64 {
     let [left, right] = [0, 1].map(|i| g.table().flippers[i].at.0);
     2.0 * (FLIPPER_LENGTH + FLIPPER_ENDS.1 + RADIUS) - (right - left)
 }
-fn between_tips(g: &Game) -> bool {
+fn between_tips(g: &Game, (x, y): (f64, f64)) -> bool {
     let [left, right] = [0, 1].map(|i| g.table().flippers[i].at);
-    let (x, y) = g.ball();
     (x - (left.0 + right.0) / 2.0).abs() < 0.1 && (y - left.1).abs() < 0.4
+}
+
+/// How one ball in a long game is getting on.
+#[derive(Clone, Copy, Default)]
+struct Watched {
+    anchor: (f64, f64),
+    idle: f64,
+    /// Seconds on a ramp or in a hole.
+    riding: f64,
+    /// It's been out of the lane that it was launched up.
+    out: bool,
 }
 
 /// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
@@ -236,64 +259,79 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
     let mut g = Game::new(table, seed);
     let mashing = seed % 2 == 1;
-    let (mut anchor, mut idle, mut out) = ((0.0, 0.0), 0.0, false);
+    let mut watched = vec![Watched::default()];
     let mut all = Vec::new();
-    let mut riding = 0.0;
     for ms in 0..240_000 {
         if g.over() {
             g = Game::new(table, seed + ms);
         }
         if g.waiting() {
             g.launch(rng.below(1001) as f64 / 1000.0);
-            out = false;
+            watched = vec![Watched::default()];
         }
         if ms % 20 == 0 {
-            let (x, y) = g.ball();
             for (side, near) in [(Side::Left, 2.4..4.6), (Side::Right, 4.6..6.8)] {
                 if mashing {
                     if rng.below(8) == 0 {
                         g.flip(side, rng.below(2) == 0);
                     }
                 } else {
-                    g.flip(side, y > 14.7 && y < 16.7 && near.contains(&x) && rng.below(5) > 0);
+                    let over = g.in_play().any(|b| b.at.1 > 14.7 && b.at.1 < 16.7 && near.contains(&b.at.0));
+                    g.flip(side, over && rng.below(5) > 0);
                 }
             }
             if rng.below(100) == 0 {
                 g.nudge(rng.below(3) as i8 - 1);
             }
         }
-        let was = g.ball();
+        let was: Vec<InPlay> = g.in_play().collect();
         let (before, balls) = (g.tally(), g.balls());
         let events = g.advance(MS);
         let made: u32 = events.iter().map(|e| e.points).sum();
         assert_eq!(g.tally().points, before.points + made, "every point is for something");
-        let lost = events.iter().filter(|e| e.what == What::Lost).count();
-        let extra = events.iter().filter(|e| e.what == What::Extra).count();
-        assert_eq!(usize::from(balls) + extra, usize::from(g.balls()) + lost);
+        let count = |what| events.iter().filter(|e| e.what == what).count();
+        assert_eq!(usize::from(balls) + count(What::Extra), usize::from(g.balls()) + count(What::Lost));
         assert!(g.balls() <= MOST_BALLS);
+        let now: Vec<InPlay> = g.in_play().collect();
+        assert_eq!(was.len() + count(What::Emerge), now.len() + count(What::Gone));
+        assert!(now.len() <= MOST_IN_PLAY);
+        // With one gone, there's no telling which of the rest is which.
+        let same = count(What::Gone) == 0;
+        if !same {
+            watched.clear();
+        }
+        watched.resize(now.len(), Watched { out: true, ..Watched::default() });
         all.extend(events);
         if g.waiting() {
             continue;
         }
-        let (x, y) = g.ball();
-        assert!((x - was.0).hypot(y - was.1) < 0.3, "jumped from {was:?} to {:?}", (x, y));
-        assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
-        assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
-        let deepest = if between_tips(&g) { squeeze(&g) + 1e-9 } else { 0.08 };
-        assert!(g.on_ramp().is_some() || g.buried() < deepest, "{} deep at {x} {y}", g.buried());
-        assert!(speed(&g) < 60.0);
-        // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
-        riding = if g.on_ramp().is_some() || g.in_hole().is_some() { riding + MS } else { 0.0 };
-        assert!(riding < 4.0, "held at {x} {y}");
-        out |= x < 8.0;
-        assert!(!out || x < 9.2 || y < 2.5, "back in the lane at {x} {y}");
-
         let holding = SIDES.iter().any(|&s| g.raised(s) > 0.0);
-        if (x - anchor.0).hypot(y - anchor.1) > 0.5 || holding {
-            (anchor, idle) = ((x, y), 0.0);
+        for (i, (ball, w)) in now.iter().zip(&mut watched).enumerate() {
+            let (x, y) = ball.at;
+            if let Some(was) = was.get(i).filter(|_| same) {
+                assert!((x - was.at.0).hypot(y - was.at.1) < 0.3, "jumped from {was:?} to {:?}", (x, y));
+            }
+            assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "{x} {y}");
+            assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "{x} {y}");
+            let deepest = if between_tips(&g, ball.at) { squeeze(&g) + 1e-9 } else { 0.08 };
+            let held = ball.ramp.is_some() || ball.sunk;
+            assert!(held || g.buried_at(ball.at) < deepest, "{} deep at {x} {y}", g.buried_at(ball.at));
+            assert!(ball.velocity.0.hypot(ball.velocity.1) < 60.0);
+            // Up on a ramp, it's over everything else. In a hole, it's only there for a moment.
+            w.riding = if held { w.riding + MS } else { 0.0 };
+            assert!(w.riding < 4.0, "held at {x} {y}");
+            w.out |= x < 8.0;
+            assert!(!w.out || x < 9.2 || y < 2.5, "back in the lane at {x} {y}");
+            if (x - w.anchor.0).hypot(y - w.anchor.1) > 0.5 || holding {
+                (w.anchor, w.idle) = (ball.at, 0.0);
+            }
+            w.idle += MS;
+            assert!(w.idle < 5.0, "stuck at {x} {y}");
+            for other in now[..i].iter().filter(|o| !held && !o.sunk && o.ramp.is_none()) {
+                let gap = (x - other.at.0).hypot(y - other.at.1);
+                assert!(gap > 1.5 * RADIUS, "two balls {gap} apart at {x} {y}");
+            }
         }
-        idle += MS;
-        assert!(idle < 5.0, "stuck at {x} {y}");
     }
     all
 }
@@ -322,6 +360,11 @@ fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
         (What::Chopped, t.vegs.len()),
         (What::Cleared, t.vegs.len().min(1)),
         (What::Splash, if t.tide.is_some() { 2 } else { 0 }),
+        (What::Open, usize::from(t.geode.is_some())),
+        (What::Crystal, usize::from(t.geode.is_some())),
+        (What::Emerge, if t.geode.is_some() { MOST_IN_PLAY - 1 } else { 0 }),
+        (What::Gone, usize::from(t.geode.is_some())),
+        (What::Clack, usize::from(t.geode.is_some())),
     ];
     // Whichever of a bank goes down last counts for the bank instead.
     for which in 0..t.drops.len() {
@@ -356,6 +399,12 @@ fn nothing_goes_through_or_gets_stuck_on_the_reef() {
 fn nothing_goes_through_or_gets_stuck_in_the_kitchen() {
     // All together, as on the reef.
     soak_all(KITCHEN, 0..24);
+}
+
+#[test]
+fn nothing_goes_through_or_gets_stuck_in_the_mine() {
+    // All together, as on the reef.
+    soak_all(MINE, 0..24);
 }
 
 /// Bounce the ball straight into a light until it counts.
@@ -665,6 +714,147 @@ fn chopping_turns_up_the_steam() {
     assert!(g.pieces().all(|on| on == 1));
 }
 
+/// One hit on the geode from below.
+fn crack(g: &mut Game) -> Vec<Event> {
+    hover(g, 0.15);
+    let geode = g.table().geode.unwrap();
+    g.place((geode.at.0, geode.at.1 + geode.r + RADIUS + 0.01), (0.0, -6.0));
+    (0..20).flat_map(|_| g.advance(MS)).collect()
+}
+/// As many as it takes. Then the balls that came out are lost, so there's only the one again.
+fn open(g: &mut Game) -> Vec<Event> {
+    let mut all = Vec::new();
+    while !has(&all, What::Open) {
+        all.extend(crack(g));
+    }
+    only_one(g);
+    all
+}
+/// Keep one ball up until the others are lost.
+fn only_one(g: &mut Game) {
+    hover(g, 1.0);
+    for _ in 0..60_000 {
+        g.place((4.6, 11.0), (0.0, 0.0));
+        g.advance(MS);
+        if g.in_play().count() == 1 {
+            return hover(g, 0.01);
+        }
+    }
+    panic!("they never went");
+}
+
+#[test]
+fn a_geode_cracks_open_and_lets_out_two_balls() {
+    let mut g = Game::new(MINE, 1);
+    for (round, needed) in [5, 8, 11, 14, 14].into_iter().enumerate() {
+        for n in 1..=needed {
+            let share = (n - 1) as f64 / needed as f64;
+            assert_eq!((g.cracked(), g.in_play().count()), (share, 1));
+            let events = crack(&mut g);
+            assert_eq!(events.iter().filter(|e| e.what == What::Crack).map(|e| e.which).collect::<Vec<_>>(), [n]);
+            assert_eq!(has(&events, What::Open), n == needed);
+        }
+        assert_eq!((g.cracked(), usize::from(g.opened()), g.grace()), (1.0, round + 1, true));
+        // They come out one at a time, and clear of everything.
+        hover(&mut g, 0.45);
+        assert_eq!(g.in_play().count(), 2);
+        hover(&mut g, 0.45);
+        assert_eq!(g.in_play().count(), MOST_IN_PLAY);
+        // It stays open while there's more than one.
+        let events = crack(&mut g);
+        assert!(has(&events, What::Crystal) && !has(&events, What::Crack));
+        only_one(&mut g);
+        assert_eq!(g.cracked(), 0.0, "a fresh one");
+    }
+}
+
+#[test]
+fn balls_coming_out_of_a_geode_push_others_aside() {
+    for degrees in (0..360).step_by(5) {
+        let mut g = Game::new(MINE, 1);
+        while g.cracked() < 1.0 {
+            crack(&mut g);
+        }
+        // Against the side of it, where a ball may be about to come out.
+        let geode = g.table().geode.unwrap();
+        let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+        let away = geode.r + RADIUS + 0.01;
+        g.place((geode.at.0 + away * cos, geode.at.1 + away * sin), (0.0, 0.0));
+        for _ in 0..1000 {
+            g.advance(MS);
+            let free: Vec<(f64, f64)> = g.in_play().filter(|b| b.ramp.is_none() && !b.sunk).map(|b| b.at).collect();
+            for (i, a) in free.iter().enumerate() {
+                for b in &free[..i] {
+                    let gap = (a.0 - b.0).hypot(a.1 - b.1);
+                    assert!(gap > 1.5 * RADIUS, "{gap} apart from {degrees} degrees");
+                }
+            }
+        }
+    }
+}
+
+/// In this game, a ball comes off the track for carts right onto another.
+#[test]
+fn a_ball_coming_off_a_ramp_pushes_others_aside() {
+    soak(MINE, 100);
+}
+
+#[test]
+fn losing_one_of_several_balls_costs_nothing() {
+    let mut g = Game::new(MINE, 1);
+    while g.in_play().count() < MOST_IN_PLAY {
+        if g.cracked() < 1.0 {
+            crack(&mut g);
+        } else {
+            hover(&mut g, 0.1);
+        }
+    }
+    let mut left = MOST_IN_PLAY;
+    while !g.waiting() {
+        g.place((4.6, 16.8), (0.0, 5.0));
+        let mut events = Vec::new();
+        while !events.iter().any(|e: &Event| matches!(e.what, What::Gone | What::Lost | What::Returned)) {
+            events.extend(g.advance(MS));
+        }
+        left -= events.iter().filter(|e| e.what == What::Gone).count();
+        assert_eq!(g.balls(), BALLS);
+        assert!(left >= 1);
+        if g.waiting() {
+            // It was all over soon after the geode opened, so the last one comes back.
+            assert!(left == 1 && has(&events, What::Returned));
+        }
+    }
+    // The next one starts with a whole geode.
+    g.launch(1.0);
+    g.advance(MS);
+    assert_eq!((g.cracked(), g.in_play().count()), (0.0, 1));
+}
+
+#[test]
+fn balls_bounce_off_each_other() {
+    let mut g = Game::new(MINE, 1);
+    while g.in_play().count() < 2 {
+        if g.cracked() < 1.0 {
+            crack(&mut g);
+        } else {
+            hover(&mut g, 0.01);
+        }
+    }
+    // Wait for the other one to be out on the table, and drop this one on it.
+    let other = |g: &Game| g.in_play().nth(1).unwrap();
+    while other(&g).sunk {
+        hover(&mut g, 0.01);
+    }
+    let at = other(&g).at;
+    let (vx, vy) = other(&g).velocity;
+    g.place((at.0, at.1 - 2.0 * RADIUS - 0.01), (vx, vy + 10.0));
+    let events: Vec<Event> = (0..5).flat_map(|_| g.advance(MS)).collect();
+    let clack = events.iter().find(|e| e.what == What::Clack).expect("they met");
+    assert!(clack.hard > 8.0 && clack.points == 0);
+    // Nearly all of the speed goes from one to the other.
+    assert!(other(&g).velocity.1 - vy > 8.0 && g.velocity().1 - vy < 2.0);
+}
+
 /// Straight into a ramp's mouth, and what happens until it's back on the table.
 fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
     let (mouth, way) = g.table().ramps[ramp].at(0.0);
@@ -682,7 +872,7 @@ fn ride(g: &mut Game, ramp: usize, speed: f64) -> Vec<Event> {
 
 #[test]
 fn a_ramp_takes_a_fast_ball_and_rolls_a_slow_one_back() {
-    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1)] {
+    for (table, ramp) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1)] {
         let mut g = Game::new(table, 1);
         let events = ride(&mut g, ramp, 8.0);
         assert!(has(&events, What::Climb) && !has(&events, What::Ramp));
@@ -715,7 +905,7 @@ fn drop_in(g: &mut Game, hole: usize) -> Vec<Event> {
 
 #[test]
 fn holes_hold_the_ball_and_throw_it_out() {
-    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1)] {
+    for (table, hole) in [(FORGE, 0), (FORGE, 1), (REEF, 0), (REEF, 1), (KITCHEN, 0), (KITCHEN, 1), (MINE, 0), (MINE, 1)] {
         let mut g = Game::new(table, 1);
         let events = drop_in(&mut g, hole);
         assert_eq!(events.iter().filter(|e| e.what == What::Caught).count(), 1);
@@ -759,7 +949,7 @@ fn flippers_move_the_lights_in_lanes() {
 
 #[test]
 fn jobs_go_step_by_step() {
-    for table in [FORGE, REEF, KITCHEN] {
+    for table in [FORGE, REEF, KITCHEN, MINE] {
         does_every_job(Game::new(table, 1));
     }
 }
@@ -790,6 +980,7 @@ fn does_every_job(mut g: Game) {
                         }
                         chop(&mut g, veg.unwrap_or(0))
                     }
+                    Goal::Geode => open(&mut g),
                     Goal::Bumper => {
                         let b = g.table().bumpers[0];
                         g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));
@@ -809,7 +1000,7 @@ fn does_every_job(mut g: Game) {
 
 #[test]
 fn a_game_ends_with_the_last_ball() {
-    for table in [PLAIN, FORGE, REEF, KITCHEN] {
+    for table in 0..Table::all().len() {
         let mut g = Game::new(table, 1);
         let drain = |g: &mut Game| {
             g.place((4.6, 16.8), (0.0, 5.0));
@@ -870,14 +1061,12 @@ fn a_stuck_ball_gets_free() {
 
 #[test]
 fn saves_everything_in_motion() {
-    for table in [PLAIN, FORGE, REEF, KITCHEN] {
-        saves_all_of(Game::new(table, 9));
-    }
+    on_every_table(|table| saves_all_of(Game::new(table, 9)));
 }
 fn saves_all_of(mut g: Game) {
     g.launch(0.6);
     let mut rng = Rng::new(4);
-    let mut held = [false; 2];
+    let (mut held, mut most) = ([false; 2], 1);
     for _ in 0..200 {
         for side in SIDES {
             g.flip(side, rng.below(2) == 0);
@@ -892,6 +1081,14 @@ fn saves_all_of(mut g: Game) {
         // With the tide in, too.
         if g.table().tide.is_some() && rng.below(10) == 0 {
             clear(&mut g, 0);
+        }
+        // With the geode open, too.
+        if g.table().geode.is_some() && g.in_play().count() == 1 && rng.below(3) == 0 {
+            while g.cracked() < 1.0 {
+                crack(&mut g);
+            }
+            wait(&mut g, (300 + rng.below(900)) as f64 * MS);
+            most = most.max(g.in_play().count());
         }
         // On ramps and in holes too.
         if !g.table().ramps.is_empty() && rng.below(4) == 0 {
@@ -913,6 +1110,7 @@ fn saves_all_of(mut g: Game) {
         assert_eq!(copy, original, "it goes on the same way");
     }
     assert!(g.table().ramps.is_empty() || held == [true; 2]);
+    assert!(g.table().geode.is_none() || most == MOST_IN_PLAY);
 }
 
 #[test]
@@ -929,12 +1127,22 @@ fn reads_saves_from_before_there_were_points() {
 
 #[test]
 fn rejects_damaged_saves() {
-    for table in [FORGE, REEF, KITCHEN] {
+    on_every_table(|table| {
         let mut g = Game::new(table, 9);
         g.launch(0.6);
         wait(&mut g, 0.8);
         damages(&g);
+    });
+    // With every ball out, and one still on its way.
+    let mut g = Game::new(MINE, 9);
+    while g.in_play().count() < MOST_IN_PLAY {
+        if g.cracked() < 1.0 {
+            crack(&mut g);
+        } else {
+            hover(&mut g, 0.01);
+        }
     }
+    damages(&g);
 }
 fn damages(g: &Game) {
     let good = g.save();

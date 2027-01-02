@@ -122,6 +122,8 @@ pub enum Goal {
     Bank,
     /// Any piece of a vegetable.
     Chop,
+    /// Cracking the geode all the way open.
+    Geode,
     Hole(usize),
 }
 
@@ -143,6 +145,8 @@ pub struct Table {
     /// Chopping up all of one fills the bellows that come after the banks'. Once they're all gone, every one
     /// of the bellows is full, and there are fresh ones.
     pub vegs: Vec<Veg>,
+    /// A hard, round stone that cracks a little more with each hit, until it opens and lets out more balls.
+    pub geode: Option<Round>,
     /// Lighting all of the first set makes bumpers worth more. All of the second brings back
     /// the time in which a lost ball comes back.
     pub rolls: Vec<Roll>,
@@ -164,13 +168,20 @@ pub struct Table {
 
 /// Saved games refer to tables by their place here, so new ones go at the end.
 static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
-    let files = [include_str!("tables/plain.txt"), include_str!("tables/forge.txt"), include_str!("tables/reef.txt"), include_str!("tables/kitchen.txt")];
+    let files = [
+        include_str!("tables/plain.txt"),
+        include_str!("tables/forge.txt"),
+        include_str!("tables/reef.txt"),
+        include_str!("tables/kitchen.txt"),
+        include_str!("tables/mine.txt"),
+    ];
     files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
 });
 pub const PLAIN: usize = 0;
 pub const FORGE: usize = 1;
 pub const REEF: usize = 2;
 pub const KITCHEN: usize = 3;
+pub const MINE: usize = 4;
 
 impl Table {
     pub fn all() -> &'static [Table] {
@@ -208,6 +219,7 @@ impl Table {
             Goal::Ramp => !table.ramps.is_empty(),
             Goal::Bank => !table.drops.is_empty(),
             Goal::Chop => !table.vegs.is_empty(),
+            Goal::Geode => table.geode.is_some(),
             Goal::Hole(i) => i < table.holes.len(),
         });
         (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
@@ -242,6 +254,7 @@ impl Table {
                 let turn = if mirror.is_some() { -turn } else { turn };
                 self.vegs.push(Veg { at: (flip(x), y), r, turn });
             }
+            ("geode", &[x, y, r]) if r > 0.0 && mirror.is_none() => self.geode = Some(Round { at: (x, y), r }),
             ("roll", &[set, x, y]) => self.rolls.push(Roll { set: place(set)?, at: (flip(x), y) }),
             ("hole", &[x, y, vx, vy]) => {
                 let vx = if mirror.is_some() { -vx } else { vx };
@@ -283,6 +296,7 @@ fn job(words: &[&str]) -> Option<Job> {
             "ramp" => Goal::Ramp,
             "bank" => Goal::Bank,
             "chop" => Goal::Chop,
+            "geode" => Goal::Geode,
             _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
         };
         Some((goal, times.parse().ok().filter(|&n| n > 0)?))

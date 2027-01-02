@@ -100,10 +100,6 @@ const made: TableSounds = {
   hot: () => [...slap(1, 0, 1.6), ...wash(1.2, 1.2, 380, 1300, 0.03), ...[0, 2, 3, 5, 7].flatMap((n, i) => [...slap(0.4, 0.12 + i * 0.09), ...plop(note(n + 5), 1.1, 0.12 + i * 0.09, 0.26)]), ...drops(12, 0.7, 1.9)],
   // Going in is a slap, and coming out is mostly drops.
   splash: ({ which, hard }) => (which ? [...wash(0.25 + 0.4 * hard, 0.16, 700, 1700), ...drops(3, 0.1, 0.5, 0.5 + hard)] : [...slap(0.15 + 0.85 * hard, 0, 1.15), ...bubbles(3, 260, 0.35 + 0.5 * hard, 0.07), ...sometimes(0.5, () => drops(3, 0.25, 0.7))]),
-  // There's nothing to chop.
-  chop: () => [],
-  chopped: () => [],
-  cleared: () => [],
   burning: () => drops(Math.ceil(between(0, 3)), 0, 0.25, 0.9),
   cooled: () => [...wash(0.8, 1, 1300, 300), ...drops(3, 0.5, 1.2)],
   returned: () => [...wash(0.7, 0.4, 420, 1400), ...plop(note(3), 0.9, 0.12, 0.16), ...plop(note(5), 0.9, 0.22, 0.2)],

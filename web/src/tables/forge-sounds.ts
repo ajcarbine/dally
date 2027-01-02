@@ -81,12 +81,6 @@ export const forgeSounds: TableSounds = {
   // The bellows.
   blown: () => [...whoosh(1.5, 0.75, 260, 1500), ...crackle(8, 0.5, 0.3, 0.15)],
   hot: () => [...whoosh(1.4, 1.1, 220, 1300), ...[0, 2, 3, 5, 7].flatMap((n, i) => ring(note(n), 0.55, 0.12 + i * 0.085, 1.2)), ...crackle(26, 1.5, 0.45, 0.2)],
-  // There's no water deep enough.
-  splash: () => [],
-  // And nothing to chop.
-  chop: () => [],
-  chopped: () => [],
-  cleared: () => [],
   burning: () => crackle(Math.ceil(between(0, 4)), 0.14, 0.24),
   cooled: () => [...sizzle(0.8, 0, 1), ...ting(523.25, 0.2, 0, 0.6)],
   returned: () => [...whoosh(0.6, 0.35, 400, 1500), ...ting(783.99, 0.3, 0.1, 0.5), ...ting(1046.5, 0.3, 0.18, 0.7)],
