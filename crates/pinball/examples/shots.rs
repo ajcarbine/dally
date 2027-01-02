@@ -2,8 +2,9 @@
 //! launch gets, and how a few simulated players do, to judge the feel by numbers.
 //!
 //! `cargo run --release -p dally-pinball --example shots`, and then a table's number:
-//! 0 is the plain one, 1 is the forge, 2 is the reef, 3 is the kitchen, and 4 is the mine. After that, `aim` leaves out
-//! the players, which take most of the time, and `play` leaves out everything else.
+//! 0 is the plain one, 1 is the forge, 2 is the reef, 3 is the kitchen, 4 is the mine,
+//! and 5 is the fair. After that, `aim` leaves out the players, which take most of the
+//! time, and `play` leaves out everything else.
 
 use dally_pinball::{Event, Game, InPlay, Side, What, FORGE, HEIGHT};
 use dally_rng::Rng;
@@ -116,10 +117,10 @@ fn players(table: usize) {
     }
 }
 
-const ALL: [What; 28] = [
+const ALL: [What; 30] = [
     What::Bumper, What::Sling, What::Light, What::Hot, What::Drop, What::Bank, What::Spin, What::Lane, What::Roll, What::Set,
     What::Caught, What::Climb, What::Ramp, What::Blown, What::Step, What::Job, What::Extra, What::Returned, What::Lost, What::Cooled, What::Splash, What::Chop, What::Chopped, What::Cleared,
-    What::Crack, What::Open, What::Crystal, What::Gone,
+    What::Crack, What::Open, What::Crystal, What::Gone, What::Ride, What::Around,
 ];
 const GAMES: u64 = 75;
 

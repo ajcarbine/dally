@@ -8,4 +8,4 @@ pub mod game;
 pub mod table;
 
 pub use game::{Event, Game, InPlay, Task, What};
-pub use table::{Drop, Flipper, Goal, Hole, Job, Ramp, Roll, Round, Shape, Side, Sling, Table, Veg, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
+pub use table::{Drop, Flipper, Goal, Hole, Job, Pinwheel, Ramp, Roll, Round, Shape, Side, Sling, Table, Veg, FAIR, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};

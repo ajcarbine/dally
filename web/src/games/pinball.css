@@ -89,6 +89,7 @@
 .kitchen .pb-target i { background: linear-gradient(90deg, var(--pb-rail) 0 20%, var(--pb-live) 20% 38%, var(--pb-floor) 38% 76%, var(--pb-live) 76%); }
 /* The mine's are sticks of dynamite, with a paper band around the middle and a fuse. */
 .mine .pb-target i { background: linear-gradient(90deg, #2c193c 0 7%, #f6e3c0 7% 13%, #cf3d35 13% 40%, #f6e3c0 40% 62%, #cf3d35 62%); }
+.pb-board .pb-target i:has(.pb-art) { background: none; }
 /* Down, there's only the slot it went into. */
 .pb-target i { transition: transform 0.12s, opacity 0.12s; }
 .pb-target.down i { transform: scaleY(0.3); opacity: 0.4; }
@@ -113,11 +114,11 @@
 /* What the job needs next: the arrow to it is filled, or there's a ring around every bumper. */
 .pb-goal svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--pb-wall); stroke-width: 1.2; stroke-linejoin: round; }
 /* In the table's own paper, so they're part of the floor until they're wanted. */
-:is(.forge, .reef, .kitchen, .mine) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
+:is(.forge, .reef, .kitchen, .mine, .fair) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
 .pb-board .pb-goal.on svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
 .pb-board.hammer .pb-bumper > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
 @media (prefers-reduced-motion: no-preference) {
-  .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after, .pb-board.chop .pb-veg > div::after, .pb-board.crack .pb-geode > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
+  .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after, .pb-board.chop .pb-veg > div::after, .pb-board.crack .pb-geode > div::after, .pb-board.spin .pb-pinwheel > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
 }
 @keyframes pb-wanted { to { opacity: 0.45; } }
 
@@ -149,6 +150,19 @@
 .pb-geode.open .geode-left { transform: translate(-5cqw, 1cqw) rotate(-24deg); }
 .pb-geode.open .geode-right { transform: translate(5cqw, 1cqw) rotate(24deg); }
 .pb-board.crack .pb-geode > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
+
+/* It turns on a round stand, which doesn't. */
+.pb-pinwheel { aspect-ratio: 1; }
+.pb-pinwheel > div { position: relative; height: 100%; }
+.pb-pinwheel .pb-art, .pb-pinwheel svg, .pb-pinwheel i, .whirl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.pb-pinwheel i { border-radius: 50%; border: 0.8cqw solid var(--pb-wall); background: color-mix(in srgb, var(--pb-wall) 20%, var(--pb-floor)); }
+.whirl { fill: var(--pb-live); will-change: transform; }
+.pb-board.spin .pb-pinwheel > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
+/* Where the ball would fly off to. */
+.pb-aim { left: 0; top: 0; width: 5cqw; height: 5.8cqw; margin: -2.9cqw -2.5cqw; visibility: hidden; will-change: transform; }
+.pb-aim.on { visibility: visible; }
+/* Edged in the floor's color, so it shows over the vanes. */
+.pb-aim svg { display: block; overflow: visible; filter: drop-shadow(0 0 0.35cqw var(--pb-floor)) drop-shadow(0 0 0.35cqw var(--pb-floor)) drop-shadow(0 0 0.35cqw var(--pb-floor)); fill: none; stroke: var(--pb-live); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .pb-roll { aspect-ratio: 1; }
 .pb-roll i { display: block; height: 100%; border-radius: 50%; border: 0.6cqw solid var(--pb-wall); }
@@ -241,6 +255,9 @@
 /* The mine's is a track for carts: steel rails on wooden ties. */
 .mine .pb-ramps { --pb-rail: var(--pb-steel, #7d7a8c); }
 .mine .pb-ramps .tie { stroke: var(--pb-tie, #b07c50); stroke-width: 0.1; }
+/* The fair's is a roller coaster: painted rails on wooden ties. */
+.fair .pb-ramps { --pb-rail: var(--pb-coaster, #c63a2c); }
+.fair .pb-ramps .tie { stroke: var(--pb-tie, #a8764c); stroke-width: 0.075; }
 /* The reef's is a wave. */
 .reef .pb-ramps { --pb-rail: var(--pb-wave); }
 .pb-gains, .pb-board > .pb-veil, .pb-over { z-index: 3; }

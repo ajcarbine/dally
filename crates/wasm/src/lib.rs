@@ -2538,6 +2538,14 @@ impl Pinball {
     pub fn cracked(&self) -> f64 {
         self.game.cracked()
     }
+    /// The middle and radius of each pinwheel, and 1 if it goes clockwise or -1 if it doesn't.
+    pub fn pinwheels(&self) -> Vec<f64> {
+        self.game.table().pinwheels.iter().flat_map(|p| [p.at.0, p.at.1, p.r, p.way]).collect()
+    }
+    /// How far around each one is, in degrees clockwise.
+    pub fn whirled(&self) -> Vec<f64> {
+        self.game.pinwheels().collect()
+    }
     /// How many have been opened.
     #[wasm_bindgen(getter)]
     pub fn opened(&self) -> u8 {
@@ -2582,7 +2590,7 @@ impl Pinball {
     }
 
     /// The table's number. 0 is the plain one, 1 is the forge, 2 is the reef, 3 is the
-    /// kitchen, and 4 is the mine.
+    /// kitchen, 4 is the mine, and 5 is the fair.
     #[wasm_bindgen(getter)]
     pub fn table(&self) -> usize {
         self.game.table_number()
@@ -2669,7 +2677,7 @@ impl Pinball {
     }
     /// What to do next: the job's place on the table, the step's place in it, how many times it
     /// takes, how many are left, and what: 0 for bumpers, 1 for ramps, 2 for a bank of targets, 3 for
-    /// chopping, 4 for the geode, and then the holes, in order. Empty if the table has no jobs.
+    /// chopping, 4 for the geode, 5 for times around on a pinwheel, and then the holes, in order. Empty if the table has no jobs.
     pub fn task(&self) -> Vec<u32> {
         let goal = |g: pb::Goal| match g {
             pb::Goal::Bumper => 0,
@@ -2677,7 +2685,8 @@ impl Pinball {
             pb::Goal::Bank => 2,
             pb::Goal::Chop => 3,
             pb::Goal::Geode => 4,
-            pb::Goal::Hole(i) => 5 + i as u32,
+            pb::Goal::Pinwheel => 5,
+            pb::Goal::Hole(i) => 6 + i as u32,
         };
         self.game.task().map_or(Vec::new(), |t| vec![t.job as u32, t.step as u32, t.times.into(), t.left.into(), goal(t.goal)])
     }
@@ -2693,9 +2702,11 @@ impl Pinball {
     }
 
     /// Three numbers for each ball in play: its middle, and then the ramp it's on, which is away from everything
-    /// else, or -1 if it's just rolling, or -2 if it's in a hole or on its way out of the geode.
+    /// else, or -1 if it's just rolling, -2 if it's in a hole or on its way out of the geode, or -3
+    /// if it's on a pinwheel.
     pub fn balls_at(&self) -> Vec<f64> {
-        let one = |b: pb::InPlay| [b.at.0, b.at.1, b.ramp.map_or(if b.sunk { -2.0 } else { -1.0 }, |i| i as f64)];
+        let held = |b: &pb::InPlay| if b.sunk { -2.0 } else if b.pinwheel.is_some() { -3.0 } else { -1.0 };
+        let one = |b: pb::InPlay| [b.at.0, b.at.1, b.ramp.map_or(held(&b), |i| i as f64)];
         self.game.in_play().flat_map(one).collect()
     }
     /// The most balls that can be in play at once.
