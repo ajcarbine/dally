@@ -1,5 +1,5 @@
 /* Each table's colors, in light and dark. The rest of how a table looks is in games/pinball.css. */
-.pb-board {
+.pb-look {
   --pb-floor: var(--open);
   --pb-ink: var(--ink);
   --pb-wall: color-mix(in srgb, var(--ink) 58%, var(--open));
@@ -19,7 +19,7 @@
 }
 
 /* Ember's: paper and iron by day, and coals by night. */
-.pb-board.forge {
+.pb-look.forge {
   --pb-floor: #fbeee0;
   --pb-ink: #35190d;
   --pb-wall: #7c4a30;
@@ -45,7 +45,7 @@
   --pb-board-1: #a86f42;
   --pb-board-2: #4e2f18;
 }
-[data-mode="dark"] .pb-board.forge {
+[data-mode="dark"] .pb-look.forge {
   --pb-floor: #22130d;
   --pb-ink: #ffe9d6;
   --pb-wall: #b27a58;
@@ -73,7 +73,7 @@
 }
 
 /* Ocean's: sand at low tide by day, and glowing water by night. */
-.pb-board.reef {
+.pb-look.reef {
   --pb-floor: #f8f0de;
   --pb-ink: #0c2f44;
   --pb-wall: #2f6b82;
@@ -110,7 +110,7 @@
   --pb-water-2: rgb(16 104 160 / 0.5);
   --pb-foam: #fff;
 }
-[data-mode="dark"] .pb-board.reef {
+[data-mode="dark"] .pb-look.reef {
   --pb-floor: #0c1a2c;
   --pb-ink: #e6f6ff;
   --pb-wall: #5d8fa8;
@@ -149,7 +149,7 @@
 }
 
 /* Sage's: a bright kitchen by day, and by night one lit by its stove. */
-.pb-board.kitchen {
+.pb-look.kitchen {
   --pb-floor: #f9f6ea;
   --pb-ink: #24331f;
   --pb-wall: #66785c;
@@ -188,7 +188,7 @@
   --pb-steam: #fff;
   --pb-steam-edge: #93a68c;
 }
-[data-mode="dark"] .pb-board.kitchen {
+[data-mode="dark"] .pb-look.kitchen {
   --pb-floor: #151d14;
   --pb-ink: #eef5e6;
   --pb-wall: #87a07c;
@@ -229,7 +229,7 @@
 }
 
 /* Amethyst's: a mine's pale rock by day, and a cave lit by its crystals at night. */
-.pb-board.mine {
+.pb-look.mine {
   --pb-floor: #f7f2fc;
   --pb-ink: #2c193c;
   --pb-wall: #6c5682;
@@ -272,7 +272,7 @@
   --pb-geode-1: #b04fe8;
   --pb-unlit: #fdfaff;
 }
-[data-mode="dark"] .pb-board.mine {
+[data-mode="dark"] .pb-look.mine {
   --pb-floor: #19111f;
   --pb-ink: #f4ebfb;
   --pb-wall: #9782ad;
@@ -317,7 +317,7 @@
 }
 
 /* Dalliance's: painted wood and paper by day, and a fair with its lights on at night. */
-.pb-board.fair {
+.pb-look.fair {
   --pb-floor: #fbf7ee;
   --pb-ink: #33271d;
   --pb-wall: #7a6049;
@@ -353,7 +353,7 @@
   --pb-glow-1: #ffcf5c;
   --pb-unlit: #fffdf7;
 }
-[data-mode="dark"] .pb-board.fair {
+[data-mode="dark"] .pb-look.fair {
   --pb-floor: #1b1713;
   --pb-ink: #f6eee2;
   --pb-wall: #a68a6c;
@@ -390,4 +390,156 @@
   --pb-unlit: #2b241c;
   --pb-coaster: #e2574a;
   --pb-tie: #94683f;
+}
+
+/* Dalliance's: a machine from the sixties, in cream, vermilion, mustard, and teal, and with its lamps on at night. */
+:is(.arcade, .arcade-small).pb-look {
+  --pb-floor: #fbf3df;
+  --pb-ink: #2b2530;
+  --pb-wall: #74553a;
+  --pb-live: #0d8079;
+  --pb-live-rim: #a9e2da;
+  --pb-live-deep: #0a4a47;
+  --pb-lit: #c26a00;
+  --pb-rail: #7a8494;
+  --pb-pit: #c9ab7c;
+  --pb-deep: #6b4a26;
+  --pb-cast: #4a3018;
+  --pb-dark: 0.27;
+  --pb-edge: #d2b48e;
+  --pb-near: rgb(255 253 244 / 0.5);
+  --pb-far: rgb(130 80 30 / 0.12);
+  --pb-shade: rgb(70 45 22 / 0.28);
+  --pb-paper-1: #f6ead0;
+  --pb-paper-2: #eddcb9;
+  --pb-paper-3: #dcc294;
+  --pb-paper-4: #c5a572;
+  --pb-dim-ink-line: #b0906a;
+  --pb-dim-red: #eeb5a0;
+  --pb-dim-gold: #f3d596;
+  --pb-dim-teal: #aed6cb;
+  --pb-dim-cream: #fffaf0;
+  --pb-dim-bulb: #fffdf6;
+  --pb-hot-ink-line: #7a3d12;
+  --pb-hot-red: #e2533f;
+  --pb-hot-gold: #f7b733;
+  --pb-hot-teal: #2fa79c;
+  --pb-hot-cream: #fffaf0;
+  --pb-hot-bulb: #fffbe0;
+  --pb-hot-halo: #fff1a8;
+  --pb-glow-0: #fdeabb;
+  --pb-glow-1: #fbdc95;
+  --pb-glow-2: #eebd5f;
+  --pb-red: #d9543f;
+  --pb-red-2: #c8402d;
+  --pb-gold: #f2bd4a;
+  --pb-gold-2: #e5a52b;
+  --pb-teal: #3f9d94;
+  --pb-teal-2: #2c857d;
+  --pb-trim: #ffd873;
+  --pb-bulb: #fff8dc;
+  --pb-rubber: #c8372d;
+  --pb-apron: #2f6f6a;
+  --pb-apron-edge: #173f3c;
+  --pb-apron-line: #f0c869;
+  --pb-card: #fffdf6;
+  --pb-card-edge: #a98a61;
+  --pb-card-red: #c8372d;
+  --pb-card-ink: #232a3a;
+  --pb-unlit: #fffbee;
+}
+[data-mode="dark"] :is(.arcade, .arcade-small).pb-look {
+  --pb-floor: #1c1712;
+  --pb-ink: #f7eedd;
+  --pb-wall: #a98a64;
+  --pb-live: #2fb5aa;
+  --pb-live-rim: #c9f5ee;
+  --pb-live-deep: #0c4744;
+  --pb-lit: #ffc65a;
+  --pb-rail: #a7b1c1;
+  --pb-pit: #0c0906;
+  --pb-deep: #030201;
+  --pb-cast: #000;
+  --pb-dark: 0.5;
+  --pb-edge: #dcc39f;
+  --pb-near: rgb(255 210 140 / 0.08);
+  --pb-far: rgb(0 0 0 / 0.3);
+  --pb-shade: rgb(0 0 0 / 0.5);
+  --pb-paper-1: #241d16;
+  --pb-paper-2: #33291f;
+  --pb-paper-3: #554431;
+  --pb-paper-4: #75603f;
+  --pb-dim-ink-line: #6b5236;
+  --pb-dim-red: #63281f;
+  --pb-dim-gold: #694a18;
+  --pb-dim-teal: #1b4f4b;
+  --pb-dim-cream: #2b221a;
+  --pb-dim-bulb: #8a744f;
+  --pb-hot-ink-line: #2a1206;
+  --pb-hot-red: #b23a28;
+  --pb-hot-gold: #d08d1b;
+  --pb-hot-teal: #1d8279;
+  --pb-hot-cream: #57391a;
+  --pb-hot-bulb: #fff3b8;
+  --pb-hot-halo: #ffd25e;
+  --pb-glow-0: #38240f;
+  --pb-glow-1: #482f12;
+  --pb-glow-2: #7a5320;
+  --pb-red: #a53a2b;
+  --pb-red-2: #8a2c20;
+  --pb-gold: #b27d20;
+  --pb-gold-2: #966615;
+  --pb-teal: #22706a;
+  --pb-teal-2: #195a55;
+  --pb-trim: #f0bd4c;
+  --pb-bulb: #ffe9a6;
+  --pb-rubber: #c8452f;
+  --pb-apron: #16413e;
+  --pb-apron-edge: #071f1d;
+  --pb-apron-line: #b98a35;
+  --pb-card: #efe4cb;
+  --pb-card-edge: #6b5436;
+  --pb-card-red: #b93227;
+  --pb-card-ink: #232a3a;
+  --pb-unlit: #2c241b;
+}
+/* The little one is mint, so it's plain which of them the ball is on. */
+.arcade-small.pb-look {
+  --pb-floor: #e6f3ea;
+  --pb-paper-1: #d9ecdf;
+  --pb-paper-2: #c3decd;
+  --pb-paper-3: #97c2ad;
+  --pb-paper-4: #74a68f;
+  --pb-wall: #46695f;
+  --pb-edge: #b3d2c3;
+  --pb-cast: #1c4034;
+  --pb-shade: rgb(24 60 48 / 0.28);
+  --pb-far: rgb(20 90 70 / 0.12);
+  --pb-dim-ink-line: #7fa897;
+  --pb-glow-0: #d2efdc;
+  --pb-glow-1: #b9e4cc;
+  --pb-glow-2: #7dc2a4;
+  --pb-pip-red: #c8372d;
+  --pb-pip-ink: #232a3a;
+  --pb-apron: #a53c2c;
+  --pb-apron-edge: #5a170e;
+}
+[data-mode="dark"] .arcade-small.pb-look {
+  --pb-floor: #0f1f20;
+  --pb-paper-1: #142929;
+  --pb-paper-2: #1d3938;
+  --pb-paper-3: #315a55;
+  --pb-paper-4: #497a72;
+  --pb-wall: #6fa298;
+  --pb-edge: #b5dcd3;
+  --pb-far: rgb(0 0 0 / 0.3);
+  --pb-dim-ink-line: #36605b;
+  --pb-glow-0: #0d3330;
+  --pb-glow-1: #12433e;
+  --pb-glow-2: #2c7468;
+  --pb-pip-red: #d4553f;
+  --pb-pip-ink: #d9d2bd;
+  --pb-dim-cream: #17302f;
+  --pb-apron: #5e1f16;
+  --pb-apron-edge: #2a0a06;
 }

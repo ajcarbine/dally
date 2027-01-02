@@ -1,6 +1,6 @@
 use dally_pinball::game::{FLIPPER_ENDS, FLIPPER_LENGTH, FLIPPER_REST};
 use dally_pinball::game::{BALLS, HOT, MOST_BALLS, MOST_IN_PLAY, MOST_LEVEL, NUDGES, TIDE_OUT, VANES};
-use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, FAIR, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
+use dally_pinball::{Event, Game, Goal, InPlay, Side, Shape, Table, What, ARCADE, FAIR, FORGE, HEIGHT, KITCHEN, MINE, PIECES, PLAIN, RADIUS, REEF, THICK, WIDTH};
 use dally_rng::Rng;
 use std::thread;
 
@@ -258,12 +258,27 @@ struct Watched {
     out: bool,
 }
 
+/// The ball in the little machine stays where it can, and keeps moving.
+fn watch_small(g: &Game, w: &mut Watched) {
+    let (x, y) = g.ball();
+    assert!((RADIUS..=WIDTH - RADIUS).contains(&x), "inside: {x} {y}");
+    assert!(y > 5.0 || (x - 5.0).hypot(y - 5.0) <= 5.0 - RADIUS, "inside: {x} {y}");
+    let deepest = if between_tips(g, (x, y)) { squeeze(g) + 1e-9 } else { 0.08 };
+    assert!(g.buried() < deepest, "inside: {} deep at {x} {y}", g.buried());
+    if (x - w.anchor.0).hypot(y - w.anchor.1) > 0.5 || SIDES.iter().any(|&s| g.raised(s) > 0.0) {
+        (w.anchor, w.idle) = ((x, y), 0.0);
+    }
+    w.idle += MS;
+    assert!(w.idle < 5.0, "inside: stuck at {x} {y}");
+}
+
 /// Plays at random for a while: some of it careful, some of it only mashing. Returns what happened.
 fn soak(table: usize, seed: u64) -> Vec<Event> {
     let mut rng = Rng::new(seed);
     let mut g = Game::new(table, seed);
     let mashing = seed % 2 == 1;
     let mut watched = vec![Watched::default()];
+    let mut inside = Watched::default();
     let mut all = Vec::new();
     for ms in 0..240_000 {
         if g.over() {
@@ -280,7 +295,11 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
                         g.flip(side, rng.below(2) == 0);
                     }
                 } else {
-                    let over = g.in_play().any(|b| b.at.1 > 14.7 && b.at.1 < 16.7 && near.contains(&b.at.0));
+                    let (on, near) = match g.small().filter(|_| g.inside()) {
+                        Some(small) => (small, near.start + 0.4..near.end + 0.4),
+                        None => (&g, near),
+                    };
+                    let over = on.in_play().any(|b| b.at.1 > 14.7 && b.at.1 < 16.7 && near.contains(&b.at.0));
                     g.flip(side, over && rng.below(5) > 0);
                 }
             }
@@ -307,6 +326,15 @@ fn soak(table: usize, seed: u64) -> Vec<Event> {
         watched.resize(now.len(), Watched { out: true, ..Watched::default() });
         all.extend(events);
         if g.waiting() {
+            continue;
+        }
+        if g.inside() || was[0].inside {
+            // What's out here waits, and the little machine is watched on its own.
+            watched = vec![Watched { out: true, ..Watched::default() }];
+            match g.small().filter(|_| g.inside()) {
+                Some(small) => watch_small(small, &mut inside),
+                None => inside = Watched::default(),
+            }
             continue;
         }
         let holding = SIDES.iter().any(|&s| g.raised(s) > 0.0);
@@ -373,6 +401,18 @@ fn soak_all(table: usize, seeds: std::ops::Range<u64>) {
         (What::Around, t.pinwheels.len()),
         (What::Flung, t.pinwheels.len()),
     ];
+    // Everything in the little machine too, and the way out of both ends of it.
+    if let Some(small) = &t.small {
+        let inside = |whats: &[What], which| all.iter().any(|e| e.inside && e.which == which && whats.contains(&e.what));
+        (0..small.bumpers.len()).for_each(|i| assert!(inside(&[What::Bumper], i), "inside: bumper {i}"));
+        (0..small.drops.len()).for_each(|i| assert!(inside(&[What::Drop, What::Bank], i), "inside: drop {i}"));
+        (0..small.rolls.len()).for_each(|i| assert!(inside(&[What::Roll, What::Set], i), "inside: roll {i}"));
+        (0..small.spinners.len()).for_each(|i| assert!(inside(&[What::Spin], i), "inside: spinner {i}"));
+        for what in [What::Dive, What::Surface, What::Loop] {
+            assert!(has(&all, what), "{what:?}");
+        }
+    }
+    let all: Vec<Event> = all.into_iter().filter(|e| !e.inside).collect();
     // Whichever of a bank goes down last counts for the bank instead.
     for which in 0..t.drops.len() {
         assert!(all.iter().any(|e| matches!(e.what, What::Drop | What::Bank) && e.which == which), "drop {which}");
@@ -412,6 +452,12 @@ fn nothing_goes_through_or_gets_stuck_in_the_kitchen() {
 fn nothing_goes_through_or_gets_stuck_in_the_mine() {
     // All together, as on the reef.
     soak_all(MINE, 0..24);
+}
+
+#[test]
+fn nothing_goes_through_or_gets_stuck_in_the_arcade() {
+    // All together, as on the reef.
+    soak_all(ARCADE, 0..24);
 }
 
 #[test]
@@ -513,7 +559,12 @@ fn shoot_drop(g: &mut Game, i: usize) -> Vec<Event> {
 fn knock_over(g: &mut Game, i: usize) -> Vec<Event> {
     let (a, b) = g.table().drops[i].line;
     let way = if a.0 < 4.6 { 1.0 } else { -1.0 };
-    g.place((a.0 + 0.4 * way, (a.1 + b.1) / 2.0), (-8.0 * way, 0.0));
+    if a.1 == b.1 {
+        // It faces down the table.
+        g.place(((a.0 + b.0) / 2.0, a.1 + 0.4), (0.0, -8.0));
+    } else {
+        g.place((a.0 + 0.4 * way, (a.1 + b.1) / 2.0), (-8.0 * way, 0.0));
+    }
     (0..60).flat_map(|_| g.advance(MS)).collect()
 }
 
@@ -546,7 +597,7 @@ fn clear(g: &mut Game, bank: usize) -> Vec<Event> {
 /// Keep the ball still, out of the way of everything, for this long.
 fn hover(g: &mut Game, seconds: f64) {
     for _ in 0..(seconds / MS).round() as usize {
-        g.place((4.6, 11.0), (0.0, 0.0));
+        g.place((4.6, 12.0), (0.0, 0.0));
         g.advance(MS);
     }
 }
@@ -1060,9 +1111,64 @@ fn flippers_move_the_lights_in_lanes() {
     assert!(g.grace());
 }
 
+/// Knock down the cards in front of the little machine, and shoot the ball in.
+fn dive(g: &mut Game) -> Vec<Event> {
+    let m = g.table().machine.unwrap();
+    hover(g, 0.1);
+    clear(g, m.bank);
+    g.place((m.door, m.bottom() + 0.1), (1.0, -12.0));
+    (0..20).flat_map(|_| g.advance(MS)).collect()
+}
+
+#[test]
+fn the_little_machine_opens_and_leads_back_out() {
+    let mut g = Game::new(ARCADE, 1);
+    let m = g.table().machine.unwrap();
+    // It's shut until the cards are down.
+    g.place((m.door, m.bottom() + 0.5), (0.0, -12.0));
+    assert!(!(0..50).any(|_| has(&g.advance(MS), What::Dive)));
+    assert!(has(&dive(&mut g), What::Dive) && g.inside());
+    let (balls, points) = (g.balls(), g.tally().points);
+    // Lost in there, it drops back out, and costs nothing.
+    let out = (0..120_000).any(|_| has(&g.advance(MS), What::Surface));
+    assert!(out && !g.inside() && g.grace() && !g.waiting());
+    assert_eq!(g.balls(), balls);
+    assert!(g.tally().points > points);
+    // The cards are back once the ball is out of the way.
+    hover(&mut g, 0.1);
+    assert!(g.down().iter().all(|&down| !down));
+}
+
+#[test]
+fn the_machine_in_the_little_machine_leads_to_the_table() {
+    let mut g = Game::new(ARCADE, 1);
+    dive(&mut g);
+    let small = g.small().unwrap().table();
+    let m = small.machine.unwrap();
+    let shoot = |g: &mut Game| {
+        g.place_inside((m.door, m.bottom() + 1.5), (0.0, -16.0));
+        (0..100).any(|_| has(&g.advance(MS), What::Loop))
+    };
+    // Every card has to be down, and the ones in front are only the first three.
+    for (i, card) in small.drops.iter().enumerate() {
+        assert!(!g.small().unwrap().open() && !shoot(&mut g), "open with {i} down");
+        let (a, b) = card.line;
+        let (x, y) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        let way = if a.1 == b.1 { (0.0, 1.0) } else { ((5.0 - x).signum(), 0.0) };
+        g.place_inside((x + way.0 * 0.5, y + way.1 * 0.5), (way.0 * -9.0, way.1 * -9.0));
+        for _ in 0..40 {
+            g.advance(MS);
+        }
+        assert!(g.small().unwrap().down()[i]);
+    }
+    let points = g.tally().points;
+    assert!(g.small().unwrap().open() && shoot(&mut g));
+    assert!(!g.inside() && !g.waiting() && g.tally().points >= points + 25_000);
+}
+
 #[test]
 fn jobs_go_step_by_step() {
-    for table in [FORGE, REEF, KITCHEN, MINE, FAIR] {
+    for table in [FORGE, REEF, KITCHEN, MINE, FAIR, ARCADE] {
         does_every_job(Game::new(table, 1));
     }
 }
@@ -1095,6 +1201,7 @@ fn does_every_job(mut g: Game) {
                     }
                     Goal::Geode => open(&mut g),
                     Goal::Pinwheel => board(&mut g, 0),
+                    Goal::Dive => dive(&mut g),
                     Goal::Bumper => {
                         let b = g.table().bumpers[0];
                         g.place((b.at.0, b.at.1 - b.r - RADIUS + 0.01), (0.0, 1.0));

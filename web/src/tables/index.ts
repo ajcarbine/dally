@@ -5,6 +5,7 @@
 // The .svg files are © We Deftly LLC, all rights reserved, and not under the MIT license: see
 // LICENSE in this folder. A table whose file is missing gets plain shapes.
 import { appearance, type ThemeName } from "../theme";
+import { arcadeSounds } from "./arcade-sounds";
 import { fairSounds } from "./fair-sounds";
 import { forgeSounds } from "./forge-sounds";
 import { kitchenSounds } from "./kitchen-sounds";
@@ -24,16 +25,20 @@ export interface TableLook {
   made: string;
   /** What each job makes, and a plain shape for it, drawn 48 across. */
   jobs: { name: string; shape: string }[];
-  /** What a job asks for, for bumpers, ramps, banks of targets, chopping, the geode, going around on a pinwheel, and then each hole. */
+  /** What a job asks for, for bumpers, ramps, banks of targets, chopping, the geode, going around on a pinwheel, the little machine, and then each hole. */
   steps: string[];
-  /** In front of each hole, where the arrow to it goes. */
-  arrows: [number, number][];
-  /** And in front of each bank, if a job asks for one, with how far it's turned from pointing up, in degrees. */
+  /** In front of each hole, where the arrow to it goes, and how far it's turned if that isn't pointing up, in degrees. */
+  arrows: [number, number, number?][];
+  /** And in front of each bank, if a job asks for one or it's in the way of a little machine, with how far it's turned from pointing up, in degrees. */
   banks?: [number, number, number][];
   /** The ramps that are tunnels, and the openings that show the ball, as how far along each starts and ends. One that ends where it starts is round. */
   tunnels: Record<number, [number, number][]>;
   /** What's walled in, where no ball can get, as a path. It's as high as the walls. A table with artwork draws its own. */
   solids: string;
+  /** The little machine on it, if there is one. */
+  small?: TableLook;
+  /** The points are on reels that roll, as on an old machine. */
+  reels?: boolean;
   /** Without any, it borrows the theme's. */
   sounds?: TableSounds;
 }
@@ -52,7 +57,7 @@ export const TABLES: TableLook[] = [
       { name: "Bell", shape: "M21 5h6v4c7 2 9 8 9 15 0 6 2 9 6 12H6c4-3 6-6 6-12 0-7 2-13 9-15zM19 38h10a5 5 0 01-10 0z" },
       { name: "Sword", shape: "M24 2l4.5 7v20H35v5h-7.5v5a4 4 0 11-7 0v-5H13v-5h6.5V9z" },
     ],
-    steps: ["Hammer", "Bend", "", "", "", "", "Heat", "Quench"],
+    steps: ["Hammer", "Bend", "", "", "", "", "", "Heat", "Quench"],
     arrows: [[4.6, 9.45], [8.5, 8.8]],
     tunnels: { 1: [[0, 0.55], [1.73, 1.73], [4.03, 4.03], [8.98, 9.62], [11, Infinity]] },
     solids: "M1.2 7.6L4.6 6.1L8 7.6V8.5L7 8.2H5.2V7.2H4V8.2H2.2L1.2 8.5z",
@@ -70,7 +75,7 @@ export const TABLES: TableLook[] = [
       { name: "Spyglass", shape: "M5 34l16-13 4 5L9 39zM23 18l9-7 5 7-9 7zM35 8l5-4 6 9-5 4z" },
       { name: "Chest", shape: "M4 22c0-9 4-13 10-13h20c6 0 10 4 10 13zM4 25h15v6h10v-6h15v15H4z" },
     ],
-    steps: ["Bounce", "Surf", "Float", "", "", "", "Dive", "Haul"],
+    steps: ["Bounce", "Surf", "Float", "", "", "", "", "Dive", "Haul"],
     arrows: [[3.05, 6.6], [6.15, 6.85]],
     banks: [[1.8, 10.95, -90], [7.4, 10.95, 90]],
     tunnels: { 1: [[0, 0.45], [3.6, 3.6], [8.8, 9.5], [10.62, Infinity]] },
@@ -89,7 +94,7 @@ export const TABLES: TableLook[] = [
       { name: "Pie", shape: "M24 9C36 9 45 16 46 25H2C3 16 12 9 24 9zM4 28H44L39 40H9z" },
       { name: "Stew", shape: "M21 5h6v4c9 1 15 5 15 10H6C6 14 12 10 21 9zM7 22H41V38a5 5 0 01-5 5H12a5 5 0 01-5-5zM1 25h4v6H1zM43 25h4v6h-4z" },
     ],
-    steps: ["Sizzle", "Stir", "Season", "Chop", "", "", "Simmer", "Serve"],
+    steps: ["Sizzle", "Stir", "Season", "Chop", "", "", "", "Simmer", "Serve"],
     arrows: [[2.5, 5.55], [4.3, 5.86]],
     banks: [[1.8, 10.93, -90]],
     tunnels: { 1: [[0, 0.45], [4.4, 4.4], [6.35, 7.1], [7.85, Infinity]] },
@@ -108,7 +113,7 @@ export const TABLES: TableLook[] = [
       { name: "Quartz", shape: "M24 2L34 13V35L24 46 14 35V13z" },
       { name: "Amethyst", shape: "M16 4H32L42 14V34L32 44H16L6 34V14zM19 13L15 17V31L19 35H29L33 31V17L29 13z" },
     ],
-    steps: ["Chip", "Haul", "Blast", "", "Crack", "", "Dig", "Polish"],
+    steps: ["Chip", "Haul", "Blast", "", "Crack", "", "", "Dig", "Polish"],
     arrows: [[6.5, 6.2], [1.66, 10.02]],
     banks: [[1.8, 11.09, -90], [7.4, 10.95, 90]],
     tunnels: { 1: [[0, 0.45], [6.45, 7], [8.15, Infinity]] },
@@ -117,7 +122,6 @@ export const TABLES: TableLook[] = [
   },
   {
     id: "fair",
-    theme: "dalliance",
     lit: "Balloons blown up",
     made: "Prizes won",
     jobs: [
@@ -127,12 +131,32 @@ export const TABLES: TableLook[] = [
       { name: "Teddy bear", shape: "M12 5a7 7 0 018 3h8a7 7 0 118 9 16 16 0 11-24 0 7 7 0 010-12z" },
       { name: "Pinwheel", shape: "M24 20V2Q38 4 38 14zM28 20L44 10Q48 24 38 28zM24 20L4 12Q2 26 14 28zM22 24h4v22h-4z" },
     ],
-    steps: ["Bump", "Coast", "Topple", "", "", "Spin", "Honk", "Fire"],
+    steps: ["Bump", "Coast", "Topple", "", "", "Spin", "", "Honk", "Fire"],
     arrows: [[5.42, 6.72], [8.65, 6]],
     banks: [[1.8, 10.93, -90], [7.4, 10.95, 90]],
     tunnels: { 1: [[0, 0.45], [5.2, Infinity]] },
     solids: "M1.1 6.1L2.88 7.9V8.100H1.72V8.2L1.1 8.4zM8.1 6.1L6.32 7.9V8.100H7.48V8.2L8.1 8.4z",
     sounds: fairSounds,
+  },
+  {
+    id: "arcade",
+    theme: "dalliance",
+    lit: "Lamps lit",
+    made: "Suits finished",
+    jobs: [
+      { name: "Spades", shape: "M24 4C34 14 42 21 42 28A9 9 0 0126 34C26 38 28 41 30 43H18C20 41 22 38 22 34A9 9 0 016 28C6 21 14 14 24 4z" },
+      { name: "Hearts", shape: "M24 43C10 31 4 24 4 16A10.500 10.500 0 0124 12 10.500 10.500 0 0144 16C44 24 38 31 24 43z" },
+      { name: "Clubs", shape: "M24 4A9.500 9.500 0 0132 19 9.500 9.500 0 1126 31C26 37 28 41 30 43H18C20 41 22 37 22 31A9.500 9.500 0 1116 19 9.500 9.500 0 0124 4z" },
+      { name: "Diamonds", shape: "M24 3C28 11 33 17 40 24 33 31 28 37 24 45 20 37 15 31 8 24 15 17 20 11 24 3z" },
+    ],
+    steps: ["Bump", "Ramp", "Deal", "", "", "", "Dive", "Sink", "Scoop"],
+    arrows: [[2.12, 6.05, 90], [8.65, 6.2]],
+    banks: [[1.8, 10.93, -90], [7.4, 10.95, 90]],
+    tunnels: { 1: [[0, 0.5], [11.5, Infinity]] },
+    solids: "M3.2 6.2L1.1 7.3V8.4L1.62 8.2V8.100H2.78V8.65H3.2zM6 6.2L8.1 7.3V8.4L7.58 8.2V8.100H6.42V8.65H6z",
+    small: { id: "arcade-small", lit: "", made: "", jobs: [], steps: [], arrows: [], banks: [[1.9, 10.95, -90], [8.1, 10.95, 90]], tunnels: {}, solids: "" },
+    reels: true,
+    sounds: arcadeSounds,
   },
 ];
 
@@ -144,9 +168,11 @@ const files = import.meta.glob<string>("./*.svg", { query: "?raw", import: "defa
 /** A table's drawings, as symbols for the page to hold, and a function that gives one or its stand-in. */
 export function drawing(id: string) {
   const file = files[`./${id}.svg`] ?? "";
+  // A little machine's are on the page along with its table's, so they can't have the same names.
+  const names = id.endsWith("-small") ? "pb-small" : "pb";
   return {
     symbols: file && `<div class="pb-symbols" aria-hidden="true">${file}</div>`,
     art: (name: string, plain: string, viewBox = "-50 -50 100 100") =>
-      file.includes(`id="pb-${name}"`) ? `<svg class="pb-art ${name}" viewBox="${viewBox}" aria-hidden="true"><use href="#pb-${name}"/></svg>` : plain,
+      file.includes(`id="${names}-${name}"`) ? `<svg class="pb-art ${name}" viewBox="${viewBox}" aria-hidden="true"><use href="#${names}-${name}"/></svg>` : plain,
   };
 }

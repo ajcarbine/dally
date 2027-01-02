@@ -16,6 +16,8 @@ export interface Hit {
   high: number;
   /** The ball is under water. */
   under: boolean;
+  /** It was in the little machine. */
+  small: boolean;
 }
 
 type Borrowed = Sound | ((hit: Hit) => [Sound, number]);
@@ -55,6 +57,9 @@ const BORROWED = {
   ride: undefined,
   around: undefined,
   flung: undefined,
+  dive: () => ["sweep", 1.4],
+  surface: () => ["sweep", 0.8],
+  loop: "win",
   tick: undefined,
   burning: undefined,
   cooled: undefined,
@@ -64,13 +69,13 @@ const BORROWED = {
 } satisfies Record<string, Borrowed | undefined>;
 
 export type TableSound = keyof typeof BORROWED;
-/** What only one table has: the reef's tide, the kitchen's vegetables, the mine's geode and its extra balls, and the fair's pinwheels. */
-type Particular = "splash" | "chop" | "chopped" | "cleared" | "crack" | "open" | "crystal" | "emerge" | "gone" | "clack" | "ride" | "around" | "flung" | "tick";
+/** What only one table has: the reef's tide, the kitchen's vegetables, the mine's geode and its extra balls, the fair's pinwheels, and the arcade's little machine. */
+type Particular = "splash" | "chop" | "chopped" | "cleared" | "crack" | "open" | "crystal" | "emerge" | "gone" | "clack" | "ride" | "around" | "flung" | "tick" | "dive" | "surface" | "loop";
 type Make = (hit: Hit) => Part[];
 export type TableSounds = Record<Exclude<TableSound, Particular>, Make> & Partial<Record<Particular, Make>>;
 
 export function playHit(sounds: TableSounds | undefined, name: TableSound, hit: Partial<Hit> = {}) {
-  const all = { which: 0, hard: 0.5, run: 0, high: 0, under: false, ...hit };
+  const all = { which: 0, hard: 0.5, run: 0, high: 0, under: false, small: false, ...hit };
   if (sounds) return playParts(`table ${name}`, () => sounds[name]?.(all) ?? []);
   const borrowed: Borrowed | undefined = BORROWED[name];
   if (typeof borrowed === "function") play(...borrowed(all));

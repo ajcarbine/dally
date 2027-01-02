@@ -15,6 +15,11 @@
 .pb-status { --past: 120px; z-index: 1; width: min(100cqw, var(--wide) + var(--past)); height: calc(var(--wide) * 1.8 + var(--status)); display: flex; align-items: start; justify-content: space-between; pointer-events: none; }
 .pb-status p { margin: 0; }
 .pb-points { font-size: 24px; line-height: 30px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* Dalliance's are on reels: one for each digit, and dark at the top and bottom, where they turn away. */
+.pb-points.reels { display: flex; gap: 1px; padding: 2px; margin-top: 1px; border-radius: 5px; background: #2b2018; font-size: 17px; line-height: 23px; letter-spacing: 0; }
+.pb-points.reels b { position: relative; width: 12px; height: 23px; overflow: hidden; border-radius: 2px; text-align: center; background: #fff6e0; color: #2b2018; font-weight: 750; }
+.pb-points.reels b::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(60 36 12 / 0.55), transparent 32%, transparent 68%, rgb(60 36 12 / 0.55)); }
+.pb-points.reels i { display: block; font-style: normal; will-change: transform; }
 .pb-times { --left: 0; position: relative; width: 40px; font-size: 20px; line-height: 24px; font-weight: 800; color: var(--accent); visibility: hidden; }
 .pb-times.on { visibility: visible; }
 /* How much of it is left. */
@@ -46,7 +51,11 @@
   /* The outside half of the wall around it. */
   box-shadow: 0 0 0 0.7cqw var(--pb-wall);
 }
-.pb-board:focus-visible { outline-offset: -2px; }
+/* It takes the keys, and covers whatever the view leaves out. */
+.pb-frame { position: relative; clip-path: inset(-0.7cqw round 50.7cqw 50.7cqw 14px 14px); }
+.pb-frame:focus-visible { outline-offset: -2px; }
+.pb-frame > :is(.pb-veil, .pb-over) { position: absolute; }
+.pb-frame:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: 50cqw 50cqw 12px 12px; box-shadow: inset 0 0 0 2px var(--accent); }
 .pb-board > * { position: absolute; }
 .pb-symbols { width: 0; height: 0; overflow: hidden; }
 .pb-art { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -114,8 +123,8 @@
 /* What the job needs next: the arrow to it is filled, or there's a ring around every bumper. */
 .pb-goal svg { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--pb-wall); stroke-width: 1.2; stroke-linejoin: round; }
 /* In the table's own paper, so they're part of the floor until they're wanted. */
-:is(.forge, .reef, .kitchen, .mine, .fair) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
-.pb-board .pb-goal.on svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
+:is(.forge, .reef, .kitchen, .mine, .fair, .arcade) .pb-goal svg { fill: var(--pb-paper-2); stroke: var(--pb-paper-3); }
+.pb-board .pb-goal.on svg, .pb-board.open .pb-goal[data-goal="6"] svg { fill: var(--pb-lit); stroke: var(--pb-lit); scale: 1.35; }
 .pb-board.hammer .pb-bumper > div::after { content: ""; position: absolute; inset: -1.1cqw; border-radius: 50%; border: 0.6cqw dashed var(--pb-lit); }
 @media (prefers-reduced-motion: no-preference) {
   .pb-goal.on svg, .pb-board.hammer .pb-bumper > div::after, .pb-board.chop .pb-veg > div::after, .pb-board.crack .pb-geode > div::after, .pb-board.spin .pb-pinwheel > div::after { animation: pb-wanted 1.2s ease-in-out infinite alternate; }
@@ -228,7 +237,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .pb-tide g { animation: pb-swell 3.2s linear infinite; }
   .pb-tide .back { animation: pb-swell 5s linear infinite reverse; }
-  .pb-board.paused .pb-tide * { animation-play-state: paused; }
+  .pb-frame.paused .pb-tide * { animation-play-state: paused; }
 }
 @keyframes pb-swell { to { transform: translateX(-2.3px); } }
 .pb-splashes { inset: 0; pointer-events: none; }
@@ -260,7 +269,7 @@
 .fair .pb-ramps .tie { stroke: var(--pb-tie, #a8764c); stroke-width: 0.075; }
 /* The reef's is a wave. */
 .reef .pb-ramps { --pb-rail: var(--pb-wave); }
-.pb-gains, .pb-board > .pb-veil, .pb-over { z-index: 3; }
+.pb-gains, .pb-frame > .pb-veil, .pb-over { z-index: 3; }
 
 /* It sits under the waiting ball, in the lane. */
 .pb-plunger { left: 93.2cqw; top: 158.6cqw; width: 5.6cqw; height: 24cqw; }
@@ -288,17 +297,38 @@
 .pb-gains { inset: 0; pointer-events: none; }
 .pb-gains p { position: absolute; margin: -4cqw 0 0; translate: -50% -50%; font-size: 5cqw; font-weight: 800; paint-order: stroke; -webkit-text-stroke: 1.4cqw var(--pb-floor); }
 
-.pb-board > .pb-veil { inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--pb-floor) 55%, transparent); }
-.pb-board.paused > .pb-veil { display: grid; }
+.pb-frame > .pb-veil { inset: 0; display: none; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--pb-floor) 55%, transparent); }
+.pb-frame.paused > .pb-veil { display: grid; }
 .pb-veil span { display: grid; place-items: center; width: 22cqw; height: 22cqw; border-radius: 50%; background: var(--pb-ink); color: var(--pb-floor); }
 .pb-veil svg { width: 55%; height: 55%; }
 
 .pb-over { display: none; left: 12cqw; right: 20cqw; top: 52cqw; padding: 5cqw; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); text-align: center; }
-.pb-board.over .pb-over { display: block; }
-.pb-board.over > .pb-ball { visibility: hidden; }
+.pb-frame.over .pb-over { display: block; }
+.pb-frame.over .pb-ball { visibility: hidden; }
 .pb-over p { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .pb-over small { font-size: 15px; font-weight: 650; letter-spacing: 0; color: var(--ink-2); }
 .pb-over dl { display: grid; grid-template-columns: auto auto; gap: 6px 12px; margin: 14px 0 18px; font-size: 15px; }
 .pb-over dt { text-align: left; color: var(--ink-2); }
 .pb-over dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .pb-over .btn { width: 100%; background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+
+/* ---------- The little machine ---------- */
+/* Each table is full size, and the little one is scaled down to fit on the other. The view scales it back up. */
+.pb-world { position: relative; transform-origin: 0 0; }
+.pb-world > .pb-board + .pb-board, .pb-picture, .pb-board.tiny { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; }
+.pb-world > .pb-board { isolation: isolate; }
+.pb-picture .pb-board + .pb-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pb-picture { pointer-events: none; }
+/* What gets a layer of its own stays as sharp as it was then, so the little one's wait until the view is there. */
+.pb-world:not(.inside) .small *, .pb-world .pb-picture * { will-change: auto !important; animation: none !important; }
+.small > :is(.pb-plunger, .pb-hint, .pb-grace, .pb-job) { display: none; }
+.small .pb-nudges { translate: 4cqw; }
+/* A bar across the way in, until there is one. */
+.pb-door { height: 1.4cqw; margin-top: -0.7cqw; background: var(--pb-wall); }
+.pb-door.open { height: 4cqw; margin-top: -4cqw; background: var(--pb-deep); border-radius: 2cqw 2cqw 0 0; }
+/* Lamps at the edge of the cap, which is as pale as they'd be. */
+.arcade .pb-bumper .pb-art + span { padding-bottom: 0.5cqw; }
+.arcade .pb-bumper .pb-art + span b { background: #ffc93c; box-shadow: 0 0 0 0.3cqw #5a3a14; }
+/* The job goes under the little machine and the arrow to it. */
+.arcade .pb-job { top: 113cqw; }
+.arcade .pb-job svg { width: 12cqw; }

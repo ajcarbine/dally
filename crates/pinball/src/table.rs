@@ -112,6 +112,37 @@ pub struct Pinwheel {
     pub way: f64,
 }
 
+/// A little pinball machine on the table. A ball that's shot in at the bottom is played in there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Machine {
+    /// Its top left corner.
+    pub at: Point,
+    /// How big it is, next to the table it's on.
+    pub size: f64,
+    /// The middle of the way in, across.
+    pub door: f64,
+    /// The targets that stand in front of the way in. It opens once they're all down, until a ball has gone in.
+    pub bank: usize,
+}
+/// Half the width of the way in.
+pub const DOOR: f64 = 0.55;
+/// How far its front corners come down past the way in, so a near miss is turned toward it.
+const LIP: f64 = 0.35;
+
+impl Machine {
+    pub fn bottom(&self) -> f64 {
+        self.at.1 + HEIGHT * self.size
+    }
+    /// Around it. The top comes to a point, so a ball can't rest there.
+    fn walls(&self) -> Vec<Shape> {
+        let ((x, y), right, bottom) = (self.at, self.at.0 + WIDTH * self.size, self.bottom());
+        let left = [(self.door - DOOR, bottom), (x, bottom + LIP), (x, y)];
+        let rest = [((x + right) / 2.0, y - 0.5), (right, y), (right, bottom + LIP), (self.door + DOOR, bottom)];
+        let all: Vec<Point> = left.into_iter().chain(rest).collect();
+        all.windows(2).map(|p| Shape::Line(p[0], p[1])).collect()
+    }
+}
+
 /// A track over the table, from its mouth to where it lets the ball back down.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ramp {
@@ -135,6 +166,8 @@ pub enum Goal {
     Geode,
     /// Going all the way around on a pinwheel.
     Pinwheel,
+    /// Getting into the little machine.
+    Dive,
     Hole(usize),
 }
 
@@ -174,6 +207,9 @@ pub struct Table {
     pub bellows: Vec<Point>,
     /// How high the tide comes, if the table has one. Then the bellows are full while it's over them.
     pub tide: Option<f64>,
+    pub machine: Option<Machine>,
+    /// The table in there. It has a little machine of its own, which leads back out to this one.
+    pub small: Option<Box<Table>>,
     /// Where a ball waits to be launched.
     pub launch: Point,
 }
@@ -187,8 +223,11 @@ static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
         include_str!("tables/kitchen.txt"),
         include_str!("tables/mine.txt"),
         include_str!("tables/fair.txt"),
+        include_str!("tables/arcade.txt"),
     ];
-    files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect()
+    let mut all: Vec<Table> = files.iter().map(|text| Table::parse(text).expect("the tests read these files")).collect();
+    all[ARCADE].small = Table::parse(include_str!("tables/arcade-small.txt")).map(Box::new);
+    all
 });
 pub const PLAIN: usize = 0;
 pub const FORGE: usize = 1;
@@ -196,6 +235,7 @@ pub const REEF: usize = 2;
 pub const KITCHEN: usize = 3;
 pub const MINE: usize = 4;
 pub const FAIR: usize = 5;
+pub const ARCADE: usize = 6;
 
 impl Table {
     pub fn all() -> &'static [Table] {
@@ -235,9 +275,11 @@ impl Table {
             Goal::Chop => !table.vegs.is_empty(),
             Goal::Geode => table.geode.is_some(),
             Goal::Pinwheel => !table.pinwheels.is_empty(),
+            Goal::Dive => table.machine.is_some(),
             Goal::Hole(i) => i < table.holes.len(),
         });
-        (possible && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
+        let guarded = table.machine.is_none_or(|m| table.drops.iter().any(|d| d.bank == m.bank));
+        (possible && guarded && !table.flippers.is_empty() && table.launch != (0.0, 0.0)).then_some(table)
     }
 
     /// Mirrored around `mirror`, if there is one.
@@ -295,6 +337,11 @@ impl Table {
                 self.flippers.push(Flipper { side, at: (flip(x), y) });
             }
             ("tide", &[y]) if (0.0..HEIGHT).contains(&y) && mirror.is_none() => self.tide = Some(y),
+            ("machine", &[x, y, size, door, bank]) if size > 0.0 && mirror.is_none() => {
+                let machine = Machine { at: (x, y), size, door, bank: place(bank)? };
+                self.walls.extend(machine.walls());
+                self.machine = Some(machine);
+            }
             ("launch", &[x, y]) if mirror.is_none() => self.launch = (x, y),
             _ => return None,
         }
@@ -317,6 +364,7 @@ fn job(words: &[&str]) -> Option<Job> {
             "chop" => Goal::Chop,
             "geode" => Goal::Geode,
             "pinwheel" => Goal::Pinwheel,
+            "dive" => Goal::Dive,
             _ => Goal::Hole(what.strip_prefix("hole")?.parse().ok()?),
         };
         Some((goal, times.parse().ok().filter(|&n| n > 0)?))
