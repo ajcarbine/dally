@@ -49,6 +49,13 @@ pub struct Game {
     auto: bool,
 }
 
+impl Layout {
+    /// Every dot has its whole galaxy, and no squares are left over.
+    fn solved(&self) -> bool {
+        self.clashes == Marked::default() && !self.finished.contains(&false)
+    }
+}
+
 impl Board {
     fn new(grid: &Grid) -> Self {
         Board { owner: vec![NONE; grid.squares()], drawn: vec![false; grid.edges.len()], notes: vec![0; grid.squares()] }
@@ -104,7 +111,7 @@ impl Board {
             let between = |&[a, b]: &[usize; 2]| owner[a] != NONE && owner[b] != NONE && owner[a] != owner[b];
             grid.edges.iter().zip(&mut shut).for_each(|(edge, shut)| *shut |= between(edge));
             let full = self.lay(grid, &owner, shut);
-            if !full.finished.contains(&false) {
+            if full.solved() {
                 return full;
             }
             out.clashes = full.clashes;
@@ -177,9 +184,10 @@ impl Game {
     fn layout(&self) -> Layout {
         self.board.layout(self.grid(), self.auto)
     }
-    /// Every galaxy is closed off, whether by claiming its squares or by drawing its lines.
+    /// Every square is in a galaxy, and every galaxy is closed off, whether by claiming its squares
+    /// or by drawing its lines.
     pub fn solved(&self) -> bool {
-        self.layout().finished.iter().all(|&f| f)
+        self.layout().solved()
     }
     /// The edges where a line can't be drawn or taken away, since it follows from the squares.
     pub fn settled(&self) -> Vec<bool> {
@@ -393,7 +401,7 @@ impl Game {
     /// sound follows from a mistake.
     pub fn hint(&self) -> Option<Step> {
         let layout = self.layout();
-        if self.mistakes() != Marked::default() || layout.finished.iter().all(|&f| f) {
+        if self.mistakes() != Marked::default() || layout.solved() {
             return None;
         }
         let next = Solver::new(self.grid()).next(&layout.owner, &layout.shut);

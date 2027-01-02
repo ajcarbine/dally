@@ -431,6 +431,61 @@ fn a_stray_line_is_marked() {
     assert!(game.solved());
 }
 
+/// Every dot can have a whole galaxy while there are squares left over that aren't in any.
+#[test]
+fn leftover_squares_are_not_solved() {
+    for auto in [false, true] {
+        // The ends are cut off from a, but its dot still has the square that it's in.
+        let mut game = picture(&ROWS);
+        game.set_auto(auto);
+        let mut lines = borders(&game);
+        lines.extend([edge_of(&game, 0, 1), edge_of(&game, 1, 2)]);
+        game.draw(&lines, true, false);
+        assert!(game.finished().iter().all(|&f| f));
+        assert_eq!(game.clashes().squares, vec![0, 2]);
+        assert!(!game.solved());
+        assert!(game.clear_mistakes() && game.solved());
+    }
+}
+
+/// Every square can be claimed, with its opposite, while some aren't joined to their dot.
+#[test]
+fn claims_apart_from_their_dot_are_not_solved() {
+    let mut found = 0;
+    for (game, _) in boards(16) {
+        let (grid, right) = (game.grid(), &game.puzzle().solution);
+        for (i, c) in (0..grid.dots.len()).flat_map(|i| (0..right.len()).map(move |c| (i, c))) {
+            // Give a square to the wrong dot, and whatever has to go with it so that every galaxy
+            // is still symmetrical.
+            let mut owner = right.clone();
+            let mut queue = vec![c];
+            let fits = loop {
+                let Some(c) = queue.pop() else { break true };
+                if owner[c] as usize == i {
+                    continue;
+                }
+                let Some(o) = grid.opposite(c, i).filter(|_| grid.start()[c] == NONE) else { break false };
+                queue.extend([o, grid.opposite(c, right[c] as usize).unwrap()]);
+                owner[c] = i as u8;
+            };
+            let joined = |c: usize| grid.flood(&grid.home[owner[c] as usize], |n| owner[n] == owner[c], |_| false).contains(c);
+            let apart: Vec<usize> = (0..owner.len()).filter(|&c| !joined(c)).collect();
+            if !fits || apart.is_empty() {
+                continue;
+            }
+            found += 1;
+            let mut game = game.clone();
+            (0..owner.len()).for_each(|c| _ = game.claim(owner[c] as usize, &[c], false));
+            assert_eq!(game.board().owner, owner);
+            assert_eq!(game.clashes().squares, apart);
+            assert!(!game.solved());
+            game.set_auto(true);
+            assert!(!game.solved());
+        }
+    }
+    assert!(found > 0);
+}
+
 /// Moves of every kind at random, right or wrong.
 fn mess(game: &mut Game, rng: &mut Rng, moves: usize) {
     game.set_auto(rng.below(2) == 1);
